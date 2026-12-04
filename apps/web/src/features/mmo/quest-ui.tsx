@@ -15,6 +15,7 @@ import { GOLDEN_HOUR_BOSSES, GOLDEN_HOUR_XP_MUL, goldenHourBossLocalTimes, golde
 import { Painting, Panel, Tabs } from './pencil-panel';
 import { portrait } from './portrait';
 import { SERVICE_ROLES, type ActiveQuest, type Quests, type Talk } from './quests';
+import { registerRewardLines } from './register-text';
 import { questSheetOpen, touchMode } from './touch-mode';
 import {
   bountyLine,
@@ -298,6 +299,19 @@ export function DialogueWindow({ q, e }: { q: Quests; e: Economy }) {
                 {t(`quest.counter.${role}` as MessageKey)}
               </Btn>
             )}
+            {content.NPC_KEYS[talk.npc] === 'clerk_mottram' && (
+              <Btn
+                class="btn primary"
+                data-act="register"
+                onClick={() => {
+                  q.closeTalk();
+                  q.journalTab.value = 'register';
+                  if (e.panel.value !== 'journal') e.toggle('journal');
+                }}
+              >
+                {t('register.open')}
+              </Btn>
+            )}
             {/* A node's own lines say goodbye: one way out is enough (the × is always there). */}
             {!row && (
               <Btn class="btn" data-act="goodbye" onClick={() => q.closeTalk()}>
@@ -553,7 +567,7 @@ export function Prompt({ q, onUse }: { q: Quests; onUse(): void }) {
 
 // ---- Journal ------------------------------------------------------------------------------------------------------
 
-type JournalTab = 'active' | 'story' | 'repeat' | 'done' | 'notebooks';
+type JournalTab = 'active' | 'story' | 'repeat' | 'register' | 'done' | 'notebooks';
 
 function ActiveTab({ q, e }: { q: Quests; e: Economy }) {
   const active = q.active.value;
@@ -768,9 +782,93 @@ function NotebooksTab({ q }: { q: Quests }) {
   );
 }
 
+/** The Register: 28-box daily attendance sheet (docs/story/quests/grind.md). */
+function RegisterTab({ q }: { q: Quests }) {
+  const { boxCount, presentToday, minsLeft } = q.register.value;
+  const level = q.level.value;
+  const sheetIndex = presentToday && boxCount > 0 ? Math.floor((boxCount - 1) / 28) : Math.floor(boxCount / 28);
+  const isFirst = sheetIndex === 0;
+  const filled = presentToday && boxCount > 0 ? ((boxCount - 1) % 28) + 1 : boxCount % 28;
+  const todayIndex = presentToday ? filled - 1 : filled;
+  const boxes = isFirst ? story.REGISTER.firstSheet : story.REGISTER.repeatSheet;
+  const [picked, setPicked] = useState<number>(-1);
+  const selectedIndex = picked >= 0 && picked < boxes.length ? picked : todayIndex;
+  const selectedBox = boxes[selectedIndex];
+  const selectedState =
+    selectedIndex < filled
+      ? presentToday && selectedIndex === todayIndex
+        ? 'today'
+        : 'done'
+      : selectedIndex === todayIndex
+        ? 'today'
+        : 'coming';
+
+  return (
+    <div class="mmo-register" data-testid="register-panel" data-sheet={sheetIndex + 1} data-filled={filled}>
+      <div class="mmo-register-head">
+        <strong>{isFirst ? t('register.sheet.first') : t('register.sheet.next', { n: sheetIndex + 1 })}</strong>
+        <span class="mmo-register-count">{t('register.progress', { done: filled })}</span>
+      </div>
+      <p class={`mmo-register-status ${presentToday ? 'done' : ''}`} data-testid="register-status">
+        {presentToday ? t('register.status.done') : t('register.status.pending', { mins: minsLeft })}
+      </p>
+      <p class="dim mmo-register-rule">{t('register.rule')}</p>
+      {selectedBox && (
+        <div class="mmo-register-detail" data-testid="register-detail">
+          <div class="mmo-register-detail-head">
+            <strong>{t('register.box.label', { n: selectedIndex + 1 })}</strong>
+            {isFirst && selectedIndex < 7 && <span class="mmo-register-tag">{t('register.welcomeWeek')}</span>}
+            <span class={`mmo-register-state ${selectedState}`}>
+              {t(`register.state.${selectedState}` as MessageKey)}
+            </span>
+          </div>
+          <div class="mmo-register-detail-rewards">
+            {registerRewardLines(q.content, selectedBox.rewards, level).join(' · ')}
+          </div>
+        </div>
+      )}
+      <div class="mmo-register-grid" role="list" aria-label={t('register.title')}>
+        {boxes.map((box, i) => {
+          const done = i < filled && !(presentToday && i === todayIndex);
+          const isToday = i === todayIndex;
+          const state = done ? 'done' : isToday ? 'today' : 'coming';
+          const milestone = (i + 1) % 7 === 0;
+          const lines = registerRewardLines(q.content, box.rewards, level);
+          return (
+            <button
+              key={i}
+              type="button"
+              role="listitem"
+              class={`mmo-reg-box ${state}${milestone ? ' milestone' : ''}${selectedIndex === i ? ' selected' : ''}${presentToday && isToday ? ' ticked' : ''}`}
+              data-box={i + 1}
+              data-state={state}
+              aria-pressed={selectedIndex === i}
+              onClick={() => setPicked(i)}
+            >
+              <span class="mmo-reg-num">
+                {i + 1}
+                {(done || (presentToday && isToday)) && <span class="mmo-reg-check">✓</span>}
+              </span>
+              <span class="mmo-reg-reward">{lines[0] ?? ''}</span>
+              {lines.length > 1 && <span class="mmo-reg-extra">+{lines.length - 1}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function JournalPanel({ q, e }: { q: Quests; e: Economy }) {
-  const [tab, setTab] = useState<JournalTab>('active');
-  const tabs = (['active', 'story', 'repeat', 'done', 'notebooks'] as const).map(
+  const tab = (['active', 'story', 'repeat', 'register', 'done', 'notebooks'] as const).includes(
+    q.journalTab.value as JournalTab,
+  )
+    ? (q.journalTab.value as JournalTab)
+    : 'active';
+  const setTab = (next: JournalTab) => {
+    q.journalTab.value = next;
+  };
+  const tabs = (['active', 'story', 'repeat', 'register', 'done', 'notebooks'] as const).map(
     (id) => [id, t(`quest.journal.tab.${id}`)] as const,
   );
   return (
@@ -779,6 +877,7 @@ export function JournalPanel({ q, e }: { q: Quests; e: Economy }) {
       {tab === 'active' && <ActiveTab q={q} e={e} />}
       {tab === 'story' && <StoryTab q={q} />}
       {tab === 'repeat' && <RepeatTab q={q} />}
+      {tab === 'register' && <RegisterTab q={q} />}
       {tab === 'done' && <DoneTab q={q} />}
       {tab === 'notebooks' && <NotebooksTab q={q} />}
     </Panel>

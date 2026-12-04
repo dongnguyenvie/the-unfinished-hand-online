@@ -5,7 +5,10 @@
 //! A season is realm [`Season::number`]. Its characters, items, mail, listings and ladders carry
 //! that realm and never meet the eternal realm (0) until the job `season.merge` moves them there.
 
+use rb_game_ticket::mmo::{ItemDto, ItemSource, Place};
+
 use super::ladder::Board;
+use super::starter::STARTER_DURABILITY;
 
 /// What a seasonal character must have reached for a journey goal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,12 +60,15 @@ pub struct JourneyGoal {
     pub title: Option<&'static str>,
 }
 
-/// The top `top` of a board get `title` (per class on [`Board::RiftSolo`]).
+/// The top `top` of a board get `title` and optional unique mount `item` (per class on
+/// [`Board::RiftSolo`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LadderReward {
     pub board: Board,
     pub top: u16,
     pub title: &'static str,
+    /// An `item_bases` mount key, e.g. `quillwing`, granted as a soulbound unique.
+    pub item: Option<&'static str>,
 }
 
 /// One season.
@@ -135,21 +141,25 @@ pub const SEASONS: &[Season] = &[Season {
             board: Board::LevelRace,
             top: 10,
             title: "ember_racer",
+            item: Some("quillwing"),
         },
         LadderReward {
             board: Board::RiftSolo,
             top: 10,
             title: "ember_riftwalker",
+            item: None,
         },
         LadderReward {
             board: Board::RiftParty,
             top: 10,
             title: "ember_riftband",
+            item: None,
         },
         LadderReward {
             board: Board::Mastery,
             top: 10,
             title: "ember_scholar",
+            item: None,
         },
     ],
     cup_title: Some("ember_cup"),
@@ -192,9 +202,41 @@ pub const MERGE_ACCOUNTS_PER_RUN: i64 = 500;
 /// Items one merge mail carries (the mail limit).
 pub const MERGE_MAIL_ITEMS: usize = rb_game_ticket::mmo::MAIL_ITEMS_MAX;
 
+/// Rarity index of `Rarity::Unique` in `rb_sim_content::common::Rarity::ALL`.
+const UNIQUE_RARITY: u8 = 4;
+
+/// Builds a soulbound unique mount item for a season ladder reward mail.
+pub fn ladder_item(base: &str, uid: u64) -> ItemDto {
+    ItemDto {
+        uid,
+        place: Place::Escrow,
+        slot: 0,
+        base: base.to_owned(),
+        rarity: UNIQUE_RARITY,
+        ilvl: 1,
+        quality: 0,
+        affixes: Vec::new(),
+        aspect: None,
+        unique_id: None,
+        set_id: None,
+        class: None,
+        sockets: Vec::new(),
+        upgrade: 0,
+        durability: STARTER_DURABILITY,
+        durability_max: STARTER_DURABILITY,
+        bound: true,
+        source: ItemSource::Quest,
+        power_roll: None,
+        rare_name: None,
+        reroll_slot: None,
+        reroll_count: 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::super::gm::ITEM_BASES;
     use super::*;
     use serde_json::Value;
 
@@ -243,6 +285,13 @@ mod tests {
                 );
                 assert_eq!(l["top"], w.top);
                 assert_eq!(l["title"], w.title);
+                assert_eq!(l["item"].as_str(), w.item);
+                if let Some(base) = w.item {
+                    assert!(
+                        ITEM_BASES.contains(&base),
+                        "ladder item `{base}` must exist in ITEM_BASES"
+                    );
+                }
             }
         }
     }

@@ -37,6 +37,7 @@ pub mod progression;
 pub mod pvp;
 pub(crate) mod quarry;
 pub mod quests;
+pub mod register;
 pub mod resource;
 pub mod respawn;
 pub mod riders;

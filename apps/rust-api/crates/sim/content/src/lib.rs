@@ -33,7 +33,7 @@ use combat::{
 use dialogue::DialogueDef;
 use endgame::{BossDef, KeyAffixDef, NemesisRules, RiftRules, WorldTierDef};
 use events::{BoardSlot, BountyDef, DailyPoolDef, EventDef, PuzzleDef};
-use events::{GoldenHourRules, InkFloodRules};
+use events::{GoldenHourRules, InkFloodRules, RegisterRules};
 use items::{
     AffixDef, AspectDef, EliteAffixDef, GemDef, ItemBaseDef, ItemRules, ItemSetDef, LookDef,
     MaterialDef, MonsterDef, MonsterRules, RecipeDef, TagDef, UniqueDef,
@@ -49,7 +49,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 53;
+pub const CONTENT_FORMAT_VERSION: u32 = 54;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -300,6 +300,8 @@ pub struct ContentDb {
     pub pvp: PvpRules,
     /// The hostile faction.
     pub scrapers: ScraperRules,
+    /// The Register: 28-box daily attendance rewards (`content/register.json`).
+    pub register: RegisterRules,
 }
 
 impl ContentDb {

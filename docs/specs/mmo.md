@@ -1038,6 +1038,10 @@ ground, with scope `Near`: §15.14.
 milliseconds left before the avatar goes in, 0 when cancelled). No layout change; `ZONE_WIRE_FINGERPRINT` …001e.
 An event's gate uses the same kind with `flags` 3 cancelled and 2 started (§7.1); `ZONE_WIRE_FINGERPRINT` …002a.
 
+**As built (The Register, 2026-12-05).** `Journal` ends with `register_box u16 · register_flags u8 · register_mins_left u8`
+(bit 0 of `register_flags` is present today; `register_mins_left` is 0 when present, else whole minutes left).
+`ZoneEventKind::Quest` adds `quest_code::REGISTER` (31; `other` box index 0..27, `a` 0 first sheet / 1 repeat sheet).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1776,6 +1780,12 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   transaction (a rise also adds house cup points), and loads the guild rank.
 - **World state.** At most 64 world flags and 16 world counters (checked by `content_gen`): the record travels in
   the room's inline effect queue. A change sends `ZoneEffect::ZoneStateSave`, as does closing.
+- **The Register (`zone/systems/register.rs`, `content/register.json`).** 28-box daily attendance sheet. Once per UTC
+  day (`day_of`), 10 minutes of active play (movement or command within `grace_seconds`; idle and meditation excluded;
+  disabled in arena) ticks the next box, pays its rewards at once (bound gear; full bag scatters a personal drop at
+  feet), and triggers a priority save. Progress uses three character counters (`register_present_today`, `register_box`,
+  `register_active_s`) saved in `journey.counters`. Missed days keep the place; after box 28 the sheet wraps to
+  `repeat_sheet`.
 
 **As built (ally NPCs).** An NPC row with `ally` and a spawn group stand a companion up for a quest's owner
 (`zone/systems/allies.rs`, after the companions step). It walks at 5.8 u/s to within 2.2 units of the owner, is brought
@@ -1919,8 +1929,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   bound when bought). Elites (`elite_chance`) and world bosses (`boss_chance`) rarely drop a magic, rare or legendary
   one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
   character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
-  (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
+  (`quillwing`) is a ladder reward (`seasons.json` `ladder[].item`, mailed soulbound with the ladder title when the
+  season freezes, §14.5). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
   and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
   rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
   flag and draw a mount mark left of the name. The mount is the 8th piece of an avatar's `GearLook` in its
@@ -2208,7 +2218,9 @@ Boss mechanics are data (phase list of behaviour ids with parameters) over the c
 - Seasonal ladders (§14.6) and the house cup reset each season.
 - **Season end** (worker job `season.merge`, idempotent): seasonal characters get `realm = 0`; their stash items move to
   realm-0 mail in batches (the eternal stash may be full); open seasonal listings are cancelled and returned by mail;
-  ladders are frozen and rewards (titles, cosmetics) are granted by mail. Characters online at the merge are kicked
+  ladders are frozen and rewards (titles and optional soulbound unique mount items from `ladder[].item`, attached to
+  the same mail with an `ItemIn` `character_ledger` row in the same transaction as `season_rewards`) are granted by
+  mail. Characters online at the merge are kicked
   first (`mmo:kick:*`) so no zone holds a seasonal lease during the move.
 - **Writes that race the merge** read the realm under a lock. A journey claim and a GM gift lock the character: they
   land before the merge, which moves their mail, or after it, where the claim is refused (`SEASON_ENDED`) and the gift

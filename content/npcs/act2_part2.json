@@ -1,0 +1,16 @@
+[
+  {
+    "id": "pip_marrow",
+    "role": "quest_giver",
+    "area": "pressing_pip_tree",
+    "dialogue": "pip_marrow",
+    "look": "sage"
+  },
+  {
+    "id": "linnet_inn",
+    "role": "quest_giver",
+    "area": "verge_marrowby_inn",
+    "dialogue": "linnet_inn",
+    "look": "rowan"
+  }
+]

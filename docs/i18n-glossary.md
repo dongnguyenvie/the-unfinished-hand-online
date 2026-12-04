@@ -197,7 +197,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Golden hour                   | Giờ Vàng                                          |
 | Inkbound                      | Mực Ám                                            |
 | Erased                        | Người Bị Tẩy Xóa                                  |
-| Scrapers                      | bọn Cạo Giấy                                      |
+| Scrapers                      | Vô Danh Hội (một người: người Vô Danh Hội)        |
 | The Pumice                    | Đá Bọt                                            |
 | Waystone (attune)             | Đá Dẫn Đường (kích hoạt)                          |
 | Bounty, Warden's board        | treo thưởng, Bảng Treo Thưởng                     |
@@ -221,6 +221,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Player menu (right click)    | Menu người chơi (bấm chuột phải; nhấn giữ trên cảm ứng) |
 | Character / Inventory        | Nhân vật / Túi đồ (hero = nhân vật, not "anh hùng") |
 | Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
+| The Register                 | Sổ Điểm Danh (tab: Điểm danh)                    |
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat / Mute (chat)           | chat / chặn chat (not "tắt tiếng", which is audio) |

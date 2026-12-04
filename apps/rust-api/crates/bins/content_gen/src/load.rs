@@ -338,6 +338,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             golden_hour: single(root, SINGLES[13], e),
             pvp: single(root, SINGLES[11], e),
             scrapers: single(root, SINGLES[12], e),
+            register: single(root, SINGLES[14], e),
         };
         let xp_bands: Vec<XpBand> = single(root, SINGLES[6], e);
         set_local_scope(Vec::new());
@@ -396,7 +397,7 @@ fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).
-const SINGLES: [&str; 14] = [
+const SINGLES: [&str; 15] = [
     "clusters",
     "item_rules",
     "monster_rules",
@@ -411,6 +412,7 @@ const SINGLES: [&str; 14] = [
     "pvp",
     "scraper_rules",
     "golden_hour",
+    "register",
 ];
 
 /// A file or folder in `content/` that no table reads is an error, so a misspelt table name

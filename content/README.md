@@ -24,9 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Fourteen files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+- Fifteen files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
-  `rifts.json`, `nemesis.json`, `ink_flood.json`, `golden_hour.json`, `pvp.json`, `scraper_rules.json`.
+  `rifts.json`, `nemesis.json`, `ink_flood.json`, `golden_hour.json`, `pvp.json`, `scraper_rules.json`, `register.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -611,12 +611,14 @@ nodes, any one of which opens it. `cleave` needs a melee body, `pierce` a ranged
 one. Saves name roles and nodes by id. The flag `companion_corvin` unlocks the companion.
 
 A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
-
-An **achievement** (`achievements.json`, mmo.md §12.9, `CONTENT_FORMAT_VERSION` 53) is `{ id, goal: { kind, target }, title?, gold? }`: at most 64 rows, each with `target > 0` and a title or small gold reward (`<= 50_000`). Text keys: `achievement.<id>.name` and `achievement.<id>.desc`.
 in reading order (text `notebook.<id>.name`, `.place` and `.page.<page>`), the `titles` row a character earns when it
 holds them all (one title per notebook), and the chance of a page per earning avatar on an elite or boss kill
 (`elite`) and on a dungeon or rift clear (`chest`). At most 32 notebooks. Saves name a page `<id>.<page>`, so pages
 may be added at the end but never renamed.
+
+An **achievement** (`achievements.json`, mmo.md §12.9) is `{ id, goal: { kind, target }, title?, gold? }`: at most 64
+rows, each with a `target` above 0 and a title, a small gold reward (up to 50,000) or both. No two share a title. Text:
+`achievement.<id>.name` and `.desc`. Saves name achievements by id, so a row may move but not change its id.
 
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table

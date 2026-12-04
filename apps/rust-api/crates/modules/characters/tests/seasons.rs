@@ -1259,3 +1259,151 @@ async fn a_create_overtaken_by_the_merge_is_refused() {
         .await;
     assert_eq!(made, 0, "a character in a merged season");
 }
+
+/// The level-race ladder mails both the title (`ember_racer`) and the soulbound unique mount
+/// (`quillwing`) in one mail, with a `character_ledger` ItemIn row, exactly once across retries
+/// and crashes; a deleted character is skipped; and the merge moves the mail and its mount to
+/// the eternal realm intact.
+#[tokio::test]
+async fn the_level_race_mails_the_unique_quillwing_once_and_merges_it() {
+    let Some(rig) = Rig::new(ChronoDuration::minutes(1)).await else {
+        return;
+    };
+    let (ua, ub, uc) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let a = rig.warden(ua, false).await;
+    let b = rig.warden(ub, false).await;
+    let gone = rig.warden(uc, false).await;
+    let s = rig.season;
+
+    rig.open(true).await;
+    for (ch, score) in [(a, 99), (b, 85), (gone, 70)] {
+        let mut tx = rig.db.begin().await.unwrap();
+        PgStore
+            .put_ladder(
+                &mut tx,
+                &LadderWrite {
+                    realm: s,
+                    board: 0,
+                    character: ch,
+                    score,
+                    time_ms: None,
+                    detail: json!({ "classes": ["warden"] }),
+                    at: rig.now,
+                },
+            )
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    rig.open(false).await;
+
+    // Hard-delete `gone` before the freeze: follows the title reward (no mail, no item, no ledger).
+    rig.exec(
+        "DELETE FROM characters WHERE id = $1::uuid",
+        &[&gone.to_string()],
+    )
+    .await;
+
+    // Cut off mid-freeze to prove crash recovery never duplicates or loses the item.
+    let _ = die_after(rig.cases.merge_season(s), 4).await;
+    let first = rig.cases.merge_season(s).await.unwrap();
+    assert_eq!((first.frozen, first.rewards, first.accounts), (1, 2, 0));
+
+    // Re-running does not mail a second title, item, or ledger row.
+    for _ in 0..2 {
+        let again = rig.cases.merge_season(s).await.unwrap();
+        assert_eq!((again.frozen, again.rewards, again.accounts), (0, 0, 0));
+    }
+
+    let mut uids = Vec::new();
+    for (who, rank) in [(a, 1i64), (b, 2i64)] {
+        assert_eq!(rig.mails(who, "title:ember_racer", s).await, 1);
+        assert_eq!(
+            rig.i64(
+                "SELECT rank::bigint FROM season_rewards WHERE season = $1::smallint \
+                 AND character_id = $2::uuid AND reward = 'ladder:level-race'",
+                &[&s.to_string(), &who.to_string()],
+            )
+            .await,
+            rank
+        );
+        // Exactly one soulbound unique quillwing attached to that mail in the season's realm.
+        let item_count = rig
+            .i64(
+                "SELECT count(*) FROM items i JOIN mail m ON m.id = i.owner_id \
+                 WHERE i.owner_kind = 3 AND m.character_id = $1::uuid \
+                 AND m.ref = 'title:ember_racer' AND i.realm = $2::smallint \
+                 AND i.base = 'quillwing' AND i.rarity = 4 AND i.bound = true AND i.source = 2",
+                &[&who.to_string(), &s.to_string()],
+            )
+            .await;
+        assert_eq!(
+            item_count, 1,
+            "one soulbound unique quillwing on the reward mail"
+        );
+        let uid = rig
+            .i64(
+                "SELECT i.uid FROM items i JOIN mail m ON m.id = i.owner_id \
+                 WHERE i.owner_kind = 3 AND m.character_id = $1::uuid \
+                 AND m.ref = 'title:ember_racer' AND i.base = 'quillwing'",
+                &[&who.to_string()],
+            )
+            .await;
+        uids.push(uid);
+        // Exactly one ItemIn ledger row for that uid.
+        let ledger_count = rig
+            .i64(
+                "SELECT count(*) FROM character_ledger \
+                 WHERE character_id = $1::uuid AND kind = 1 AND amount = 1 \
+                 AND item_uid = $2::bigint AND ref = $3",
+                &[
+                    &who.to_string(),
+                    &uid.to_string(),
+                    &format!("season:{s}:ladder:level-race"),
+                ],
+            )
+            .await;
+        assert_eq!(
+            ledger_count, 1,
+            "one ItemIn ledger row for the rewarded mount"
+        );
+    }
+    assert_ne!(uids[0], uids[1], "each winner gets a distinct item uid");
+    assert_eq!(rig.mails(gone, "title:ember_racer", s).await, 0);
+    assert_eq!(
+        rig.i64(
+            "SELECT count(*) FROM character_ledger WHERE character_id = $1::uuid",
+            &[&gone.to_string()],
+        )
+        .await,
+        0,
+        "deleted character gets no ledger row"
+    );
+
+    // Advance past the grace period and merge: both the mail and its quillwing move to realm 0.
+    let ends = rig.now - ChronoDuration::hours(1);
+    rig.exec(
+        "UPDATE seasons SET ends_at = $2::timestamptz WHERE id = $1::smallint",
+        &[&s.to_string(), &ends.to_rfc3339()],
+    )
+    .await;
+    let merged = rig.cases.merge_season(s).await.unwrap();
+    assert_eq!((merged.accounts, merged.merged), (2, 1));
+    for (who, uid) in [(a, uids[0]), (b, uids[1])] {
+        assert_eq!(rig.mails(who, "title:ember_racer", 0).await, 1);
+        assert_eq!(rig.mails(who, "title:ember_racer", s).await, 0);
+        let in_eternal = rig
+            .i64(
+                "SELECT count(*) FROM items i JOIN mail m ON m.id = i.owner_id \
+                 WHERE i.uid = $1::bigint AND i.realm = 0 AND i.owner_kind = 3 \
+                 AND m.character_id = $2::uuid AND m.realm = 0 \
+                 AND i.base = 'quillwing' AND i.rarity = 4 AND i.bound = true",
+                &[&uid.to_string(), &who.to_string()],
+            )
+            .await;
+        assert_eq!(
+            in_eternal, 1,
+            "quillwing moves with its mail into eternal realm"
+        );
+    }
+}
