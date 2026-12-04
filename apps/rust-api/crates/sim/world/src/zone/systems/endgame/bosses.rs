@@ -130,6 +130,8 @@ pub(crate) fn track(w: &mut ZoneWorld, r: MonsterRef) {
     let base_hp = (l.max_hp / crowd).round().max(1.0);
     l.max_hp = base_hp;
     l.hp = base_hp;
+    // A Warded one's barrier is a share of that life, not of the crowd's.
+    l.barrier = (l.barrier / crowd).round();
     w.endgame.bosses.tracked[t] = Some(WorldBoss {
         monster: r,
         row: row as u16,

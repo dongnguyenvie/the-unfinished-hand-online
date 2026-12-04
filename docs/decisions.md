@@ -14,8 +14,9 @@ loses it as designed, in every class. Four other things looked like the bug:
   calm Scraper, whom no blow hurts, before the boss the player was at; and a targeted player kept the aim for good. The
   client knows both levels, so it leaves those out now. A blow aimed by hand at one below level 20 gets a line.
 - **Warded bosses.** The Warded affix is a barrier of 30 % of the life. Until it is gone the life stands still, and it is
-  back 6 s after the last hit. Nothing but the small "Absorbed" numbers said so. The numbers stay (the owner's to
-  change); the target frame tells. The flag is the bit of `SAFE`, which only avatars set, so the wire layout is the same
+  back 6 s after the last hit. Nothing but the small "Absorbed" numbers said so. The target frame tells now.
+  A day later the owner had a boss's barrier halved to 15 % (`spawner::ward_share`), and a world boss's is counted from
+  its life for one player, not for the crowd; elites keep 30 %, and the 6 s stay. The flag is the bit of `SAFE`, which only avatars set, so the wire layout is the same
   and an older web client ignores it.
 - **Wanderers take duels**, about half of the invites (the owner, the same day). The die is the service's: the sim only
   lets a plain wanderer accept, so every other duel rule is the players'. The answer is remembered by the player's name

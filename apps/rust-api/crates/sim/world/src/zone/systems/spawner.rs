@@ -334,6 +334,11 @@ pub(crate) fn boss_crowd(avatars: u16) -> f32 {
     1.0 + 0.75 * f32::from(avatars.max(1) - 1)
 }
 
+/// The share of its life the barrier of a Warded monster takes: a boss has far more life, so half.
+pub(crate) fn ward_share(boss: bool) -> f32 {
+    if boss { 0.15 } else { 0.3 }
+}
+
 /// Elite affixes of a monster: row indexes and how many.
 pub(crate) type Affixes = ([u8; AFFIX_SLOTS], u8);
 
@@ -459,7 +464,11 @@ pub(crate) fn spawn(
     ms.life[slot] = MonsterLife {
         hp: max_hp,
         max_hp,
-        barrier: if warded { max_hp * 0.3 } else { 0.0 },
+        barrier: if warded {
+            max_hp * ward_share(boss)
+        } else {
+            0.0
+        },
         ..MonsterLife::default()
     };
     let rng = &mut w.rng_spawn;

@@ -898,6 +898,6 @@ fn affixes(w: &mut ZoneWorld, m: usize) {
     }
     let l = &mut w.monsters.life[m];
     if info.affix_mask & k.warded != 0 && l.barrier <= 0.0 && l.calm_t > 6.0 {
-        l.barrier = l.max_hp * 0.3;
+        l.barrier = l.max_hp * spawner::ward_share(info.boss());
     }
 }
