@@ -23,6 +23,7 @@ import { showToast } from '../world/hud-store';
 import { Cutscene } from './cutscene';
 import { pickNpc } from './npc-pick';
 import { cueKey, HINTS, SeenHints } from './quest-hints';
+import { registerRewardSummary } from './register-text';
 import type { Mending, StorySeen } from './story-props';
 import {
   areaName,
@@ -49,6 +50,7 @@ const CODE = {
   title: 13,
   puzzle: 20,
   page: 26,
+  register: 31,
 } as const;
 
 /** Refusal reasons (`refused` of the same module), by their number. */
@@ -223,6 +225,12 @@ const hash = (s: string): number => {
   return h >>> 0;
 };
 
+export interface RegisterState {
+  boxCount: number;
+  presentToday: boolean;
+  minsLeft: number;
+}
+
 export class Quests {
   readonly active = signal<readonly ActiveQuest[]>([]);
   readonly done = signal<ReadonlySet<number>>(new Set());
@@ -231,6 +239,10 @@ export class Quests {
   readonly pages = signal<ReadonlySet<number>>(new Set());
   /** Attuned zones, by zone bit (`rb_sim_content::zone_bit`): their waystones can be travelled to (issue #239). */
   readonly ways = signal<ReadonlySet<number>>(new Set());
+  /** The Register daily attendance state, updated from `Journal`. */
+  readonly register = signal<RegisterState>({ boxCount: 0, presentToday: false, minsLeft: 10 });
+  /** Active tab in `JournalPanel` so NPCs (Clerk Mottram) can open straight to `'register'`. */
+  readonly journalTab = signal<string>('active');
   readonly talk = signal<Talk | null>(null);
   readonly picked = signal(-1);
   readonly prompt = signal<Prompt | null>(null);
@@ -359,6 +371,20 @@ export class Quests {
     const pagesAt = at + 2 + (BOARD_SLOTS + QUEST_SLOTS) * ZONE_BOUNTY_WORDS;
     const pages = readSet(words, pagesAt, JOURNAL_PAGE_WORDS);
     const ways = readSet(words, pagesAt + JOURNAL_PAGE_WORDS, JOURNAL_WAYS_WORDS);
+    const regWord = words[pagesAt + JOURNAL_PAGE_WORDS + JOURNAL_WAYS_WORDS] ?? 0;
+    const regNext: RegisterState = {
+      boxCount: regWord & 0xffff,
+      presentToday: ((regWord >>> 16) & 1) !== 0,
+      minsLeft: regWord >>> 24,
+    };
+    const regCur = this.register.peek();
+    if (
+      regCur.boxCount !== regNext.boxCount ||
+      regCur.presentToday !== regNext.presentToday ||
+      regCur.minsLeft !== regNext.minsLeft
+    ) {
+      this.register.value = regNext;
+    }
     if (!sameSet(ways, this.ways.peek())) this.ways.value = ways;
     if (!sameSet(pages, this.pages.peek())) this.pages.value = pages;
     this.offers.value = offers;
@@ -447,6 +473,13 @@ export class Quests {
           4,
         );
         break;
+      case CODE.register: {
+        const sheet = a === 0 ? story.REGISTER.firstSheet : story.REGISTER.repeatSheet;
+        const box = sheet[quest];
+        const reward = box ? registerRewardSummary(this.content, box.rewards, this.level.peek()) : '';
+        showToast(t('register.toast', { box: quest + 1 }), reward, 5);
+        break;
+      }
       // `quest` is the notebook row, `a` the page, `b` 1 when it completed the notebook.
       case CODE.page: {
         const key = content.NOTEBOOK_KEYS[quest] ?? '';

@@ -21,14 +21,15 @@ const _: () = assert!(JOURNAL_WORDS <= u8::MAX as usize);
 pub const PAGE_WORDS: usize = PageBits::BITS / 64;
 /// Bytes of one bounty row.
 const ROW_BYTES: usize = 1 + 3 * 2 + 2 * 4;
-/// The largest message: both sets with every word, a full board and every slot a bounty.
+/// The largest message: both sets with every word, a full board, every slot a bounty and Register.
 pub const JOURNAL_MAX: usize = 1
     + 2 * (1 + JOURNAL_WORDS * 8)
     + 2
     + (BOARD_SLOTS + QUEST_SLOTS) * ROW_BYTES
     + 1
     + PAGE_WORDS * 8
-    + 8;
+    + 8
+    + 4;
 
 /// One bounty, offered or held.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -145,6 +146,12 @@ pub struct Journal {
     pub pages: PageBits,
     /// Overworld zones with an attuned waystone: bit `zones::zone_bit`.
     pub ways: u64,
+    /// Total Register boxes ticked across all sheets (0..).
+    pub register_box: u16,
+    /// Bit 0: present today.
+    pub register_flags: u8,
+    /// Minutes left until today's Register box ticks (0 when present today).
+    pub register_mins_left: u8,
 }
 
 /// Words up to the last one with a bit set.
@@ -170,6 +177,10 @@ impl Journal {
         }
         self.pages = w.quests(slot).map_or(PageBits::new(), |l| l.pages);
         self.ways = w.transit(slot).map_or(0, |t| t.ways);
+        let reg = w.register_view(slot);
+        self.register_box = reg.box_count;
+        self.register_flags = u8::from(reg.present_today);
+        self.register_mins_left = reg.mins_left;
         true
     }
 
@@ -183,7 +194,8 @@ impl Journal {
             + rows * ROW_BYTES
             + 1
             + pages * 8
-            + 8;
+            + 8
+            + 4;
         if need > out.len() {
             return Err(EncodeError::Overflow);
         }
@@ -207,7 +219,11 @@ impl Journal {
             at += 8;
         }
         out[at..at + 8].copy_from_slice(&self.ways.to_le_bytes());
-        Ok(at + 8)
+        at += 8;
+        out[at..at + 2].copy_from_slice(&self.register_box.to_le_bytes());
+        out[at + 2] = self.register_flags;
+        out[at + 3] = self.register_mins_left;
+        Ok(at + 4)
     }
 
     /// Reads a whole message into `self`; a bad one leaves `self` as it was.
@@ -257,6 +273,12 @@ impl Journal {
             return Err(DecodeError::Truncated);
         };
         next.ways = u64::from_le_bytes(*ways);
+        let Some((reg, tail)) = tail.split_first_chunk::<4>() else {
+            return Err(DecodeError::Truncated);
+        };
+        next.register_box = u16::from_le_bytes([reg[0], reg[1]]);
+        next.register_flags = reg[2];
+        next.register_mins_left = reg[3];
         rest = tail;
         if !rest.is_empty() {
             return Err(DecodeError::BadLength);
@@ -293,6 +315,9 @@ mod tests {
         j.pages.words[PAGE_WORDS - 1] = 1 << 63;
         j.pages.set(3);
         j.ways = 1 << 48 | 1 << 24;
+        j.register_box = 14;
+        j.register_flags = 1;
+        j.register_mins_left = 0;
         let mut buf = [0u8; JOURNAL_MAX];
         let n = j.encode(&mut buf).expect("fits");
         assert!(n <= JOURNAL_MAX);
@@ -311,7 +336,7 @@ mod tests {
         let mut j = Journal::default();
         let mut buf = [0u8; JOURNAL_MAX];
         let n = j.encode(&mut buf).expect("fits");
-        assert_eq!(n, 1 + 1 + 1 + 1 + 1 + 1 + 8);
+        assert_eq!(n, 1 + 1 + 1 + 1 + 1 + 1 + 8 + 4);
         j.pages.set(8);
         j.pages.set(17);
         let n = j.encode(&mut buf).expect("fits");

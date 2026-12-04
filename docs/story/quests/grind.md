@@ -71,7 +71,7 @@ registered letters, the Hanging and the war events.
 
 | Activity                                                    | Levels | Entry rule                               | Per day     | Time        | Quest xp (L)   | Other rewards                                              |
 | ----------------------------------------------------------- | ------ | ---------------------------------------- | ----------- | ----------- | -------------- | ---------------------------------------------------------- |
-| [The Register](#the-register) (login)                       | 1+     | log in, 10 min active                    | 1 box       | —           | 0              | glint, Soot, Strong Tea, slips, Fixative; day-28 cosmetic  |
+| [The Register](#the-register) (login)                       | 1+     | log in, 10 min active                    | 1 box       | —           | 0              | welcome week (boxes 1–7, Rare weapon at 7); glint, Soot/Oak Gall, Fresh Ink, Sitting Slips, Fixative, Inlay Chips; box-28 title on sheet 1 |
 | [Hours Kept](#hours-kept)                                   | 1+     | active time (AFK off)                    | 4 chests    | —           | 0              | glint, Rag/Fibre, Inlay Grain                              |
 | [Bram's Board](#brams-board)                                | 3+     | the town board                           | 5 paid bounties | 25 min  | 0.22           | glint, materials                                           |
 | [Zone dailies](#zone-dailies) (Re-ink the Walk, …)          | 2+     | the zone's town NPC                      | 1–2 of a pool | 10 min    | 0.08           | glint, zone materials                                      |
@@ -93,25 +93,38 @@ quests) **and** scheduled-event tier rewards; only kill xp is outside it. The sa
 
 ### The Register
 
-The Atelier's attendance sheet, kept by **Clerk Mottram** in Hearthmere's front hall (a copy hangs in every town's Ink
-Post). "Present" is a box ticked by the first ten minutes of active play each day. A sheet has 28 boxes; a missed day
-is not lost, it is late: **late slips** (three per sheet, from the Hours Kept chest) tick a missed box. The sheet
-resets every 28 days with a new cosmetic for box 28.
+The Atelier's attendance sheet, kept by **Clerk Mottram** in Hearthmere's front hall (also reachable from the Journal's
+**Register** tab). "Present" is a box ticked by the first **ten minutes of active play** each UTC day (movement or a
+player command within the 30-second active grace window; standing still and idle or meditating does not count). A sheet
+has **28 boxes**; a missed day loses nothing — the next present day simply ticks the next box, so there are no late
+slips. After box 28 a new sheet starts (`content/register.json`).
 
-| Box   | Reward                             | Box    | Reward                                                                       |
+**As built (2026-12-05):**
+
+- **First sheet, boxes 1–7 (welcome week):** tuned for a new character (level 1–20): Minor Tonics, starter gold, Soot
+  and crafting materials (`scrap`, `thread`), the `fresh_ink` boon, an Inlay Grain, a Sitting Slip, and on **box 7** a
+  bound Rare weapon rolled for the hero's class and level.
+- **Boxes 8–28 and later sheets:** follow the table below using items that exist in content today (`fresh_ink` +
+  `tonic_minor` where Strong Tea is unbuilt, `square_ticket_i` for Notices, `gallery_pass_i` for pass parts,
+  `gilt_casket` for Errand caskets, `oak_gall` ×2 at half-sheet). **Box 28 of the first sheet** grants the title
+  _On the Register_ (`on_the_register`) plus Fixative ×1; later sheets pay Fixative ×2 and Burin Point ×1 on box 28.
+- **Anti-farm & safety:** rolled gear is bound, gold scales modestly by level band (40 × band), rewards and counters
+  save atomically with a priority save, and a full bag drops rolled gear as a personal drop at the hero's feet (same as
+  quests).
+
+| Box   | Repeat-sheet reward                | Box    | Reward                                                                       |
 | ----- | ---------------------------------- | ------ | ---------------------------------------------------------------------------- |
-| 1, 15 | glint × band                       | 8, 22  | Fixative ×1                                                                  |
+| 1, 15 | 40 glint × band                    | 8, 22  | Fixative ×1                                                                  |
 | 2, 16 | Soot ×3 (or Oak Gall ×1 at 50+)    | 9, 23  | Inlay Chip (random pigment)                                                  |
-| 3, 17 | Strong Tea ×1                      | 10, 24 | Gallery Pass ingredients (Frame Nail ×2)                                     |
+| 3, 17 | Fresh Ink boon + Minor Tonic ×2    | 10, 24 | Gallery Pass I ×1                                                            |
 | 4, 18 | Sitting Slip ×1                    | 11, 25 | Blotter ×2                                                                   |
-| 5, 19 | Red Pencil Notice ×1               | 12, 26 | Strong Tea ×2                                                                |
-| 6, 20 | Burin Point ×1 (every other sheet) | 13, 27 | Sitting Slip ×2                                                              |
-| 7, 21 | **A week's mark**: Errand casket   | 14     | **Half sheet**: a Studio-coloured cosmetic dye                               |
-|       |                                    | 28     | **Full sheet**: the sheet's cosmetic (a quill trail, a cape, a mount ribbon) |
+| 5, 19 | Square Ticket I ×1                 | 12, 26 | Fresh Ink boon + Minor Tonic ×3                                              |
+| 6, 20 | Burin Point ×1                     | 13, 27 | Sitting Slip ×2                                                              |
+| 7, 21 | **A week's mark**: Gilt Casket ×1  | 14     | **Half sheet**: Oak Gall ×2                                                  |
+|       |                                    | 28     | **Full sheet**: _On the Register_ title + Fixative ×1 (sheet 1); Fixative ×2 + Burin Point ×1 (later sheets) |
 
 Nothing on the Register is power you cannot earn otherwise; it only saves time. **Story tie:** Mottram's ledger is the
-first place the player sees the Atelier keeping count of them (Term 1), and the Register's 28th box of the
-first sheet has a margin note in Grisaille's hand: "Good. Keep coming." (a one-off line).
+first place the player sees the Atelier keeping count of them (Term 1).
 
 ### Hours Kept
 
@@ -413,7 +426,7 @@ What the grind needs that `content/` does not express yet. Each has a workaround
 | G4  | A **daily cap** on repeatable quest xp and event tiers, per band (safety net)                                               | none needed for the design: one row per band, each paying its band's share (§1)            | `progression.json` `repeat_xp_cap_pct` per band; the sim pays glint only above it                                         |
 | G5  | **Server-wide xp windows** (North Light)                                                                                    | an event in each town area whose stage grants a boon (only covers towns)                    | `xp_windows` table `{id, schedule, duration_s, kill_xp_pct}`                                                              |
 | G6  | **Caskets**: an item whose use rolls a loot table; **consumable boons** (Strong Tea)                                        | none                                                                                        | P7 item `use: {roll: loot_table}` / `use: {boon, duration_s}`                                                             |
-| G7  | **Attendance** (the Register: 28 boxes, late slips) and **active-time chests**                                              | a daily quest with `auto` giver; no sheet                                                   | `attendance` table `{id, days, boxes: [rewards], late_item}`; `hours_kept` list                                           |
+| G7  | **Attendance** (The Register: built in `content/register.json`, no late slips) and **active-time chests** (Hours Kept, unbuilt) | a daily quest with `auto` giver; no sheet                                                   | `register.json` (built); `hours_kept` list (unbuilt)                                                                      |
 | G8  | **Spawn of a named elite at a seeded place** for a Notice (party visibility, map ping)                                      | the `elder` template's target, place picked from the band's areas                           | `elder` target `site_pick` + `announce` flag                                                                              |
 | G9  | A reward **with a chance** ("rare roll 30 %", "legendary 4 %", "Folio Key 10 %"); `Reward::Roll` has rarity, slot, count only | a guaranteed lower-rarity roll in its place                                                | `Reward::Chance {p, reward}` or a `loot_table` id                                                                         |
 | G10 | "**Complete N quests of a kind**" this week (Mottram's Week)                                                                | `signal` from each daily's turn-in (`on_complete: signal(w.mottram_week)`)                  | `Objective::QuestsDone {kind, count}`                                                                                     |

@@ -221,6 +221,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Player menu (right click)    | Menu người chơi (bấm chuột phải; nhấn giữ trên cảm ứng) |
 | Character / Inventory        | Nhân vật / Túi đồ (hero = nhân vật, not "anh hùng") |
 | Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
+| The Register                 | Sổ Điểm Danh (tab: Điểm danh)                    |
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat / Mute (chat)           | chat / chặn chat (not "tắt tiếng", which is audio) |
