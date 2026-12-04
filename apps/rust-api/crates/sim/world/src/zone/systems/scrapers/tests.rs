@@ -233,7 +233,7 @@ fn a_hunt_warns_for_seven_seconds_then_fights() {
     // No blow takes more than its cap.
     let max = w.avatars.life[p].max_hp;
     let dealt = blow_of(&mut w, c, p, 1e6);
-    let cap = max * db().scrapers.blow_cap;
+    let cap = max * db().scrapers.blow_cap_player;
     assert!(dealt > 0.0 && dealt <= cap + 0.01);
     // Nor do many at once, whoever deals them: the rest of a life takes time.
     let more: f32 = (0..20).map(|_| blow_of(&mut w, c, p, 1e6)).sum();

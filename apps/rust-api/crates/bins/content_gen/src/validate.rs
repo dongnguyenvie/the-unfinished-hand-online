@@ -2124,14 +2124,20 @@ fn scrapers(cx: &mut Ctx) {
         "`target_life` is from 0 and below 1, `hunters` at most 4",
     );
     bad(
-        [r.dealt, r.taken].iter().all(|&s| s > 0.0 && s <= 2.0)
-            && r.blow_cap > 0.0
-            && r.blow_cap <= 1.0,
-        "`dealt` and `taken` are above 0 and at most 2, `blow_cap` above 0 and at most 1",
+        [r.dealt, r.taken].iter().all(|&s| s > 0.0 && s <= 2.0),
+        "`dealt` and `taken` are above 0 and at most 2",
     );
     bad(
-        r.pace > 0.0 && r.pace <= 1.0 && (0.0..=1.0).contains(&r.per_level),
-        "`pace` is above 0 and at most 1, `per_level` from 0 to 1",
+        [
+            r.blow_cap_player,
+            r.blow_cap_scraper,
+            r.pace_player,
+            r.pace_scraper,
+        ]
+        .iter()
+        .all(|&s| s > 0.0 && s <= 1.0)
+            && (0.0..=1.0).contains(&r.per_level),
+        "`blow_cap_*` and `pace_*` are above 0 and at most 1, `per_level` from 0 to 1",
     );
 }
 
