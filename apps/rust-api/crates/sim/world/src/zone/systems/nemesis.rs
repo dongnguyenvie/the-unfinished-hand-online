@@ -259,6 +259,7 @@ pub(crate) fn on_slay(w: &mut ZoneWorld, m: usize) {
         log.version = log.version.wrapping_add(1);
     }
     reward(w, a, m, pos.x, pos.z);
+    crate::zone::systems::book::on_nemesis(w, a);
     if let Some(c) = rules.counter {
         let c = usize::from(c.0);
         quests::counter_add(w, a as u16, c, 1);

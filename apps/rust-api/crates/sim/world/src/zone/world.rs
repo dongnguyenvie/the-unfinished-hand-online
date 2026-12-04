@@ -33,9 +33,9 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, combat, companion, crafting, discover, flood, golden_hour, loot, mail,
-    market, mounts, movement, nemesis, news, pets, progression, pvp, respawn, rift, scrapers,
-    spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
+    ai, allies, arena, book, combat, companion, crafting, discover, flood, golden_hour, loot,
+    mail, market, mounts, movement, nemesis, news, pets, progression, pvp, respawn, rift,
+    scrapers, spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -898,6 +898,8 @@ pub struct ZoneWorld {
     /// PK modes, points, duels, vendettas and guards (P27).
     pub(crate) pvp: pvp::PvpState,
     pub(crate) news: news::NewsBuf,
+    /// Per-character achievements and collection book (§12.9).
+    pub(crate) book: book::BookState,
     /// The match of an arena world (P28).
     pub(crate) arena: arena::ArenaState,
     /// World tier, keys, world bosses and lairs (P24).
@@ -1040,6 +1042,7 @@ impl ZoneWorld {
             mail: mail::MailState::new(na),
             pvp: pvp::PvpState::new(na),
             news: news::NewsBuf::default(),
+            book: book::BookState::new(db, na),
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
@@ -1290,6 +1293,7 @@ impl ZoneWorld {
         self.avatars.used[i] = false;
         self.avatars.count -= 1;
         loot::forget(self, slot);
+        book::clear(self, slot as usize);
         vendors::forget(self, slot);
         trade::forget(self, slot);
         stakes::reset(self, i);
@@ -1426,6 +1430,31 @@ impl ZoneWorld {
     #[inline]
     pub fn news(&self) -> &[news::NewsEvent] {
         self.news.as_slice()
+    }
+
+    /// The achievements and collection book of avatar `slot` (mmo.md §12.9).
+    #[inline]
+    pub fn book(&self, slot: u16) -> book::BookLog {
+        self.book
+            .logs
+            .get(usize::from(slot))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Restores the saved collection book of avatar `slot` and syncs derived achievements.
+    pub fn set_book(&mut self, slot: u16, log: &book::BookLog) {
+        book::restore(self, usize::from(slot), log);
+    }
+
+    /// `true` when avatar `slot` reached a book milestone this tick and should trigger a priority save.
+    #[inline]
+    pub fn book_priority(&self, slot: u16) -> bool {
+        self.book
+            .priority
+            .get(usize::from(slot))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// The player kills of the last tick (`pk_kills` rows).

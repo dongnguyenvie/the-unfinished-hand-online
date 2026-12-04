@@ -379,6 +379,7 @@ fn level_up(w: &mut ZoneWorld, a: usize) {
             .at(mv.x, mv.z)
             .value(u32::from(level)),
     );
+    crate::zone::systems::book::on_progress(w, a);
 }
 
 /// Debug kit: sets avatar `a`'s level directly, with the stat points of that level.

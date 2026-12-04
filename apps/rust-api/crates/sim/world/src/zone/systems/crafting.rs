@@ -786,6 +786,7 @@ fn run_upgrade(
     let roll = w.rng_loot.below(100);
     if roll < chance {
         item.upgrade = next;
+        crate::zone::systems::book::on_upgrade(w, a, next);
     } else if ward {
         take_mats(w, a, &reqs[2..]);
     } else if item.upgrade >= UPGRADE_DROP_AT {

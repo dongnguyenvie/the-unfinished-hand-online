@@ -164,6 +164,9 @@ pub mod quest_code {
     /// `WARN` (`b` minutes left), `STARTED` (`b` seconds left), `ENDED`, `BOSS` (`a` event id,
     /// `b` zone id). Every room says it (§14.12).
     pub const GOLDEN_HOUR: u32 = 30;
+    /// An achievement was completed (§12.9): `other` is the `achievements.json` row, `b` is
+    /// the gold rewarded (0 if title-only).
+    pub const ACHIEVEMENT: u32 = 31;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
@@ -608,6 +611,7 @@ pub(crate) fn grant_title(w: &mut ZoneWorld, a: usize, title: u16) {
     l.titles.set(usize::from(title));
     l.version = l.version.wrapping_add(1);
     note(w, a as u16, quest_code::TITLE, NONE, 0, u32::from(title));
+    crate::zone::systems::book::on_progress(w, a);
 }
 
 /// Gives avatar `a` page `page` of notebook `notebook` (`content/notebooks.json`). A page the

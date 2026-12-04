@@ -18,8 +18,8 @@ use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{
-    arena, combat, minions, news, openings, pets, progression, quests, riders, scrapers, soak,
-    tally, tether, zones,
+    arena, book, combat, minions, news, openings, pets, progression, quests, riders, scrapers,
+    soak, tally, tether, zones,
 };
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -1080,6 +1080,7 @@ pub(crate) fn revived(w: &mut ZoneWorld, a: usize) {
 pub(crate) fn begin(w: &mut ZoneWorld) {
     w.pvp.kills.clear();
     news::begin(w);
+    book::begin(w);
 }
 
 /// Operations, timers, decay, duels, guards and jail transfers, after the status step.
@@ -1396,6 +1397,7 @@ fn end_duel(w: &mut ZoneWorld, winner: usize, loser: usize) {
     riders::lift(w, winner, loser);
     riders::lift(w, loser, winner);
     news::duel_won(w, winner, loser);
+    book::on_duel(w, winner, loser);
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Duel, winner as u16, loser as u16).value(duel_code::WON),
     );

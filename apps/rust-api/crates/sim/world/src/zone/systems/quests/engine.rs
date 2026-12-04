@@ -842,6 +842,7 @@ pub(crate) fn finish(w: &mut ZoneWorld, a: usize, s: usize, pick: u8) {
         u16::from(slot.stage),
         0,
     );
+    crate::zone::systems::book::on_progress(w, a);
     push(
         w,
         QuestEvent::new(Ev::QuestDone, a as u16, kind_index(d.kind) as u16),

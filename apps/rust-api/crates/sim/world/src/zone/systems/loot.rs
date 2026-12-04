@@ -23,7 +23,7 @@ use crate::rpg::{rng_chance, rng_int_u32};
 
 use crate::zone::state::NONE;
 use crate::zone::systems::movement::AVATAR_RADIUS;
-use crate::zone::systems::{combat, endgame, news, pvp, quests, rift, stakes, vendors};
+use crate::zone::systems::{book, combat, endgame, news, pvp, quests, rift, stakes, vendors};
 use crate::zone::world::{MAX_AVATARS, ZoneEvent, ZoneEventKind, ZoneWorld};
 
 /// Drop pool size (§0: drops 1024).
@@ -1039,6 +1039,9 @@ fn take(w: &mut ZoneWorld, d: &Drop, a: usize) -> Take {
             }
             if !d.held && d.from == 0 {
                 news::item_taken(w, a, &item);
+            }
+            if let Some(u) = item.unique {
+                book::on_unique(w, a, u);
             }
             w.avatars.sheet[a].inventory.bag[idx as usize] = Some(item);
         }
