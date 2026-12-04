@@ -1240,7 +1240,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (flags === 1) {
           showToast(t('zone.door.enter', { seconds }), '', value / 1000);
         } else if (flags === 2) {
-          showToast(t('zone.gate.enter', { seconds }), '', value / 1000);
+          showToast(t('zone.gate.enter', { seconds }), t('zone.gate.hint'), value / 1000);
         } else if (flags === 3) {
           showToast(t('zone.gate.cancelled'), '', 1.5);
         } else {
