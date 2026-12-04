@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 
-use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, OwnerKind};
+use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, LedgerKind, OwnerKind};
 use rb_kernel_core::AppError;
 use rb_kernel_db::Tx;
 use serde_json::json;
@@ -379,11 +379,21 @@ impl UseCases {
                 item,
             }))
             .collect();
+        // An item thrown out and picked up again and again: the queue may bring the saves out of
+        // order, and the newest pick-up owns it (M9).
+        let picked: Vec<(u64, String)> = save
+            .ledger
+            .iter()
+            .filter(|e| e.kind == LedgerKind::PkLoot)
+            .filter_map(|e| Some((e.item_uid?, e.reference.clone().unwrap_or_default())))
+            .collect();
+        let late = self.store.taken_later(&mut sp, id, &picked).await?;
         let take: Vec<u64> = save
             .ledger
             .iter()
             .filter(|e| e.kind.moves_foreign_item())
             .filter_map(|e| e.item_uid)
+            .filter(|u| !late.contains(u))
             .collect();
         let uids: Vec<u64> = owned.iter().map(|o| o.item.uid).collect();
         let known = self.store.count_items(&mut sp, &uids).await?;
@@ -394,11 +404,20 @@ impl UseCases {
             .await?
             .into_iter()
             .collect();
-        let foreign: Vec<u64> = owned
+        let mut foreign: Vec<u64> = owned
             .iter()
             .map(|o| o.item.uid)
             .filter(|u| !written.contains(u))
             .collect();
+        if !foreign.is_empty() {
+            // A save from before this character threw the item out, applied after the save of the
+            // one that took it: the item stays there, and the rest of this save stands.
+            let gone = self.store.looted_by_others(&mut sp, id, &foreign).await?;
+            if !gone.is_empty() {
+                tracing::info!(character_id = %save.character_id, epoch = save.epoch, seq = save.seq, uids = ?gone, "save_lists_items_others_picked_up");
+                foreign.retain(|u| !gone.contains(u));
+            }
+        }
         if !foreign.is_empty() {
             // A uid someone else owns, without a trade or PK-loot entry: a dupe attempt or a bug.
             sp.rollback().await?;

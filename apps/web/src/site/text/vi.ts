@@ -318,7 +318,7 @@ export const vi: SiteText = {
         id: 'crafting',
         title: 'Chế tạo và nâng cấp',
         paras: [
-          'Vàng, nguyên liệu và thuốc được tự động nhặt khi bạn đi tới gần. Đồ xịn rơi ra—từ Hiếm, Huyền thoại, Độc nhất đến đồ bộ—đều có cột sáng bút chì trên mặt đất, và trong Cài đặt bạn có thể lọc nhãn đồ rơi theo độ hiếm hoặc đánh dấu đồ hợp hệ.',
+          'Vàng, nguyên liệu và thuốc là của riêng bạn và được tự động nhặt khi bạn đi tới gần. Trang bị quái rớt ra, hay đồ người chơi quăng ra, thì ai cũng thấy: bấm hoặc chạm vào để nhặt, ai nhặt trước là của người đó. Đồ xịn rơi ra—từ Hiếm, Huyền thoại, Độc nhất đến đồ bộ—đều có cột sáng bút chì trên mặt đất, và trong Cài đặt bạn có thể lọc nhãn đồ rơi theo độ hiếm hoặc đánh dấu đồ hợp hệ.',
           'Phân giải đồ không cần dùng để lấy nguyên liệu, rồi mang đến các thợ trong thị trấn. Thợ rèn chế tạo theo công thức mở dần qua từng chương, nâng cấp đồ đến +10, khắc dấu ấn từ Sổ Chép Tay và đổi lại một thuộc tính. Thợ kim hoàn đục thêm ổ khảm, khảm ngọc vào đó và ghép ba viên ngọc thành một viên bậc cao hơn. Cả hai bảng đều hiện rõ giá, tỉ lệ và kết quả.',
           'Nâng cấp từ +5 trở lên có thể thất bại, và khi món đồ đã đạt +7, thất bại sẽ làm nó tụt một cấp, trừ khi bạn dùng bùa giữ. Trang tỉ lệ chế tạo có đủ mọi tỉ lệ và chi phí.',
         ],
@@ -331,7 +331,7 @@ export const vi: SiteText = {
           'Mọi cánh cửa hầm mộ hay hang động đều dẫn vào một hầm ngục đầy quái và một con trùm theo khoảng cấp của khu vực đó, kèm ghim lối ra trên bản đồ. Từ bậc thế giới Ác Mộng, quái tinh anh và trùm rơi chìa khóa giúp quái trong hầm mạnh hơn và đồ rơi ở cuối tốt hơn.',
           'Vết nứt là một phòng tranh mở ra cho một lượt đi, mở từ bậc thế giới Ác Mộng. Mở nó ở trụ đá vết nứt trong thị trấn bằng Chìa Khóa Vết Nứt: hạ quái để làm đầy thanh tiến độ, rồi hạ vệ thần. Thắng trong 15 phút để nhận ấn khóa; vết nứt dùng ấn khóa lên tới cấp 150, có bảng xếp hạng cho người nhanh nhất. Ngoài ra còn có vết nứt tuần miễn phí với cùng bản đồ, cấp độ và thuộc tính cho mọi người trong tuần, thưởng rương cho lần phá đầu và bảng xếp hạng mười người đi đơn nhanh nhất.',
           'Quái tinh anh từng hạ gục bạn có thể trở thành Túc Địch—mạnh lên và truy lùng bạn khắp vùng đất cho tới khi bạn hạ được nó để lấy thêm chiến lợi phẩm—còn Kẻ Trộm Vết Mực hiếm gặp sẽ tách khỏi bầy chạy trốn cùng vàng, nguyên liệu và ngọc nếu bạn không chặn kịp.',
-          'Trùm thế giới xuất hiện theo lịch: ai góp sức hạ trùm cũng nhận đồ, mỗi ngày một lần cho mỗi trùm. Trùm hang ổ được triệu hồi bằng nguyên liệu hiếm, cho bạn và tổ đội.',
+          'Trùm thế giới xuất hiện theo lịch: ai góp sức hạ trùm cũng có lượt rơi đồ, mỗi ngày một lần cho mỗi trùm, và trang bị rơi ra thì ai nhặt trước là của người đó. Trùm hang ổ được triệu hồi bằng nguyên liệu hiếm, cho bạn và tổ đội.',
         ],
         list: [],
       },

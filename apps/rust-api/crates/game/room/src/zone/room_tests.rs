@@ -92,6 +92,7 @@ fn record(id: u8, x: f32, z: f32) -> Box<AvatarRecord> {
         craft_ledger: [Default::default(); rb_sim_world::zone::MAX_CRAFT_LEDGER],
         craft_ledger_len: 0,
         gold_flows: Default::default(),
+        loot_takes: Default::default(),
         mailbox: rb_sim_world::zone::systems::mail::Mailbox::EMPTY,
         market_open: 0,
         market: [Default::default(); rb_sim_world::zone::systems::market::MAX_MARKET_PENDING],
@@ -295,4 +296,56 @@ fn a_completed_trade_still_queued_goes_out_as_its_pair() {
     assert_eq!(pair[0].id, pair[1].id);
     sent.extend(flushed);
     assert_eq!(stored(&sent), AFTER, "moved once, doubled nowhere");
+}
+
+/// A throws an item out and B picks it up (M9): B's save goes out at once with the `pk-loot` row
+/// and who had the item, and no later save of B may apply before it.
+#[test]
+fn a_thrown_item_goes_to_the_taker_with_one_row() {
+    let (mut r, _, _inputs) = locked_trade();
+    let (a, b) = ([1; 16], [2; 16]);
+    for id in [a, b] {
+        let i = r
+            .slots
+            .iter()
+            .position(|s| s.character() == Some(id))
+            .unwrap();
+        let key = u64::from(id[0]);
+        r.slots[i].record.as_mut().unwrap().pk.restore.key = key;
+        let restore = r.slots[i].record.as_ref().unwrap().pk.restore;
+        let avatar = r.slots[i].avatar;
+        r.world.set_pvp(avatar, &restore);
+    }
+    let mut sent = Vec::new();
+    let discard = rb_sim_world::zone::systems::vendors::InvOp::Discard { bag: 0 };
+    assert!(r.act(a, ZoneCommandKind::Inventory(discard)));
+    step(&mut r, true, &mut sent);
+    let drop = r.world.drops()[0].id;
+    assert!(r.act(b, ZoneCommandKind::PickUp { drop }));
+    for _ in 0..20 {
+        step(&mut r, true, &mut sent);
+    }
+    let told: Vec<_> = sent
+        .iter()
+        .filter(|(_, rec)| !rec.loot_takes.is_empty())
+        .collect();
+    assert_eq!(told.len(), 1, "the row travels once");
+    let (t, rec) = told[0];
+    assert_eq!((t.character_id, t.reason), (b, SaveReason::Priority));
+    let row = rec.loot_takes.rows()[0];
+    assert_eq!((row.uid, row.giver), (ITEM, a));
+    assert!(
+        rec.sheet
+            .inventory
+            .bag
+            .iter()
+            .flatten()
+            .any(|i| i.uid == ITEM)
+    );
+    let later = sent
+        .iter()
+        .find(|(x, _)| x.character_id == b && x.seq == t.seq + 1)
+        .unwrap();
+    assert_eq!(later.0.requires_seq, t.seq);
+    assert_eq!(stored(&sent).map(|(items, _)| items), [0, 1]);
 }

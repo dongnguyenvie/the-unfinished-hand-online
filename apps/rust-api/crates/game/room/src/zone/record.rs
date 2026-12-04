@@ -5,6 +5,7 @@ use rb_sim_netcode::{
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::zone::systems::companion::CompanionSave;
 use rb_sim_world::zone::systems::discover::Journey;
+use rb_sim_world::zone::systems::loot::LootTakes;
 use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDelivery, Mailbox};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
 use rb_sim_world::zone::systems::pets::PetSave;
@@ -77,6 +78,8 @@ pub struct AvatarRecord {
     pub craft_ledger_len: u8,
     /// Gold by reason since the previous save (`SavePipe`, P22).
     pub gold_flows: GoldFlows,
+    /// Items of other characters picked up since the previous save (`SavePipe`, M9).
+    pub loot_takes: LootTakes,
     /// Overworld zones with an attuned waystone (`zones::zone_bit`), for waystone jumps (P12).
     pub ways: u64,
     /// The unclaimed mail at entry (P21); read at join only.
@@ -148,6 +151,7 @@ impl AvatarRecord {
             craft_ledger: [Default::default(); MAX_CRAFT_LEDGER],
             craft_ledger_len: 0,
             gold_flows: Default::default(),
+            loot_takes: Default::default(),
             mailbox: Mailbox::EMPTY,
             market_open: 0,
             market: [Default::default(); MAX_MARKET_PENDING],

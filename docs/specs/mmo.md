@@ -61,7 +61,7 @@ Each is also in `docs/decisions.md` ("MMO-lite spec").
 | M6 | Game nodes still have **no database access** (check-structure denies `sqlx` for game crates). Loads come from the cache (written by the API), saves go through the queue to `bins/worker`. | Keeps server.md's split. The API and worker are the only Postgres writers. |
 | M7 | **Lease epoch fencing.** `characters.lease_epoch` is bumped by the API every time a character enters a zone; every save carries `(epoch, seq)` and is applied only if `epoch = lease_epoch AND seq > save_seq`. | A zombie node or a reordered job can never overwrite newer progress or duplicate items. |
 | M8 | **One online character per account.** The account's stash is loaded with that character and saved with it. | The reference stash is shared by every hero; one holder at a time removes a cross-zone stash race. |
-| M9 | **Personal loot**: each eligible player gets their own rolls and drops, visible only to them. Exception: items a red-named player drops on death are the killer's for 30 s, then public (§15.5). | Removes loot stealing, the main MMO grief for a Diablo-style drop rain; matches the reference's per-player drops. |
+| M9 | **Personal rolls, public items** (the owner's change of 2026-12-04; before, a drop was visible to its roller only): each eligible player gets their own rolls, and the unbound **items** a monster drops (bosses, dungeons and rifts included) are there for everybody who sees the spot: the first to pick one up owns it. So is an unbound item a player throws out of the bag. Items are only ever taken on request (a click or a tap), never by walking by. Personal still, visible to their owner alone: gold, materials and tonics (they fly to their owner), bound items, the items of chests, caches and quest, rift and nemesis rewards, and the satchel. Items a red-named player drops on death are the killer's for 30 s, then public (§15.5). A wanderer or Scraper takes no public item, and what its own kills drop is its own. | The owner wants players to see each other's drops, share them and race for them. Own rolls keep a party from splitting one pool; the deliberate pick-up keeps a passer-by from sweeping up what others fought for by accident. |
 | M10 | **Zone borders are transitions**, not seamless. Borders sit on roads at gates; crossing shows a short pencil page-turn while the client reconnects (≤ 1 s target). | Seamless borders need cross-node ghosting; out of scope for MMO-lite. The transfer path is also the drain path (§7.4). |
 | M11 | `rb_infra_pubsub` joins `GAME_SAFE_API` (check-structure). Game nodes subscribe to party, guild, whisper and kick channels and publish chat. | Cross-zone chat and party updates must reach players on other nodes with sub-second latency. |
 | M12 | Zone DTOs between API and nodes go in **`rb_game_ticket::mmo`** (serde derives only), next to `directory` (D9). Ticket **version 2** adds `character_id` and `lease_epoch`. | `rb_game_ticket` is the only game crate the API may use. |
@@ -458,7 +458,7 @@ bins/worker: rb_mod_characters::app::apply_save (also called by the API for hand
   the session loaded it.
 
 - `seq` increases per save within an epoch; the queue may reorder, the `save_seq < $seq` guard keeps the newest.
-- **Rows that travel once keep their order** (T1): market operations, mail claims, PK kills and cup points ride one
+- **Rows that travel once keep their order** (T1): market operations, mail claims, PK kills, cup points and `pk-loot` rows ride one
   save and no later one. If a later save were applied first, theirs would be dropped as stale while the later state
   already shows their effect (a listed item gone, a claim's gold kept). So every save carries `requires_seq` = the
   last earlier save of the lease that had such rows (or the trade save below, whichever is newer), and waits for it
@@ -793,7 +793,7 @@ Port rules:
 | avatars (128) | session-free slot state; pos, vel, yaw, hp, resource, barrier, invuln, cast, dash, cooldowns `[u16; 24]`, statuses `[_; 8]`, target, `Build` (recomputed only on gear/tree/status change: `dirty`), the `AvatarRecord` (inventory, quests, journey, flags), pk state, party/guild/faction ids, interest-relevant flags |
 | monsters (768) | def id, rank, affixes `[u8; 4]`, level, hp, armor, dr, pos, AI state (`AIState` of the reference), threat table `[(avatar, f32); 4]`, home, leash, personal-to (quest spawns, §12.4) |
 | npcs (64) | def id, role (smith, alchemist, warden, stash, tinker, sage, quest giver, guard), site, dialogue id, escort state |
-| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), age, life (gold, materials, tonics 2 min; an item by rarity: common 2, magic 5, rare 10, legendary, unique and mounts 20 min; `EXPIRING` in its last minute), the age it turns public (a red name's drop); at most 80 unkept drops per owner, the least worth evicted first |
+| drops (1024) | payload (gold / item / material / potion), owner avatar (0xFF = public), the avatar it fell for (its roll or its throw, public or not), the character that had it before (a thrown item, a red name's gear), age, life (gold, materials, tonics 2 min; an item by rarity: common 2, magic 5, rare 10, legendary, unique and mounts 20 min; `EXPIRING` in its last minute), the age it turns public (a red name's drop); at most 80 unkept drops per avatar they fell for, the least worth of its own evicted first; a full pool first gives up the public drops of players who left |
 | missiles + areas (1024) | shots, blasts, zones, traps of `skills.ts`, monster shots; owner, team for PvP |
 | world | tick, `unix_ms`, world hour, night factor, spawn timers per site cell, event state, item uid counter, rng streams |
 
@@ -1210,12 +1210,12 @@ modal and its Reconnect. After each the hero sees the other hero, the monsters a
   quantized frame (`max_items` 4 096).
 - Candidates per client: grid query, radius 8 cells around its avatar; plus, regardless of distance: its own
   entity, its party members (sent at most every 10th tick when far, for the party frames and map), its current target,
-  monsters with it in their threat table, its own drops.
-- Visibility filter before priority: personal drops and personal quest spawns are only for their owner (or party,
+  monsters with it in their threat table, the drops that fell for it.
+- Visibility filter before priority: personal drops (M9: not the items of a monster or a thrown one) and personal quest spawns are only for their owner (or party,
   §12.4); invisible GM avatars never. As built (P15): `ZoneFrame::visible_to(id, slot, party)` reads the entity's
   owner and owner party (monsters `personal_to` / `party_to`, NPCs `owner` / `party`).
 - Priority weight by kind: own ∞ (first), target 8, threat-on-me 6, party 6, missiles/areas 5 (only within 40
-  units: they are short-lived), avatars 3, monsters 2, own drops 2, NPCs 1. Accumulator and `select_top` as today.
+  units: they are short-lived), avatars 3, monsters 2, the drops that fell for the client's hero 2 (flag `PERSONAL`), NPCs 1, other drops 0.5. Accumulator and `select_top` as today.
 - Hysteresis 20 ticks (1 s) before an out-of-range entity is removed. `EntityInfo` is resent when an entity re-enters.
 - Events ride the same interest: an event is sent to a client only when its subject or object is in that client's
   sent set (or is the client).
@@ -1506,7 +1506,7 @@ mark. Never passed off as a player: that is the one difference from a wanderer.
   the share of a life that may go in a second, counted on the one who is hurt, so more Scrapers are no faster than one.
   The player's side is strict: nobody falls in under 8 s. The Scraper's is looser and grows with the levels its foe is
   above it. Numbers in `scraper_rules.json`.
-- **Reward.** The kill pays as an elite of the content monster `scraper` at the Scraper's level (xp, gold, personal loot,
+- **Reward.** The kill pays as an elite of the content monster `scraper` at the Scraper's level (xp, gold, loot,
   quest kills with the tag `scraper`, its material `outline_scrap`). That row never spawns. Nothing of the Scraper's own
   gear drops. A player it kills loses what a monster's kill costs (§15.5, first row).
 - **Talk.** Near chat (Say) only, from `content/scrapers/<lang>.json`, kinds `calm`, `hunt`, `fled`, `won`, `losing`, `again`,
@@ -1805,7 +1805,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   filled while an avatar is within 60 units; a pack's respawn time starts when it is cleared. Idle packs are removed
   once nobody is within 82 units. `night` spots fill only after dark. The web client's zone map marks them. Spots with fixed
   respawns are what makes the "go to the spot for your level" loop.
-- Contested spots: personal loot (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
+- Contested spots: personal rolls (M9) and threat-based credit (§8.4) mean two parties at one spot both progress;
   spot density scales with the parties in it (× 1 + 0.5 per extra party, cap × 3). Each channel has its own spots, and
   all spots of one channel together hold at most `channel_cap` (320) monsters.
 - **Elite and champion packs**: a new pack may be led by an elite (5 %, plus 8 % at full night) or be a champion pack
@@ -1815,7 +1815,7 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   with `treasure_chance` (0.5 %, the top of the same roll). It never attacks: it wanders until a player comes within
   its notice range or hits it, then runs from the nearest player (`flee` special, a little slower than a player) and
   vanishes 12 s later (`life`). Each hit from a player may spill a drop of gold or a material for that player alone,
-  up to 12; the kill gives each player who earns it the normal personal roll, two chest rolls and one or two
+  up to 12; the kill gives each player who earns it the normal roll, two chest rolls and one or two
   first-grade gems into the gem pouch (M9, as for elites). Numbers in the monster's `spill` and `special`.
 - Elites and elders roam between spots (reference spawner), dropping better loot; ambient packs keep out of the spot
   circles. In a content zone, ambient and den levels come from the zone's band, not `levelAt`: an ambient pack takes a
@@ -2158,7 +2158,7 @@ same zone on that tier (§7). Party members must share a tier to share an instan
 | Kind | Where | Rules |
 |---|---|---|
 | Dungeon boss | end of each dungeon and rift | reference boss rank + 2–3 phases from content (`bosses.json`: hp thresholds, specials per phase from the reference set — leap, charge, cloud, shot, slam, guard — plus adds, enrage timer, arena hazards) |
-| World boss | a world event on a schedule per zone (§12.6), 20 min warning on `mmo:world` | every channel of the zone gets one; everyone with contribution ≥ 1 % gets personal loot (M9) once per day per boss; hp scales with players around it |
+| World boss | a world event on a schedule per zone (§12.6), 20 min warning on `mmo:world` | every channel of the zone gets one; everyone with contribution ≥ 1 % gets their own loot roll (M9) once per day per boss; hp scales with players around it |
 | Raid boss | raid instances (§5.2) | phases with role checks (tank threat, spread, soak), raid-only uniques |
 | Lair boss ("uber") | boss lair, summoned with materials from tier III/IV | fixed hard fights, the chase uniques and the season's top cosmetics |
 
@@ -2493,6 +2493,15 @@ Entering a safe area while flagged keeps the flag; red names (≥ 3) are refused
 | dark red (≥ 5) | as red with 50 % max chance and up to 4 items; plus jail (§15.6) when killed by a guard |
 
 Bound items (`items.bound`) never drop. A dropped item keeps its uid; its owner changes on pickup (ledger `pk-loot`).
+
+**An item that changes hands on the ground** (this gear, and what a player throws out, M9). The drop remembers the
+character that had it. When another one picks it up, that avatar's record gets a `pk-loot` row (the uid, when, who had
+it) and saves in the same tick; the row lets the save move the uid from the giver's rows (§16.3) and travels once, so
+every later save of the lease waits for that one (§4.4). An avatar holds at most 16 rows no save took; past that the
+item waits on the ground. The queue may bring the two characters' saves in any order: the giver's newer save first
+deletes the row and the taker's inserts it; an older save of the giver that still lists the item leaves it with the
+taker and applies the rest; of two pick-ups the newer one owns it. The ground itself is never saved: an item that lies
+there when the node dies or the room closes is gone once its thrower's next save is in, as any drop is.
 
 ### 15.6 Guards, jail, penance
 
@@ -3240,7 +3249,8 @@ The owner accepted every recommendation:
 2. **Academy houses**: the three studios of story A (Sepia, Graphite, Chalk); names and crests come from the story.
 3. **Account-wide stash**: yes (M8).
 4. **Free-kill against Peace players**: not allowed outside war zones; Peace players are untouchable elsewhere.
-5. **PK item drops**: red names drop items publicly on death (§15.5).
+5. **PK item drops**: red names drop items publicly on death (§15.5). Since 2026-12-04 the items monsters drop are
+   public too, and whoever picks one up owns it (M9).
 6. **Regions**: one region at launch.
 7. **Monetisation**: cosmetics only, if any; not designed yet.
 8. **AFK meditation**: off.

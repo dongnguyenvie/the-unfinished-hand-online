@@ -1021,7 +1021,7 @@ fn penalise(w: &mut ZoneWorld, b: usize, killer: u16) {
             continue;
         }
         w.avatars.sheet[b].inventory.equipment.take(slot);
-        loot::scatter_pk(w, DropPayload::Item(item), killer, mv.x, mv.z);
+        loot::scatter_pk(w, DropPayload::Item(item), b as u16, killer, mv.x, mv.z);
         dropped += 1;
     }
     if dropped > 0 {

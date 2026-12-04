@@ -227,6 +227,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Absorbed (a barrier takes a hit) | Chặn                                         |
 | Connection lost / Reconnect / Reload | Mất kết nối / Kết nối lại / Tải lại      |
 | Auto-walk / Show the way     | tự đi / chỉ đường                                |
+| Throw out (an item) / pick up | quăng ra đất / nhặt                     |
 | Map pin / Drop a pin / Remove the pin | ghim / cắm ghim / bỏ ghim               |
 | Gate (between zones)         | cổng                                             |
 | Online (heroes online) / Go to / Follow | trực tuyến (người chơi trực tuyến) / Đi tới / Theo sau |

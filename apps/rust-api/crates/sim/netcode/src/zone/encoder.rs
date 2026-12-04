@@ -55,6 +55,8 @@ const W_AVATAR: f32 = 3.0;
 const W_MONSTER: f32 = 2.0;
 const W_OWN_DROP: f32 = 2.0;
 const W_NPC: f32 = 1.0;
+/// Somebody else's drop: after everything that moves.
+const W_DROP: f32 = 0.5;
 
 #[derive(Clone, Copy)]
 struct Pending {
@@ -489,7 +491,7 @@ fn kind_weight(kind: u8) -> f32 {
         Some(ZKind::Avatar) => W_AVATAR,
         Some(ZKind::Monster) => W_MONSTER,
         Some(ZKind::Npc) => W_NPC,
-        Some(ZKind::Drop) => W_OWN_DROP,
+        Some(ZKind::Drop) => W_DROP,
         Some(ZKind::Missile | ZKind::Area) => W_HAZARD,
         Some(ZKind::Pet) => W_MONSTER,
         None => 1.0,
@@ -499,6 +501,9 @@ fn kind_weight(kind: u8) -> f32 {
 /// `e` as the client of avatar `slot`, in party `party`, sees it (the per-client flags).
 #[inline]
 fn personal(mut e: ZEntity, slot: u16, party: u16, frame: &ZoneFrame) -> ZEntity {
+    if e.kind == ZKind::Drop as u8 && frame.drop_of(e.id, slot) {
+        e.flags |= zflags::PERSONAL;
+    }
     if e.kind != ZKind::Avatar as u8 {
         return e;
     }

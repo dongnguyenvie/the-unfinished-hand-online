@@ -123,6 +123,7 @@ fn blank() -> Box<AvatarRecord> {
         pets: rb_sim_world::zone::systems::pets::PetSave::EMPTY,
         companion: Default::default(),
         gold_flows: Default::default(),
+        loot_takes: Default::default(),
     })
 }
 

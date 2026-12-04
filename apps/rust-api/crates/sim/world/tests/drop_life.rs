@@ -161,7 +161,7 @@ fn one_owner_keeps_the_best_drops_under_the_cap() {
 fn a_red_names_gear_is_the_killers_then_public() {
     let (mut w, a, b, at) = world();
     let pk = |w: &mut ZoneWorld, uid, killer| {
-        loot::scatter_pk(w, item(uid, Rarity::Common), killer, at.0, at.1);
+        loot::scatter_pk(w, item(uid, Rarity::Common), a, killer, at.0, at.1);
         w.drops().last().unwrap().id
     };
     let id = pk(&mut w, 1, a);

@@ -45,6 +45,9 @@ const blurAfterClick = (e: JSX.TargetedMouseEvent<HTMLButtonElement>): void => {
   if (e.detail) e.currentTarget.blur();
 };
 
+/** `item_flags::BOUND` of a gear item. */
+const ITEM_BOUND = 4;
+
 export function Btn({ children, onClick, ...rest }: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { onClick(): void }) {
   return (
     <button
@@ -358,7 +361,12 @@ function Detail({ e, c, shop, compare = false }: { e: Economy; c: ContentText; s
                 <Btn class="btn small" onClick={() => e.junk(slot, (item.flags & 2) === 0)}>
                   {t((item.flags & 2) === 0 ? 'economy.junk' : 'economy.unjunk')}
                 </Btn>
-                <Btn class="btn small" onClick={() => e.discard(slot)}>
+                <Btn
+                  class="btn small"
+                  data-act="discard"
+                  title={t((item.flags & ITEM_BOUND) !== 0 ? 'economy.discardBound' : 'economy.discardHint')}
+                  onClick={() => e.discard(slot)}
+                >
                   {t('economy.discard')}
                 </Btn>
               </>

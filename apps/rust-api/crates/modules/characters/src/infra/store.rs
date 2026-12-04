@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use rb_game_ticket::mmo::{
     AffixDto, AspectDto, CharacterStateDto, CompanionDto, ItemDto, ItemSource, JourneyDto,
-    LedgerEntryDto, LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place, QuestDto,
-    QuestState, RestDto, TallyDto, VendettaDto,
+    LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MailDto, OwnerKind, PkKillDto, Place,
+    QuestDto, QuestState, RestDto, TallyDto, VendettaDto,
 };
 use rb_kernel_db::{Conn, DbError, Tx, first};
 use serde_json::{Value, json};
@@ -666,6 +666,61 @@ impl CharacterStore for PgStore {
             .await
             .map_err(DbError::from_sqlx)?;
         Ok(written.into_iter().map(|(u,)| uid_of(u)).collect())
+    }
+
+    async fn taken_later(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        takes: &[(u64, String)],
+    ) -> Result<Vec<u64>, DbError> {
+        if takes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (list, refs): (Vec<u64>, Vec<&str>) =
+            takes.iter().map(|(u, r)| (*u, r.as_str())).unzip();
+        let list = uids(&list);
+        // The lock first: the check must see what a save that held a row committed.
+        sqlx::query("SELECT 1 FROM items WHERE uid = ANY($1) ORDER BY uid FOR UPDATE")
+            .bind(&list)
+            .execute(tx.executor())
+            .await
+            .map_err(DbError::from_sqlx)?;
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT i.uid FROM unnest($2::bigint[], $3::text[]) AS t(uid, ref) \
+             JOIN items i ON i.uid = t.uid AND i.owner_kind = 0 AND i.owner_id <> $1 \
+             WHERE EXISTS (SELECT 1 FROM character_ledger l WHERE l.character_id = i.owner_id \
+               AND l.item_uid = i.uid AND l.kind = $4 \
+               AND left(l.ref, 13) COLLATE \"C\" > left(t.ref, 13) COLLATE \"C\")",
+        )
+        .bind(character)
+        .bind(&list)
+        .bind(refs)
+        .bind(LedgerKind::PkLoot.code())
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(|(u,)| uid_of(u)).collect())
+    }
+
+    async fn looted_by_others(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        list: &[u64],
+    ) -> Result<Vec<u64>, DbError> {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT i.uid FROM items i WHERE i.uid = ANY($2) AND i.owner_kind = 0 \
+             AND i.owner_id <> $1 AND EXISTS (SELECT 1 FROM character_ledger l \
+               WHERE l.character_id = i.owner_id AND l.item_uid = i.uid AND l.kind = $3)",
+        )
+        .bind(character)
+        .bind(uids(list))
+        .bind(LedgerKind::PkLoot.code())
+        .fetch_all(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows.into_iter().map(|(u,)| uid_of(u)).collect())
     }
 
     async fn delete_missing_items(

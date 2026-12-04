@@ -360,7 +360,7 @@ pub(crate) fn drop_cargo(w: &mut ZoneWorld, a: usize, cargo: ItemRef) {
             if let Some(i) = at
                 && let Some(it) = bag[i].take()
             {
-                loot::scatter_one(w, DropPayload::Item(it), NONE, x, z);
+                loot::lose(w, a as u16, it, x, z);
                 push(w, QuestEvent::new(Ev::Inventory, a as u16, 0));
             }
         }

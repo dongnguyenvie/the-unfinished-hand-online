@@ -846,6 +846,9 @@ impl ZoneRoom {
         // 2b. A rift's result, before anyone leaves on this tick (§14.3).
         self.watch_rift();
 
+        // 2c. Items of other characters picked up this tick.
+        self.record_takes();
+
         // 3. Trade commits: both characters save as one pair, before any other save of theirs.
         for k in 0..self.world.trade_commits().len() {
             let c = self.world.trade_commits()[k];
@@ -1439,6 +1442,35 @@ impl ZoneRoom {
             self.free_slot(i);
         }
         true
+    }
+
+    /// Items of other characters taken this tick (thrown out, or a red name's) go into the taker's
+    /// record with the character that had them, and it saves at once (M9, §16.3).
+    fn record_takes(&mut self) {
+        for i in 0..self.slots.len() {
+            let s = &mut self.slots[i];
+            if s.state != SlotState::Live || !self.world.owes_loot_takes(s.avatar) {
+                continue;
+            }
+            let Some(rec) = s.record.as_ref() else {
+                continue;
+            };
+            s.priority = true;
+            let mut takes = rec.loot_takes;
+            let had = takes.rows().len();
+            self.world.drain_loot_takes(s.avatar, &mut takes);
+            for t in &mut takes.rows_mut()[had..] {
+                t.giver = self
+                    .slots
+                    .iter()
+                    .filter_map(|g| g.record.as_deref())
+                    .find(|g| g.pk.restore.key == t.from)
+                    .map_or([0; 16], |g| g.character_id);
+            }
+            if let Some(rec) = self.slots[i].record.as_mut() {
+                rec.loot_takes = takes;
+            }
+        }
     }
 
     /// Copies the avatar's live values into its slot record.
@@ -2281,14 +2313,19 @@ impl ZoneRoom {
     }
 }
 
-/// Market operations, mail claims, PK kills and cup points travel with one save only. The
+/// Market operations, mail claims, PK kills, cup points and the rows that let a picked-up item
+/// change hands (a later save with the item and without its row is refused) travel with one save only. The
 /// queue may apply a later save first, which would drop that one as stale and lose them while
 /// the later state already shows their effect (a listed item gone, a claim's gold kept). So `t`
 /// waits for the lease's last save that carried some, and becomes that save when `rec`, the
 /// record it takes, does. Audit rows (gold flows, the craft ledger) need no order.
 fn order_saves(once_seq: &mut u64, t: &mut SaveTicket, rec: &AvatarRecord) {
     t.requires_seq = t.requires_seq.max(*once_seq);
-    if rec.market_len > 0 || rec.mail_claims_len > 0 || rec.pk.kill_count > 0 || rec.cup_points > 0
+    if rec.market_len > 0
+        || rec.mail_claims_len > 0
+        || rec.pk.kill_count > 0
+        || rec.cup_points > 0
+        || !rec.loot_takes.is_empty()
     {
         *once_seq = t.seq;
     }
@@ -2298,6 +2335,7 @@ fn order_saves(once_seq: &mut u64, t: &mut SaveTicket, rec: &AvatarRecord) {
 fn clear_once(rec: &mut AvatarRecord) {
     rec.craft_ledger_len = 0;
     rec.gold_flows = Default::default();
+    rec.loot_takes.clear();
     rec.market_len = 0;
     rec.mail_claims_len = 0;
     rec.pk.kill_count = 0;

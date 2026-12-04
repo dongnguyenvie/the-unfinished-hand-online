@@ -15,7 +15,7 @@ use async_trait::async_trait;
 use chrono::Utc;
 use rb_game_ticket::mmo::{
     CharacterSaveDto, CharacterSavePairDto, ItemDto, LedgerEntryDto, LedgerKind, MailClaimDto,
-    OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, item_uid, online_key,
+    OwnerKind, PkKillDto, Place, QuestDto, QuestState, SaveReason, item_uid, loot_ref, online_key,
 };
 use rb_infra_cache::Cache;
 use rb_infra_cache::memory::MemoryCache;
@@ -1226,6 +1226,114 @@ async fn a_trade_pair_moves_items_once_and_refuses_every_dupe() {
     );
     let (theirs, _) = t.rb.cases.lease_view(t.rb.user, b).await;
     assert!(owner_of(&theirs, u));
+    assert_eq!(t.holders(u).await, 1);
+}
+
+/// The `pk-loot` row of an item picked up at `at`.
+fn loot(uid: u64, at: u64, giver: Uuid) -> LedgerEntryDto {
+    LedgerEntryDto {
+        kind: LedgerKind::PkLoot,
+        amount: 1,
+        item_uid: Some(uid),
+        reference: Some(loot_ref(at, Some(&giver.to_string()))),
+    }
+}
+
+/// M9: A throws U out and B picks it up. B's save takes the row while A's is still stored with it;
+/// an older save of A that lists U lands after that: U stays B's, the rest of the save stands and
+/// nobody is flagged. A's next save and both reloads agree.
+#[tokio::test]
+async fn a_thrown_item_moves_once_whatever_order_the_saves_land_in() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    let mut old = t.ra.save(a, t.ea, 2).await;
+    assert!(owner_of(&old.items, u));
+    old.state.gold = 33;
+    let mut sb = t.rb.save(b, t.eb, 2).await;
+    let mut got = t.u.clone();
+    got.slot = 0;
+    sb.items.push(got);
+    sb.ledger = vec![loot(u, 1_800_000_000_000, a)];
+    assert_eq!(
+        t.rb.cases.apply_save(&sb).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.ra.cases.apply_save(&old).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!((t.ra.gold(a).await, t.ra.flags(a).await), (33, 0));
+    let mut sa = t.ra.save(a, t.ea, 3).await;
+    sa.items.retain(|i| i.uid != u);
+    assert_eq!(
+        t.ra.cases.apply_save(&sa).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let (mine, _) = t.ra.cases.lease_view(t.ra.user, a).await;
+    let (theirs, _) = t.rb.cases.lease_view(t.rb.user, b).await;
+    assert!(!owner_of(&mine, u) && owner_of(&theirs, u));
+    assert_eq!(t.holders(u).await, 1);
+}
+
+/// M9: the thrower's save lands first and deletes the row: the taker's save puts it back.
+#[tokio::test]
+async fn a_thrown_item_saved_away_first_is_the_takers_too() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    let mut sa = t.ra.save(a, t.ea, 2).await;
+    sa.items.retain(|i| i.uid != u);
+    assert_eq!(
+        t.ra.cases.apply_save(&sa).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(t.holders(u).await, 0, "on the ground");
+    let mut sb = t.rb.save(b, t.eb, 2).await;
+    let mut got = t.u.clone();
+    got.slot = 0;
+    sb.items.push(got);
+    sb.ledger = vec![loot(u, 1_800_000_000_000, a)];
+    assert_eq!(
+        t.rb.cases.apply_save(&sb).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    let (theirs, _) = t.rb.cases.lease_view(t.rb.user, b).await;
+    assert!(owner_of(&theirs, u));
+}
+
+/// M9: B picked U up, threw it out again and C picked it up, and C's save lands before B's: the
+/// newest pick-up owns it.
+#[tokio::test]
+async fn the_newest_pick_up_owns_the_item() {
+    let Some(t) = Traders::new().await else {
+        return;
+    };
+    let (a, b, u) = (t.a, t.b, t.u.uid);
+    let rc = other(&t.ra);
+    let c = rc.warden().await;
+    let (ec, _) = rc.lease(c, None).await;
+    let mut got = t.u.clone();
+    got.slot = 0;
+    let mut sc = rc.save(c, ec, 1).await;
+    sc.items.push(got.clone());
+    sc.ledger = vec![loot(u, 1_800_000_005_000, b)];
+    let mut sb = t.rb.save(b, t.eb, 2).await;
+    sb.items.push(got);
+    sb.ledger = vec![loot(u, 1_800_000_000_000, a)];
+    assert_eq!(
+        rc.cases.apply_save(&sc).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(
+        t.rb.cases.apply_save(&sb).await.unwrap(),
+        SaveOutcome::Applied
+    );
+    assert_eq!(t.rb.flags(b).await, 0);
+    let (last, _) = rc.cases.lease_view(rc.user, c).await;
+    assert!(owner_of(&last, u));
     assert_eq!(t.holders(u).await, 1);
 }
 

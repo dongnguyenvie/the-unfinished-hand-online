@@ -318,7 +318,7 @@ export const en = {
         id: 'crafting',
         title: 'Crafting and upgrades',
         paras: [
-          'Gold, materials and tonics are picked up automatically as you walk close. Great drops—rare, legendary, unique and set gear—shine with a pencil beam on the ground, and in Settings you can filter drop labels by rarity and mark gear for your class.',
+          'Gold, materials and tonics are your own and are picked up automatically as you walk close. Items a monster drops, and items a player throws out, are there for everyone: click or tap one to take it, and whoever takes it first owns it. Great drops—rare, legendary, unique and set gear—shine with a pencil beam on the ground, and in Settings you can filter drop labels by rarity and mark gear for your class.',
           'Salvage gear you do not need for materials, then take them to the town’s craftspeople. The smith crafts from recipes that unlock by chapter, upgrades items up to +10, imprints aspects from your Commonplace Book and rerolls a property. The jeweller adds sockets, sets gems in them and combines three gems into one of the next grade. Both panels show prices, odds and results.',
           'Upgrades to +5 and beyond can fail, and once an item is +7 a failure drops it a level, unless you use a ward. The crafting rates page has every chance and cost.',
         ],
@@ -331,7 +331,7 @@ export const en = {
           'Every crypt and cave door leads into a dungeon filled with packs and a boss scaled to that zone’s level band, with a way-out pin on the map. From world tier III, elites and bosses drop keys that add powers to a dungeon’s monsters and better loot to its end.',
           'A rift is a gallery cut for one run, open from world tier III. Open it at the rift obelisk in town with a rift key: beat its monsters to fill the bar, then beat the guardian. Win within 15 minutes to earn a keystone, and keystone rifts go up to level 150, with ladders for the fastest. A free seeded weekly rift also gives everyone the same run each week, with a chest for your first clear and a ladder for the top ten solo times.',
           'Elites that kill you can become your nemesis—growing stronger and hunting you across the land until you bring them down for extra spoils—and rare Blot Thieves dart out of packs carrying gold, materials and gems if you catch them in time.',
-          'World bosses come on a schedule: everyone who helps to bring one down gets loot, once a day per boss. Lair bosses are summoned with rare materials, for you and your party.',
+          'World bosses come on a schedule: everyone who helps to bring one down rolls loot, once a day per boss, and its items lie there for whoever picks them up first. Lair bosses are summoned with rare materials, for you and your party.',
         ],
         list: [],
       },

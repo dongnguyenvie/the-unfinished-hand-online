@@ -25,7 +25,7 @@ use crate::rpg::items::{
 };
 use crate::zone::state::NONE;
 use crate::zone::systems::crafting::{self, CraftOp};
-use crate::zone::systems::loot::{self, DropPayload};
+use crate::zone::systems::loot;
 use crate::zone::systems::mail::{self, MailOp};
 use crate::zone::systems::market::{self, MarketOp};
 use crate::zone::systems::progression::{self, ProgressOp};
@@ -917,20 +917,7 @@ fn run_inventory(w: &mut ZoneWorld, a: usize, op: InvOp) -> (OpResult, u32) {
             else {
                 return (OpResult::NothingThere, 0);
             };
-            let v = w.avatars.mv[a];
-            if loot::spawn(
-                w,
-                DropPayload::Item(item),
-                a as u16,
-                v.x,
-                v.z,
-                v.x + 0.8,
-                v.z + 0.4,
-                // Unlike the reference it despawns like any item: the pool is shared.
-                false,
-            )
-            .is_none()
-            {
+            if !loot::throw(w, a as u16, item) {
                 return (OpResult::NoRoom, 0);
             }
             w.avatars.sheet[a].inventory.bag[bag as usize] = None;

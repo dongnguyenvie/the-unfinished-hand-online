@@ -429,7 +429,8 @@ fn give_item(
     item.upgrade = upgrade.min(MAX_UPGRADE);
     if ground {
         let mv = w.avatars.mv[a];
-        loot::scatter_one(w, loot::DropPayload::Item(item), a as u16, mv.x, mv.z);
+        // As a monster's drop: anybody's.
+        loot::scatter_loot(w, loot::DropPayload::Item(item), a as u16, mv.x, mv.z, 1.0);
         return DebugOutcome::Done;
     }
     let sheet = &mut w.avatars.sheet[a];
