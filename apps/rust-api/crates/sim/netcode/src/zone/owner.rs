@@ -255,7 +255,13 @@ impl OwnerPursuit {
                 target: monster_wire(m),
                 stop,
             },
-            None => Self::default(),
+            None => movement::pursuit_avatar(w, usize::from(slot)).map_or_else(
+                Self::default,
+                |(b, stop)| Self {
+                    target: avatar_wire(b),
+                    stop,
+                },
+            ),
         }
     }
 

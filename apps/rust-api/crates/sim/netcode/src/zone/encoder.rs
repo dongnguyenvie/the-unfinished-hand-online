@@ -295,6 +295,14 @@ impl ZoneEncoder {
                 self.mark_force(id, W_PARTY);
             }
         }
+        // Who hunts whom: both hold the other, however far.
+        if frame.hunts() {
+            for e in &frame.list {
+                if e.kind == ZKind::Avatar as u8 && frame.fighting(e.id, slot) {
+                    self.mark_force(e.id, W_TARGET);
+                }
+            }
+        }
         let party_tick = self.tick.is_multiple_of(self.cfg.party_far_every.max(1));
         if party != 0 {
             for e in &frame.list {
@@ -315,7 +323,7 @@ impl ZoneEncoder {
 
         // 2. The own entity first.
         if let Some(e) = own {
-            put(&mut w, client, &personal(e, party, frame));
+            put(&mut w, client, &personal(e, slot, party, frame));
         }
 
         // 3. Removals: gone, no longer visible, or out of view past the hysteresis.
@@ -367,7 +375,7 @@ impl ZoneEncoder {
             if !frame.visible_to(e.id, slot, party) {
                 continue;
             }
-            let cur = personal(*e, party, frame);
+            let cur = personal(*e, slot, party, frame);
             if client.sent[i] && client.last_sent[i] == cur {
                 client.prio[i] = 0.0;
                 continue;
@@ -384,7 +392,7 @@ impl ZoneEncoder {
         let fit = budget as usize * 8 / Z_MIN_UPSERT_BITS as usize + 1;
         for &(_, id) in select_top(&mut self.scratch, fit) {
             if let Some(e) = frame.get(id) {
-                put(&mut w, client, &personal(*e, party, frame));
+                put(&mut w, client, &personal(*e, slot, party, frame));
             }
         }
         w.finish()
@@ -488,11 +496,17 @@ fn kind_weight(kind: u8) -> f32 {
     }
 }
 
-/// `e` as client of party `party` sees it (the per-client flags).
+/// `e` as the client of avatar `slot`, in party `party`, sees it (the per-client flags).
 #[inline]
-fn personal(mut e: ZEntity, party: u16, frame: &ZoneFrame) -> ZEntity {
-    if e.kind == ZKind::Avatar as u8 && party != 0 && frame.party_of(e.id) == party {
+fn personal(mut e: ZEntity, slot: u16, party: u16, frame: &ZoneFrame) -> ZEntity {
+    if e.kind != ZKind::Avatar as u8 {
+        return e;
+    }
+    if party != 0 && frame.party_of(e.id) == party {
         e.flags |= zflags::PARTY;
+    }
+    if frame.fighting(e.id, slot) {
+        e.flags |= zflags::HOSTILE;
     }
     e
 }

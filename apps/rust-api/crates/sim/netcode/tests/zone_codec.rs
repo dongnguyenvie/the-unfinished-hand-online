@@ -17,7 +17,7 @@ use rb_sim_netcode::zone::{
     ZDeltaWriter, ZEntity, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_BIT, ZONE_PROTO_VERSION,
     ZRecord, ZReplica, ZoneClient, ZoneClientState, ZoneClientSync, ZoneEncoder, ZoneEventsReader,
     ZoneEventsWriter, ZoneFrame, ZoneSyncConfig, ZoneWelcome, avatar_wire, gear_digest, gear_look,
-    owner_sections, zone_fingerprint, zone_input,
+    owner_sections, zflags, zone_fingerprint, zone_input,
 };
 use rb_sim_netcode::{
     DeltaHeader, InputFrame, MsgTag, NET_PROTO_VERSION, NO_OWN_ID, decode_control, decode_input,
@@ -27,6 +27,7 @@ use rb_sim_rng::Pcg32;
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::items::ItemInstance;
+use rb_sim_world::zone::systems::pvp::PvpRestore;
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
 use rb_sim_world::zone::{ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneWorld};
 
@@ -1426,6 +1427,79 @@ fn a_pursuit_walk_is_predicted_without_corrections() {
     });
     assert_eq!(alloc.count_total, 0, "{alloc:?}");
     assert!(c.stats().corrections <= before + 1);
+}
+
+/// A Scraper (§11.9) is named over the wire as a monster is, is `HOSTILE` only for its foe and only
+/// in the fight, and the walk to it is predicted. A fight to its end allocates nothing.
+#[test]
+fn a_scraper_is_hostile_to_its_foe_and_walked_to() {
+    let mut s = Server::new();
+    let t = s.world.terrain();
+    let (x, z) = (-60..60)
+        .flat_map(|i| (-60..60).map(move |j| (i as f32 * 8.0, j as f32 * 8.0)))
+        .find(|&(x, z)| {
+            (-6..=12).all(|i| (-3..=3).all(|j| t.is_walkable(x + i as f32, z + j as f32)))
+                && t.sites()
+                    .iter()
+                    .all(|s| (s.x - x).abs().max((s.z - z).abs()) > s.safe + 40.0)
+        })
+        .expect("open country");
+    assert!(s.world.gm_teleport(s.slot, x, z));
+    let sheet = CharacterSheet::new_starter(db(), ClassId(0), &mut Pcg32::new(4, 1), &mut 100);
+    let scraper = s.world.join_avatar(&sheet, x + 7.0, z).unwrap();
+    s.world.set_pvp(
+        scraper,
+        &PvpRestore {
+            key: 9,
+            wanderer: true,
+            scraper: true,
+            ..PvpRestore::default()
+        },
+    );
+    s.frame.bump_avatar(scraper);
+    s.frame.set_avatar_ident(scraper, b"Nobody", 0);
+    let mut c = ZoneClient::new(content().hash);
+    let mut now = 1_000_000;
+    c.hello(b"ticket", now);
+    c.clear_outgoing();
+    c.on_message(&s.welcome(), now).unwrap();
+    run(&mut s, &mut c, &mut now, 20, 0);
+    let (own, id) = (avatar_wire(s.slot), avatar_wire(scraper));
+    let hostile = |c: &ZoneClient, id: u16| {
+        let e = c.replica().get(id).expect("in view");
+        e.flags & zflags::HOSTILE != 0
+    };
+    assert!(!hostile(&c, id));
+    let target = (id, c.replica().get(id).unwrap().generation);
+    c.send_action(ActionOp::Target {
+        entity: target.0,
+        generation: target.1,
+        pursue: true,
+    });
+    run(&mut s, &mut c, &mut now, 10, 0);
+    assert_eq!(s.world.scraper_foe(scraper), Some(s.slot));
+    assert!(hostile(&c, id));
+    let before = c.stats().corrections;
+    let alloc = measure(|| {
+        for k in 0..900 {
+            if s.world.avatars().life[usize::from(scraper)].dead {
+                break;
+            }
+            if k % 16 == 4 {
+                c.send_action(ActionOp::Cast {
+                    slot: 0,
+                    target: Some(target),
+                    point: None,
+                });
+            }
+            run(&mut s, &mut c, &mut now, 1, 0);
+        }
+        run(&mut s, &mut c, &mut now, 5, 0);
+    });
+    assert!(s.world.avatars().life[usize::from(scraper)].dead, "slain");
+    assert!(!hostile(&c, id) && !hostile(&c, own));
+    assert_eq!(alloc.count_total, 0, "{alloc:?}");
+    assert!(c.stats().corrections <= before + 1, "{:?}", c.stats());
 }
 
 /// A clock seconds behind (its thread stalled, a tab back from the background) catches up within

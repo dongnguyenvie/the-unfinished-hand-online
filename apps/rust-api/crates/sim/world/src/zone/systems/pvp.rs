@@ -18,7 +18,8 @@ use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
 use crate::zone::systems::{
-    arena, combat, minions, openings, pets, progression, quests, riders, soak, tally, tether, zones,
+    arena, combat, minions, openings, pets, progression, quests, riders, scrapers, soak, tally,
+    tether, zones,
 };
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
@@ -619,10 +620,12 @@ pub fn can_damage(w: &ZoneWorld, a: usize, b: usize) -> bool {
         || zones::leaving(w, a)
         || zones::leaving(w, b)
         || w.pvp.per[b].protect > 0.0
-        || w.pvp.per[a].wanderer
-        || w.pvp.per[b].wanderer
     {
         return false;
+    }
+    // A wanderer is out of PvP; a Scraper and the player it is engaged with fight (§11.9).
+    if w.pvp.per[a].wanderer || w.pvp.per[b].wanderer {
+        return scrapers::may_hurt(w, a, b);
     }
     // An arena match: only the other side, only while the fight is on.
     if w.cfg.arena {
@@ -801,6 +804,7 @@ pub(crate) fn land(
     flags: u8,
 ) {
     let duel = dueling(w, a, b);
+    let amount = scrapers::blow(w, a, b, amount);
     // A shared line (`tether`) takes its part of a blow first.
     let mut amount = if flags & event_flags::DOT == 0 {
         tether::share_avatar(w, b, amount, a as u16, element, flags)
@@ -895,8 +899,12 @@ fn frac(hp: f32, max: f32) -> f32 {
 }
 
 /// `a` hit `b`: both are in a PvP fight, `a` loses its respawn protection and, when `b` was not
-/// a lawful target, is flagged.
+/// a lawful target, is flagged. With a Scraper it is no PvP fight: only the protection goes.
 pub(crate) fn acted(w: &mut ZoneWorld, a: usize, b: usize) {
+    if scrapers::struck(w, a, b) {
+        w.pvp.per[a].protect = 0.0;
+        return;
+    }
     let aggress = !dueling(w, a, b) && lawful(w, a, b).is_none();
     let s = &mut w.pvp.per[a];
     s.idle = 0.0;
@@ -919,9 +927,10 @@ pub(crate) fn hurt(w: &mut ZoneWorld, a: usize) {
 }
 
 /// Avatar `b` fell to avatar `a` (`damage_avatar`, before `fall`): lawfulness, points, the
-/// victim's penalties, vendettas and the quest event.
+/// victim's penalties, vendettas and the quest event. A kill with a Scraper in it is none of that
+/// (`scrapers::fell`).
 pub(crate) fn on_kill(w: &mut ZoneWorld, a: usize, b: usize) {
-    if a >= w.avatars.used.len() || !w.avatars.used[a] {
+    if a >= w.avatars.used.len() || !w.avatars.used[a] || scrapers::involved(w, a, b) {
         return;
     }
     let why = lawful(w, a, b);

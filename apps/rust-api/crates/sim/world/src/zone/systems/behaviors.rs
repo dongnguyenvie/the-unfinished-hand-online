@@ -23,7 +23,7 @@ use crate::zone::systems::skills::{
 };
 use crate::zone::systems::{
     ally_effects, combat, formations, laid, monster_ref_live, openings, pets, placed, pvp, quarry,
-    resource, riders, rods, shell, skills, soak, status, switches, tally, tether, wave,
+    resource, riders, rods, scrapers, shell, skills, soak, status, switches, tally, tether, wave,
 };
 use crate::zone::terrain::ZoneTerrain;
 use crate::zone::world::{
@@ -1869,8 +1869,11 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
     let mut struck = MonsterSet::EMPTY;
     let mut spared = MonsterSet::EMPTY;
     let mut first = None;
-    let mut n = 0;
-    for _ in 0..targets {
+    // A Scraper (or its foe) the cast is for comes before any monster.
+    let rival = scrapers::aimed(w, a).filter(|&b| strike_rival(w, ctx, mult, b));
+    let named = u32::from(rival.is_some());
+    let mut n = named;
+    for _ in named..targets {
         let mut best = openings::forks::cut(w, ctx, reach, arc);
         let mut best_d = if best.is_some() { f32::MIN } else { f32::MAX };
         for m in 0..w.monsters.used.len() {
@@ -1896,7 +1899,7 @@ fn strike(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32) -> (MonsterSet, Option<us
         }
         let Some(m) = best else {
             // No monster left in the arc: the rest of the swing may find players (P27).
-            strike_players(w, ctx, mult, targets - n);
+            strike_players(w, ctx, mult, targets - n, rival);
             break;
         };
         n += 1;
@@ -1931,8 +1934,24 @@ fn burst(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, radius: f32, mult: f32) {
     }
 }
 
-/// The players a swing reaches once its monsters ran out, closest first.
-fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
+/// A swing at avatar `b`, the one it is for. False when it does not reach.
+fn strike_rival(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, b: usize) -> bool {
+    let k = w.skills.keys;
+    let mv = w.avatars.mv[ctx.owner as usize];
+    let p = w.avatars.mv[b];
+    let reach = ctx.or(w.keys.p.reach, 1.9) + AVATAR_RADIUS;
+    let (dx, dz) = (p.x - mv.x, p.z - mv.z);
+    let d = sqrt(len2(dx, dz));
+    let aside = (dx * ctx.aim.dir_x + dz * ctx.aim.dir_z) / d.max(0.01) < ctx.or(k.arc, 0.3);
+    if d > reach || (d > 0.6 && aside) {
+        return false;
+    }
+    hit_player(w, ctx, b, k.coef, mult, false);
+    true
+}
+
+/// The players a swing reaches once its monsters ran out, closest first; not `done`.
+fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32, done: Option<usize>) {
     let a = ctx.owner as usize;
     let k = w.skills.keys;
     let reach = ctx.or(w.keys.p.reach, 1.9);
@@ -1942,8 +1961,8 @@ fn strike_players(w: &mut ZoneWorld, ctx: &CastCtx, mult: f32, targets: u32) {
     let (x, z) = centre.unwrap_or((mv.x, mv.z));
     let reach = centre.map_or(reach, |_| ctx.or(k.radius, reach));
     let aim = ctx.aim;
-    let mut struck: u128 = 0;
-    let focus = openings::focus_avatar(w, ctx, reach, arc);
+    let mut struck: u128 = done.map_or(0, |b| 1 << (b % 128));
+    let focus = openings::focus_avatar(w, ctx, reach, arc).filter(|&b| done != Some(b));
     for _ in 0..targets {
         let mut best = focus.filter(|&b| !w.avatars.life[b].dead);
         let mut best_d = if best.is_some() { f32::MIN } else { f32::MAX };
@@ -2533,12 +2552,18 @@ fn strike_one(w: &mut ZoneWorld, b: &Blast) {
         .target
         .filter(|&t| monster_ref_live(w, t) && foe(w, ctx.owner, usize::from(t.slot)))
         .map(|t| usize::from(t.slot));
-    let m = aimed.or_else(|| {
-        closest(w, ctx.owner, b.x, b.z, |w, m, _| {
-            near(w, ctx.owner, m, b.x, b.z, b.r)
+    // A Scraper (or its foe) the cast is for comes before any monster.
+    let named = scrapers::aimed(w, a).filter(|&o| avatar_near(w, a, o, b.x, b.z, b.r));
+    let m = aimed
+        .or_else(|| {
+            closest(w, ctx.owner, b.x, b.z, |w, m, _| {
+                near(w, ctx.owner, m, b.x, b.z, b.r)
+            })
         })
-    });
-    let rival = if m.is_none() {
+        .filter(|_| named.is_none());
+    let rival = if named.is_some() {
+        named
+    } else if m.is_none() {
         (0..w.avatars.used.len()).find(|&o| avatar_near(w, a, o, b.x, b.z, b.r))
     } else {
         None
@@ -3520,6 +3545,15 @@ fn chain(w: &mut ZoneWorld, ctx: &CastCtx, def: &SkillDef) {
     let k = w.skills.keys;
     let mv = w.avatars.mv[a as usize];
     let aim = ctx.aim;
+    // At a Scraper (or its foe) it is one bolt: a chain jumps between monsters only.
+    if let Some(b) = scrapers::aimed(w, a as usize) {
+        let p = w.avatars.mv[b];
+        chain_event(w, a, crate::zone::state::NONE, (mv.x, mv.z), (p.x, p.z));
+        if len2(p.x - mv.x, p.z - mv.z) <= (def.range + 2.0) * (def.range + 2.0) {
+            hit_player(w, ctx, b, k.coef, 1.0, false);
+        }
+        return;
+    }
     let first = aim
         .target
         .filter(|&t| monster_ref_live(w, t))
