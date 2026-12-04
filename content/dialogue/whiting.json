@@ -40,6 +40,15 @@
         "node": "m401_start"
       },
       {
+        "if": {
+          "quest_state": {
+            "quest": "m4_08_hold_a_stone",
+            "state": "active"
+          }
+        },
+        "node": "m408_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -158,6 +167,19 @@
           "npc": "whiting"
         },
         "text": "dlg.whiting.m401_start",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m408_start",
+        "speaker": {
+          "npc": "whiting"
+        },
+        "text": "dlg.whiting.m408_start",
         "choices": [
           {
             "text": "dlg.bye",

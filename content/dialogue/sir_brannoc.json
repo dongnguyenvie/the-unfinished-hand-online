@@ -1,0 +1,118 @@
+[
+  {
+    "id": "sir_brannoc",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m4_10_sir_brannoc",
+            "state": "active"
+          }
+        },
+        "node": "start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "sir_brannoc"
+        },
+        "text": "dlg.sir_brannoc.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "start",
+        "speaker": {
+          "npc": "sir_brannoc"
+        },
+        "text": "dlg.sir_brannoc.m410_start",
+        "choices": [
+          {
+            "text": "dlg.sir_brannoc.m410_start_c1",
+            "goto": {
+              "node": "yes"
+            }
+          },
+          {
+            "text": "dlg.sir_brannoc.m410_start_c2",
+            "goto": {
+              "node": "dontknow"
+            }
+          },
+          {
+            "text": "dlg.sir_brannoc.m410_start_c3",
+            "goto": {
+              "node": "warden"
+            },
+            "show_if": {
+              "class_is": "warden"
+            }
+          }
+        ]
+      },
+      {
+        "id": "yes",
+        "speaker": {
+          "npc": "sir_brannoc"
+        },
+        "text": "dlg.sir_brannoc.m410_yes",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end",
+            "actions": [
+              {
+                "signal": "m4_10_sir_brannoc"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dontknow",
+        "speaker": {
+          "npc": "sir_brannoc"
+        },
+        "text": "dlg.sir_brannoc.m410_dontknow",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end",
+            "actions": [
+              {
+                "signal": "m4_10_sir_brannoc"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "warden",
+        "speaker": {
+          "npc": "sir_brannoc"
+        },
+        "text": "dlg.sir_brannoc.m410_warden",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end",
+            "actions": [
+              {
+                "signal": "m4_10_sir_brannoc"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

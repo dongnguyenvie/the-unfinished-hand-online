@@ -1,0 +1,206 @@
+[
+  {
+    "id": "brinewick_rises",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brinewick_rises.1",
+        "focus": {
+          "area": "brinewick_square"
+        },
+        "secs": 5
+      },
+      {
+        "text": "cue.brinewick_rises.2",
+        "focus": {
+          "area": "brinewick_square"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "brinewick_wall_queen",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brinewick_wall_queen.1",
+        "focus": {
+          "area": "brinewick_wall_queen"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "brinewick_wall_boy",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brinewick_wall_boy.1",
+        "focus": {
+          "area": "brinewick_wall_boy"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "brinewick_wall_court",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brinewick_wall_court.1",
+        "focus": {
+          "area": "brinewick_wall_court"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "brinewick_wall_hand",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brinewick_wall_hand.1",
+        "focus": {
+          "area": "brinewick_wall_hand"
+        },
+        "secs": 5
+      },
+      {
+        "text": "cue.brinewick_wall_hand.2",
+        "focus": {
+          "area": "brinewick_wall_hand"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "isel_name",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.isel_name.1",
+        "focus": {
+          "area": "brinewick_tidepool"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "tide_held",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.tide_held.1",
+        "focus": {
+          "area": "tidestones_studio_stone"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "tamsin_reinking",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.tamsin_reinking.1",
+        "focus": {
+          "npc": "tamsin"
+        },
+        "secs": 5,
+        "speaker": "tamsin"
+      },
+      {
+        "text": "cue.tamsin_reinking.2",
+        "focus": {
+          "npc": "tamsin"
+        },
+        "secs": 5,
+        "speaker": "tamsin"
+      },
+      {
+        "text": "cue.tamsin_reinking.3",
+        "focus": {
+          "npc": "tamsin"
+        },
+        "secs": 5,
+        "speaker": "tamsin"
+      }
+    ]
+  },
+  {
+    "id": "vesper_inlays",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.vesper_inlays.1",
+        "focus": {
+          "npc": "vesper"
+        },
+        "secs": 5,
+        "speaker": "vesper"
+      },
+      {
+        "text": "cue.vesper_inlays.2",
+        "focus": {
+          "npc": "vesper"
+        },
+        "secs": 5,
+        "speaker": "vesper"
+      }
+    ]
+  },
+  {
+    "id": "exhibition_open",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.exhibition_open.1",
+        "focus": {
+          "npc": "rowan"
+        },
+        "secs": 5,
+        "speaker": "rowan"
+      }
+    ]
+  },
+  {
+    "id": "brannoc_falls",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brannoc_falls.1",
+        "focus": {
+          "area": "brinewick_deep"
+        },
+        "secs": 5
+      }
+    ]
+  },
+  {
+    "id": "brannoc_sits",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.brannoc_sits.1",
+        "focus": {
+          "area": "brinewick_deep"
+        },
+        "secs": 5
+      },
+      {
+        "text": "cue.brannoc_sits.2",
+        "focus": {
+          "area": "brinewick_deep"
+        },
+        "secs": 5
+      }
+    ]
+  }
+]

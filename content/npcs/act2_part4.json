@@ -1,0 +1,16 @@
+[
+  {
+    "id": "linnet_tidepool",
+    "role": "quest_giver",
+    "area": "brinewick_tidepool",
+    "dialogue": "linnet_tidepool",
+    "look": "rowan"
+  },
+  {
+    "id": "sir_brannoc",
+    "role": "quest_giver",
+    "area": "brinewick_deep",
+    "dialogue": "sir_brannoc",
+    "look": "guard"
+  }
+]

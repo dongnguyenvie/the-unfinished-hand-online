@@ -1,0 +1,18 @@
+[
+  {
+    "id": "read_brinewick_walls",
+    "scope": "character"
+  },
+  {
+    "id": "knows_isel",
+    "scope": "character"
+  },
+  {
+    "id": "linnet_trust_2",
+    "scope": "character"
+  },
+  {
+    "id": "brannoc_asked",
+    "scope": "character"
+  }
+]

@@ -597,6 +597,8 @@ a stone and assumed. The hand on the wall is drawn too large and too clean to be
 it (a visible clue on second viewing: the stone is held by fingers that are drawn **by someone else**, a little
 smudged, as if added later; the scratch is Ysolde's people's, after the fact).
 
+**As built (`content/quests/main_act2.json`):** `m4_06_brinewick` is `auto` on `m4_05_ghost_roads` done with no level gate and no `world_hour_in` tide lock; the story instance and its teleport do not exist, so Brinewick is a set of story areas in `tidestones` (party quest, 1–5); a first stage `surface` walks to the square, plays `cue.brinewick_rises` and unlocks `tidestones_waystone`; each wall is its own stage (`Interact painting`) with its own cue, the last setting `read_brinewick_walls` and giving the `brinewick_rubbing`; the drowned are `Kill inkblot ×10` from a party spawn; reward `xp_pct: 0.5`, 160 gold, rolled rare.
+
 ### m4.07 Linnet's Lines
 
 In a tide-pool in Brinewick, in the low light, ghost-lines under Linnet's outline: a girl in an umber apron, laughing.
@@ -640,6 +642,8 @@ d.m4.07 (Linnet, kneeling by a tide-pool, looking at her reflection; under it, a
 Linnet is no longer frightened, the saga says; she is ashamed. Her chain continues in
 [npc-chains.md](npc-chains.md#linnet-and-isel).
 
+**As built (`content/quests/main_act2.json`):** `linnet_tidepool` is spawned personally (again on every stage, so a relog keeps her); the arm is warmed with `Interact lamp` (no skill alternative), which plays `cue.isel_name` and sets `knows_isel`; the last stage waits on a `signal` run by the last line of her answer (so the talk is not cut off by the quest ending), and either answer sets `linnet_trust_2`; reward `xp_pct: 0.3`, 60 gold.
+
 ### m4.08 Hold a Stone for One Tide
 
 The Tidestones are the first war site (a territory, the weekly Hanging from level 20, [pk-and-war.md](pk-and-war.md#2-the-hanging)).
@@ -666,6 +670,8 @@ d.m4.08.sepia    GALL     Seal it. Stand on it. If the tide comes over your knee
 d.m4.08.graphite PLUMB    Read it while you hold it! Both at once. You can do two things at once, can't you?
 d.m4.08.chalk    WHITING  Hold it till we've worked out how to break it open. There's ink in those stones. Good ink.
 ```
+
+**As built (`content/quests/main_act2.json`):** `giver` is `auto`; a stage `brief` takes any of the three Studio masters' lines (`mode: any`, as m4.01), since a Studio-master-by-faction giver does not exist; `hold` is `Defend` (four waves of Ink Blots) and `Survive 120` (not 600) at `tidestones_studio_stone`; there is no bonus for fighting rival students beyond the zone's own war rules; reward `xp_pct: 0.5`, 150 gold, `faction_rep: 150`.
 
 ### m4.09 Plus Seven Sulks
 
@@ -704,6 +710,8 @@ d.m4.09 (Tamsin, at the forge, to a sword on the anvil, then to you)
 The numbers are spec §13.6: success 100 % to +4, then 80/65/50/40/30/20 %; a failure at +7 or above drops one level
 and never destroys (owner answer 9); a ward scroll (Fixative) stops the drop.
 
+**As built (`content/quests/main_act2.json`):** `m4_09_tamsins_lessons` is `auto` on `m4_06_brinewick` done with no level gate. The quest engine declares a `craft` objective but nothing ever sends it (`Ev::Crafted` has no sender), so no stage waits on a Re-ink or an Inlay: Tamsin, Vesper and Market Clerk Rowan are `Talk` stages whose lines are cues (they have no dialogue, so their counters open as before), Tamsin's stage hands over 10 soot, 20 scrap and a burin point to try it with, and the Exhibition is `Talk rowan` then `Interact board` on Market Row (no separate Gullhaven clerk). Tamsin's script claim that a failed re-ink up to +6 loses only soot is kept as "the makings". Reward `xp_pct: 0.3`, 100 gold, soot ×10, Fixative ×1 (gems cannot be a quest reward, so no Vermilion Grain).
+
 ### m4.10 The Door That Isn't There
 
 The Act II boss, in Brinewick Deep (22–27, [dungeons-and-raids.md](dungeons-and-raids.md#brinewick-deep)). Under
@@ -740,6 +748,8 @@ d.m4.10 (Sir Brannoc, in the water, at the end)
   warden  BRANNOC    (He looks at you a long time.) Hers. The oath is "I keep the door. Hers." They've shortened it.
                      They always shorten things. (He gives you his ward.)
 ```
+
+**As built (`content/quests/main_act2.json`):** `m4_10_sir_brannoc` is `auto` on m4.08 and m4.09 done with no level gate; the Brinewick Deep dungeon does not exist, so Sir Brannoc stands in the story area `brinewick_deep` (party quest). `sir_brannoc_story` reuses the `plumb_knight` archetype at normal rank (a `boss` rank rolls random elite affixes): he guards, the sea (frost hazard) comes in below 66 %, and below 33 % he fights fast; there is no guard bar and no shield break. A second stage spawns the kneeling knight and ends on the `signal` of his answer (the Warden's line shows to Wardens), sets `brannoc_asked` and points to Odette. The unique Door-Ward shield is a keepsake `brannocs_door_ward` beside a rolled rare; reward `xp_pct: 0.6`, 300 gold. `m4_11_odette_on_the_step` is unchanged (it asks for `first_term_done` and level 24; Odette gives it).
 
 ### m4.11 Odette on the Step
 

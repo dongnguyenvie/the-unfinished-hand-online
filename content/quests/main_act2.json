@@ -1321,5 +1321,668 @@
         }
       }
     ]
+  },
+  {
+    "id": "m4_06_brinewick",
+    "kind": "main",
+    "level": 22,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m4_05_ghost_roads",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m4_05_ghost_roads",
+        "state": "done"
+      }
+    },
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
+      {
+        "id": "surface",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "brinewick_square",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "brinewick_rises"
+          },
+          {
+            "unlock_waystone": "tidestones_waystone"
+          }
+        ],
+        "next": {
+          "stage": "wall_queen"
+        }
+      },
+      {
+        "id": "wall_queen",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "brinewick_wall_queen",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "brinewick_wall_queen"
+          }
+        ],
+        "next": {
+          "stage": "wall_boy"
+        }
+      },
+      {
+        "id": "wall_boy",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "brinewick_wall_boy",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "brinewick_wall_boy"
+          }
+        ],
+        "next": {
+          "stage": "wall_court"
+        }
+      },
+      {
+        "id": "wall_court",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "brinewick_wall_court",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "brinewick_wall_court"
+          }
+        ],
+        "next": {
+          "stage": "wall_hand"
+        }
+      },
+      {
+        "id": "wall_hand",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "painting"
+              }
+            },
+            "area": "brinewick_wall_hand",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "brinewick_wall_hand"
+          },
+          {
+            "set_flag": "read_brinewick_walls"
+          },
+          {
+            "give_item": {
+              "item": {
+                "material": "brinewick_rubbing"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "next": {
+          "stage": "drowned"
+        }
+      },
+      {
+        "id": "drowned",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "inkblot"
+              }
+            },
+            "count": 10,
+            "area": "brinewick_square",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "brinewick_drowned",
+              "at": {
+                "area": "brinewick_square"
+              },
+              "visibility": "party"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.5
+      },
+      {
+        "gold": 160
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m4_07_linnets_lines",
+    "kind": "main",
+    "level": 22,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m4_06_brinewick",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m4_06_brinewick",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "pool",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "linnet_tidepool"
+            },
+            "area": "brinewick_tidepool",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_at_tidepool",
+              "at": {
+                "area": "brinewick_tidepool"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "warm"
+        }
+      },
+      {
+        "id": "warm",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "lamp"
+              }
+            },
+            "area": "brinewick_tidepool",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_at_tidepool",
+              "at": {
+                "area": "brinewick_tidepool"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "isel_name"
+          },
+          {
+            "set_flag": "knows_isel"
+          }
+        ],
+        "next": {
+          "stage": "after"
+        }
+      },
+      {
+        "id": "after",
+        "objectives": [
+          {
+            "kind": "signal",
+            "area": "brinewick_tidepool",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_at_tidepool",
+              "at": {
+                "area": "brinewick_tidepool"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.3
+      },
+      {
+        "gold": 60
+      }
+    ]
+  },
+  {
+    "id": "m4_08_hold_a_stone",
+    "kind": "main",
+    "level": 23,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m4_07_linnets_lines",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m4_07_linnets_lines",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "brief",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "gall"
+            }
+          },
+          {
+            "kind": {
+              "talk": "plumb"
+            }
+          },
+          {
+            "kind": {
+              "talk": "whiting"
+            }
+          }
+        ],
+        "mode": "any",
+        "next": {
+          "stage": "hold"
+        }
+      },
+      {
+        "id": "hold",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["studio_stone_wave_1", "studio_stone_wave_2", "studio_stone_wave_3", "studio_stone_wave_4"]
+              }
+            },
+            "area": "tidestones_studio_stone",
+            "show_on_map": true
+          },
+          {
+            "kind": "survive",
+            "count": 120,
+            "area": "tidestones_studio_stone",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "tide_held"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.5
+      },
+      {
+        "gold": 150
+      },
+      {
+        "faction_rep": 150
+      }
+    ]
+  },
+  {
+    "id": "m4_09_tamsins_lessons",
+    "kind": "main",
+    "level": 23,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m4_06_brinewick",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m4_06_brinewick",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "forge",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "tamsin"
+            },
+            "area": "hearthmere_market",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "tamsin_reinking"
+          },
+          {
+            "give_item": {
+              "item": {
+                "material": "soot"
+              },
+              "count": 10
+            }
+          },
+          {
+            "give_item": {
+              "item": {
+                "material": "scrap"
+              },
+              "count": 20
+            }
+          },
+          {
+            "give_item": {
+              "item": {
+                "material": "burin_point"
+              },
+              "count": 1
+            }
+          }
+        ],
+        "next": {
+          "stage": "inlay"
+        }
+      },
+      {
+        "id": "inlay",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "vesper"
+            },
+            "area": "hearthmere_market",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "vesper_inlays"
+          }
+        ],
+        "next": {
+          "stage": "exhibition"
+        }
+      },
+      {
+        "id": "exhibition",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "rowan"
+            },
+            "area": "hearthmere_market",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "board"
+              }
+            },
+            "area": "hearthmere_market",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "on_complete": [
+          {
+            "play_cue": "exhibition_open"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.3
+      },
+      {
+        "gold": 100
+      },
+      {
+        "item": {
+          "item": {
+            "material": "soot"
+          },
+          "count": 10
+        }
+      },
+      {
+        "item": {
+          "item": {
+            "material": "fixative"
+          },
+          "count": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "m4_10_sir_brannoc",
+    "kind": "main",
+    "level": 24,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "all": [
+          {
+            "quest_state": {
+              "quest": "m4_08_hold_a_stone",
+              "state": "done"
+            }
+          },
+          {
+            "quest_state": {
+              "quest": "m4_09_tamsins_lessons",
+              "state": "done"
+            }
+          }
+        ]
+      }
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m4_08_hold_a_stone",
+            "state": "done"
+          }
+        },
+        {
+          "quest_state": {
+            "quest": "m4_09_tamsins_lessons",
+            "state": "done"
+          }
+        }
+      ]
+    },
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
+      {
+        "id": "deep",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "brinewick_deep",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "kill": {
+                "monster": "sir_brannoc_story"
+              }
+            },
+            "area": "brinewick_deep",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "sir_brannoc_boss",
+              "at": {
+                "area": "brinewick_deep"
+              },
+              "visibility": "party"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "brannoc_falls"
+          }
+        ],
+        "next": {
+          "stage": "ask"
+        }
+      },
+      {
+        "id": "ask",
+        "objectives": [
+          {
+            "kind": "signal",
+            "area": "brinewick_deep",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "sir_brannoc_kneeling",
+              "at": {
+                "area": "brinewick_deep"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "on_complete": [
+          {
+            "set_flag": "brannoc_asked"
+          },
+          {
+            "play_cue": "brannoc_sits"
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.6
+      },
+      {
+        "gold": 300
+      },
+      {
+        "roll": {
+          "rarity": "rare"
+        }
+      },
+      {
+        "item": {
+          "item": {
+            "material": "brannocs_door_ward"
+          },
+          "count": 1
+        }
+      }
+    ]
   }
 ]
