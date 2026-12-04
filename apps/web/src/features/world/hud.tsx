@@ -227,7 +227,7 @@ function Toast() {
   );
 }
 
-function Compass({ act }: { act: HudActions }) {
+function Compass({ act, children }: { act: HudActions; children?: ComponentChildren }) {
   return (
     <section id="compass" aria-label={TEXT.compass}>
       <button type="button" id="map-ring" title={TEXT.mapKey} aria-label={TEXT.map} onClick={() => act.menu('map')} />
@@ -237,6 +237,7 @@ function Compass({ act }: { act: HudActions }) {
           {hud.clock.value}
         </span>
       </div>
+      {children}
     </section>
   );
 }
@@ -390,6 +391,8 @@ export interface HudExtras {
   left?: ComponentChildren;
   center?: ComponentChildren;
   right?: ComponentChildren;
+  /** Under the minimap and the place's name. */
+  compass?: ComponentChildren;
   /** Above the hotbar (the reference's tutorial plate and prompt). */
   dock?: ComponentChildren;
   /** Inside the hotbar, before the slots (the touch Attack, next target and evade buttons). */
@@ -417,7 +420,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
           {extras?.center}
         </div>
         <div class="hud-col hud-right">
-          <Compass act={act} />
+          <Compass act={act}>{extras?.compass}</Compass>
           {extras?.right}
         </div>
         <div class="hud-dock">

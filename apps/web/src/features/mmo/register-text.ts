@@ -40,8 +40,8 @@ export function registerRewardLine(content: ContentText, rw: story.StoryRegister
       return rw.n > 1 ? `${grade} ×${rw.n}` : grade;
     }
     case 'roll': {
-      const rarity = t(`rarity.${rw.rarity ?? 'rare'}` as MessageKey);
-      const slot = t(`register.slot.${rw.slot ?? 'any'}` as MessageKey);
+      const rarity = t(`quest.rarity.${rw.rarity ?? 'rare'}` as MessageKey);
+      const slot = t(`quest.slot.${rw.slot ?? 'any'}` as MessageKey);
       return t('register.reward.roll', { rarity, slot });
     }
     case 'boon':

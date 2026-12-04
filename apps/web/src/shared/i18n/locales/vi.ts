@@ -1439,9 +1439,6 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'register.gem.3': 'Vảy Ngọc',
   'register.gem.4': 'Bánh Ngọc',
   'register.gem.5': 'Khay Ngọc',
-  'register.slot.weapon': 'Vũ khí',
-  'register.slot.armor': 'Giáp',
-  'register.slot.any': 'Trang bị',
   'notebook.intro':
     'Trang sổ rách rơi từ quái tinh anh, từ rương Hầm Ngục và từ vết nứt. Tìm đủ các trang của một cuốn sổ để nhận danh hiệu của nó.',
   'notebook.found': '{done} / {total} trang',

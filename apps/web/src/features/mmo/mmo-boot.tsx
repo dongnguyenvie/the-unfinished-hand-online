@@ -52,6 +52,7 @@ import { choiceWaits, freePoints } from './branch-rules';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
+import { GoldenHourSign } from './golden-hour-ui';
 import { Pets } from './pets';
 import { PetFrames } from './pets-ui';
 import { Companion } from './companion';
@@ -1146,6 +1147,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                       {touch && log && <GuidePlate q={log} />}
                     </>
                   ),
+                  compass: end && hud.screen.value === 'game' && <GoldenHourSign g={end.golden} />,
                   right: (
                     <>
                       {log && <Tracker q={log} onWalk={walkQuest} />}
