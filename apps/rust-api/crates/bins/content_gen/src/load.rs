@@ -86,6 +86,7 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::Pet => "pets",
         Kind::Companion => "companions",
         Kind::Notebook => "notebooks",
+        Kind::Achievement => "achievements",
         Kind::Local => "",
     }
 }
@@ -323,6 +324,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             pets: table(Kind::Pet, r(Kind::Pet), None, e),
             companions: table(Kind::Companion, r(Kind::Companion), None, e),
             notebooks: table(Kind::Notebook, r(Kind::Notebook), None, e),
+            achievements: table(Kind::Achievement, r(Kind::Achievement), None, e),
             clusters: single(root, SINGLES[0], e),
             item_rules: single(root, SINGLES[1], e),
             monster_rules: single(root, SINGLES[2], e),

@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionOp, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX, Journal, NPC_BASE,
-    OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZONE_PROTO_VERSION,
-    ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneTransfer, ZoneWelcome, action_command, avatar_wire,
-    zone_input,
+    ActionCode, ActionOp, BOOK_EVERY_S, BOOK_MAX, Book, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX,
+    Journal, NPC_BASE, OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX,
+    ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneTransfer, ZoneWelcome,
+    action_command, avatar_wire, encode_book, zone_input,
 };
 use rb_sim_netcode::{
     CHAT_MAX, Chat, ChatChannel, DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID,
@@ -495,6 +495,7 @@ impl ZoneRoom {
         self.world.set_pvp(avatar, &rec.pk.restore);
         self.world.set_pets(avatar, &rec.pets);
         self.world.set_companion(avatar, &rec.companion);
+        self.world.set_book(avatar, &rec.book);
         if let Some(sp) = rec.satchel {
             self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
         }
@@ -913,10 +914,13 @@ impl ZoneRoom {
                 && op != rb_sim_world::zone::systems::mail::OP_MAIL_ARRIVED;
             let register_tick = e.kind == ZoneEventKind::Quest
                 && e.value == rb_sim_world::zone::systems::quests::quest_code::REGISTER;
+            let achievement = e.kind == ZoneEventKind::Quest
+                && e.value == rb_sim_world::zone::systems::quests::quest_code::ACHIEVEMENT;
             if (matches!(e.kind, ZoneEventKind::LevelUp | ZoneEventKind::MasteryUp)
                 || priority_craft
                 || market
-                || register_tick)
+                || register_tick
+                || achievement)
                 && let Some(&i) = self.by_avatar.get(usize::from(e.actor))
                 && let Some(s) = self.slots.get_mut(usize::from(i))
                 && s.state == SlotState::Live
@@ -1597,6 +1601,7 @@ impl ZoneRoom {
         }
         rec.pets = self.world.pet_save(s.avatar);
         rec.companion = self.world.companion_save(s.avatar);
+        rec.book = self.world.book(s.avatar);
         if let Some(c) = self.world.craft_progress(s.avatar) {
             rec.craft = *c;
         }
@@ -1941,6 +1946,20 @@ impl ZoneRoom {
                         net.journal_version = Some(version);
                     }
                 }
+            }
+        }
+
+        // 4b'. The achievements and the collection book (§12.8).
+        let book = world.book(avatar);
+        let every = BOOK_EVERY_S * u32::from(world.config().tick_hz.max(1));
+        if net.book_due(&book, t.wrapping_add(u32::from(avatar)) % every == 0)
+            && let Ok(m) = arena.frame(BOOK_MAX, |out| {
+                encode_book(&Book::of(world, avatar, &book), out)
+            })
+        {
+            match send(session, net, t, m, rep) {
+                Sent::Ok => net.book = Some((book.version, book.achievements, book.pages)),
+                other => return other,
             }
         }
 

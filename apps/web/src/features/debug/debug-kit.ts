@@ -100,6 +100,7 @@ const ECONOMY_PANELS: readonly Panel[] = [
   'tier',
   'rift',
   'ladder',
+  'book',
 ];
 const SOCIAL_PANELS = ['social', 'house', 'pk'] as const;
 const SHELL_PANELS = ['menu', 'map', 'settings'] as const;

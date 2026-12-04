@@ -42,6 +42,8 @@ function startWorker<H extends WorkerSide>(
         zoneCb?.onGear?.(m.words, m.items);
       } else if (m.t === 'zone-journal') {
         zoneCb?.onJournal?.(m.words);
+      } else if (m.t === 'zone-book') {
+        zoneCb?.onBook?.(m.words);
       } else if (m.t === 'zone-dialogue') {
         zoneCb?.onDialogue?.(m.npc, m.node, m.choices);
       } else if (m.t === 'zone-events') {

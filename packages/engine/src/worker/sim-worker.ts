@@ -96,6 +96,7 @@ async function init(msg: Extract<ToWorker, { t: 'init' }>): Promise<void> {
     onOwner: (words) => scope.postMessage({ t: 'zone-owner', words }),
     onGear: (words, items) => scope.postMessage({ t: 'zone-gear', words, items }, [words.buffer, items.buffer]),
     onJournal: (words) => scope.postMessage({ t: 'zone-journal', words }, [words.buffer]),
+    onBook: (words) => scope.postMessage({ t: 'zone-book', words }, [words.buffer]),
     onDialogue: (npc, node, choices) => scope.postMessage({ t: 'zone-dialogue', npc, node, choices }),
     onEvents: (words, count) => scope.postMessage({ t: 'zone-events', words, count }),
     onInfo: (id, words) => scope.postMessage({ t: 'zone-info', id, words }),

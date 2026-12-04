@@ -1,0 +1,23 @@
+[
+  { "id": "col_first_term" },
+  { "id": "col_low_tide" },
+  { "id": "col_overdrawn" },
+  { "id": "col_margin" },
+  { "id": "col_dog_ears" },
+  { "id": "col_uniques_quarter" },
+  { "id": "col_uniques_half" },
+  { "id": "col_uniques_all" },
+  { "id": "ach_first_strokes" },
+  { "id": "ach_steady_hand" },
+  { "id": "ach_master_draftsman" },
+  { "id": "ach_final_proof" },
+  { "id": "ach_errand_ink" },
+  { "id": "ach_thousand_blots" },
+  { "id": "ach_boss_eraser" },
+  { "id": "ach_duel_nib" },
+  { "id": "ach_deep_margin" },
+  { "id": "ach_nemesis_blotted" },
+  { "id": "ach_sharp_lead" },
+  { "id": "ach_atlas_walker" },
+  { "id": "ach_living_bestiary" }
+]

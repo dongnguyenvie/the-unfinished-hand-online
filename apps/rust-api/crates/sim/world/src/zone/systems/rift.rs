@@ -396,6 +396,7 @@ fn clear(w: &mut ZoneWorld) {
         }
         pay(w, a, level, in_time);
         loot::torn_page(w, a, loot::PageSource::Chest, u32::from(level));
+        crate::zone::systems::book::on_rift(w, a, level);
         let log = &mut w.quests.logs[a];
         if next > log.keystone {
             log.keystone = next;

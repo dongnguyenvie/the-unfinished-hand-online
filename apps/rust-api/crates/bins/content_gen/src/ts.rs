@@ -233,6 +233,100 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     let _ = writeln!(s, "];");
     let _ = writeln!(
         s,
+        "/** Per `ACHIEVEMENT_KEYS` row: its goal kind, target, optional `TITLE_KEYS` index (-1 if none), and gold reward. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const ACHIEVEMENT_INFO: readonly {{ readonly kind: string; readonly target: number; readonly title: number; readonly gold: number }}[] = ["
+    );
+    for a in db.achievements.rows() {
+        let title = a.title.map_or(-1i32, |t| t.index() as i32);
+        let _ = writeln!(
+            s,
+            "  {{ kind: '{}', target: {}, title: {}, gold: {} }},",
+            a.goal.kind_name(),
+            a.goal.target(),
+            title,
+            a.gold
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Monster keys that are bosses (world or lair, `content/bosses.json`): steps are 1 / 5 / 20. */"
+    );
+    let mut boss_monsters: Vec<&str> = db
+        .bosses
+        .rows()
+        .iter()
+        .filter_map(|b| db.monsters.get(b.monster.index()).map(|m| m.key.as_str()))
+        .collect();
+    boss_monsters.sort_unstable();
+    boss_monsters.dedup();
+    let boss_list: Vec<String> = boss_monsters.iter().map(|k| format!("'{k}'")).collect();
+    let _ = writeln!(
+        s,
+        "export const BOSS_MONSTER_KEYS: readonly string[] = [{}];",
+        boss_list.join(", ")
+    );
+    let _ = writeln!(
+        s,
+        "/** Per `CHAPTER_KEYS` row: the monster keys spawning in that chapter's zones (for Collection book pages). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const CHAPTER_MONSTERS: readonly (readonly string[])[] = ["
+    );
+    for ch_idx in 0..db.chapters.len() {
+        let mut ms: Vec<&str> = Vec::new();
+        for sp in db.spots.rows() {
+            if db
+                .zones
+                .get(sp.zone.index())
+                .is_some_and(|z| z.chapter.is_some_and(|c| c.index() == ch_idx))
+            {
+                for p in &sp.pack {
+                    if let Some(m) = db.monsters.get(p.monster.index()) {
+                        ms.push(&m.key);
+                    }
+                }
+            }
+        }
+        ms.sort_unstable();
+        ms.dedup();
+        let list: Vec<String> = ms.iter().map(|k| format!("'{k}'")).collect();
+        let _ = writeln!(s, "  [{}],", list.join(", "));
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
+        "/** Per `UNIQUE_KEYS` row: known drop zones and monsters (only where content specifies them). */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UNIQUE_SOURCES: readonly {{ readonly zones: readonly string[]; readonly monsters: readonly string[] }}[] = ["
+    );
+    for u in db.uniques.rows() {
+        let zs: Vec<String> = u
+            .zones
+            .iter()
+            .filter_map(|zid| db.zones.get(zid.index()).map(|z| format!("'{}'", z.key)))
+            .collect();
+        let ms: Vec<String> = u
+            .monsters
+            .iter()
+            .filter_map(|mid| db.monsters.get(mid.index()).map(|m| format!("'{}'", m.key)))
+            .collect();
+        let _ = writeln!(
+            s,
+            "  {{ zones: [{}], monsters: [{}] }},",
+            zs.join(", "),
+            ms.join(", ")
+        );
+    }
+    let _ = writeln!(s, "];");
+    let _ = writeln!(
+        s,
         "/** Overworld instance key `ow:<zx>:<zz>` to the zone key of its content row (text key `zone.<key>.name`). */"
     );
     let _ = writeln!(

@@ -304,18 +304,20 @@ fn by_uid(items: &[ItemDto]) -> Vec<ItemDto> {
 }
 
 /// Nothing the player owns or earned changes. `played`: after time in a zone, where finding the
-/// place pays a little xp.
+/// place pays a little xp and a first login the achievements already reached (mmo.md §12.8).
 fn assert_kept(c: &CharacterDto, s: &CharacterSaveDto, played: bool) {
     let (was, is, w) = (&c.state, &s.state, who(c));
     assert_eq!(by_uid(&s.items), by_uid(&c.items), "{w}: gear and bag");
-    assert_eq!((is.level, is.gold), (was.level, was.gold), "{w}");
+    assert_eq!(is.level, was.level, "{w}");
     if played {
+        assert!(is.gold >= was.gold, "{w}: gold {} < {}", is.gold, was.gold);
         // At the cap a hero's xp goes to mastery, and the bar under the cap is empty.
         if was.level < u16::from(LEVEL_CAP) {
             assert!(is.xp >= was.xp, "{w}: xp {} < {}", is.xp, was.xp);
         }
         assert!(is.mastery_xp >= was.mastery_xp, "{w}: mastery xp");
     } else {
+        assert_eq!(is.gold, was.gold, "{w}: gold");
         assert_eq!((is.xp, is.mastery_xp), (was.xp, was.mastery_xp), "{w}: xp");
     }
     assert_eq!(is.bonus_points, was.bonus_points, "{w}: bonus points");

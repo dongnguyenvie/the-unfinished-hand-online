@@ -222,6 +222,8 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Character / Inventory        | Nhân vật / Túi đồ (hero = nhân vật, not "anh hùng") |
 | Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
 | The Register                 | Sổ Điểm Danh (tab: Điểm danh)                    |
+| Collection / Achievements    | Bộ sưu tập / Thành tựu                           |
+| Met / Known / Mastered (a monster) | Đã gặp / Đã quen / Nằm lòng                |
 | Quest: main / side           | nhiệm vụ: Cốt truyện chính / Nhiệm vụ phụ        |
 | Delete / Cancel              | Xóa / Hủy                                        |
 | Chat / Mute (chat)           | chat / chặn chat (not "tắt tiếng", which is audio) |

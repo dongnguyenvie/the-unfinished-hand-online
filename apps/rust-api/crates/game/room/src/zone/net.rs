@@ -5,11 +5,13 @@
 
 use bytes::Bytes;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionResult, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX, Journal, OWNER_STATE_MAX,
-    OwnerState, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig, owner_sections,
+    ActionCode, ActionResult, BOOK_MAX, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX, Journal,
+    OWNER_STATE_MAX, OwnerState, ZONE_DELTA_MAX, ZONE_EVENTS_MAX, ZoneClientSync, ZoneSyncConfig,
+    owner_sections,
 };
 use rb_sim_netcode::{EncodeError, InputFrame, MsgTag};
 use rb_sim_world::zone::ZoneCommandKind;
+use rb_sim_world::zone::systems::book::BookLog;
 
 use super::gear::GearSync;
 use crate::jitter::{InputBuffer, LeadWindow};
@@ -41,6 +43,7 @@ pub(crate) const SLOT_BYTES: usize = ZONE_DELTA_MAX
     + OWNER_STATE_MAX
     + GEAR_MAX
     + JOURNAL_MAX
+    + BOOK_MAX
     + MsgTag::ZoneWelcome.max_size()
     + RESULTS * MsgTag::ActionResult.max_size();
 
@@ -70,6 +73,8 @@ pub(crate) struct SlotNet {
     /// before the first.
     pub journal: Journal,
     pub journal_version: Option<u32>,
+    /// `BookLog::{version, achievements, pages}` of the `Book` last sent.
+    pub book: Option<(u32, u64, u16)>,
     pub results: Fifo<ActionResult, RESULTS>,
     /// `DialogueView::seq` last sent.
     pub dialogue_seq: u32,
@@ -96,6 +101,7 @@ impl SlotNet {
             gear: GearSync::new(),
             journal: Journal::default(),
             journal_version: None,
+            book: None,
             results: Fifo::new(ActionResult::default()),
             dialogue_seq: 0,
             actions: 0,
@@ -117,9 +123,19 @@ impl SlotNet {
         self.owner_full = true;
         self.gear.restart();
         self.journal_version = None;
+        self.book = None;
         while self.results.pop().is_some() {}
         self.actions = 0;
         self.drop_since = None;
+    }
+
+    /// Whether `book` goes out now: at once the first time and with a new achievement or page,
+    /// else on the slot's `turn` when it changed.
+    pub fn book_due(&self, book: &BookLog, turn: bool) -> bool {
+        self.book.is_none_or(|(version, achievements, pages)| {
+            (achievements, pages) != (book.achievements, book.pages)
+                || (turn && version != book.version)
+        })
     }
 
     /// Queues the answer to action `seq` (dropped when the queue is full: the client times out).

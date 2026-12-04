@@ -7569,3 +7569,60 @@ body.touch.kb-up.kb-compact #chat.open .chat-kb-close {
 body.touch .fl.crit.tandem {
   font-size: 22px;
 }
+
+/* The Collection panel (book-ui.tsx): achievements and the collection book. */
+.mmo-book-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.mmo-book-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.mmo-book-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+}
+.mmo-book-row.done {
+  background: rgba(84, 148, 92, 0.14);
+}
+.mmo-book-page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.mmo-book-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.mmo-book-entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 6px;
+}
+.mmo-book-entry {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1.5px solid rgba(40, 36, 30, 0.32);
+  border-radius: 6px;
+  background: rgba(255, 252, 242, 0.78);
+  overflow-wrap: anywhere;
+}
+.mmo-book-entry.unknown {
+  border-style: dashed;
+  background: repeating-linear-gradient(118deg, rgba(40, 36, 30, 0.14) 0 2px, transparent 2px 5px);
+}

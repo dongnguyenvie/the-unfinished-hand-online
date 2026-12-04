@@ -2804,6 +2804,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         tamerFx.setBranch(economy.branches.peek().main);
       },
       onJournal: (words) => quests.onJournal(words),
+      onBook: (words) => quests.onBook(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
       onChat: (line: ZoneChatLine) => social.onChat(line),
       onPath: (id, points, count, reached) => walk.onPath(id, points, count, reached),

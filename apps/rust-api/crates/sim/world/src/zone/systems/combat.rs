@@ -19,9 +19,9 @@ use crate::rpg::stats::{
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
-    ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, news, openings,
-    pets, progression, pvp, quarry, quests, resource, rift, scrapers, shell, skills, soak,
-    specials, stakes, status, switches, tally, tether, vendors,
+    ai, avatar_fair, behaviors, book, endgame, flood, footwork, glyphs, loot, nemesis, news,
+    openings, pets, progression, pvp, quarry, quests, resource, rift, scrapers, shell, skills,
+    soak, specials, stakes, status, switches, tally, tether, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -1179,10 +1179,12 @@ fn grant_kill(w: &mut ZoneWorld, m: usize) {
         && w.cfg.kind == ZoneKind::Dungeon
         && w.cfg.rift.is_none()
         && !quests::in_event_instance(w);
+    let boss_kill = endgame::bosses::is_world_boss(w, m) || endgame::bosses::is_lair_boss(w, m);
     for b in 0..n {
         if !eligible(w, b) {
             continue;
         }
+        book::on_kill(w, b, info.def, boss_kill);
         let party = w.avatars.party[b];
         let share = if party == 0 {
             1.0

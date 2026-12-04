@@ -38,6 +38,7 @@ import { figureFiles, meshFiguresOn } from './mesh-figures';
 import { MmoApi, type CharacterSeason, type CharacterSummary, type SeasonInfo } from './mmo-api';
 import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
+import { BookPanel } from './book-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
 import { heldSlot, SlotCard } from './slot-card';
 import { BRANCHES, pointsEarned, pointsSpent } from './skill-rules';
@@ -722,6 +723,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     zoneLoading.end();
   };
 
+  /** Runs `show` at once, or after the loading screen; never when the hero left meanwhile. */
+  const whenSeen = (show: () => void): void => {
+    const log = quests.peek();
+    const look = (): void => {
+      if (quests.peek() !== log) return;
+      if (zoneLoading.state.peek() || !zoneHandle?.onScreen()) window.setTimeout(look, 300);
+      else show();
+    };
+    look();
+  };
+
   /** No zone is loading any more, however that came about. */
   const dropLoading = (): void => {
     view.groundBudget = GROUND_BUDGET;
@@ -783,6 +795,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
+      quests.value.whenSeen = whenSeen;
       // The smith's recipe gates (chapter done, house and reputation) read the journal and the house.
       const s = social.value;
       economy.value.storyDone = quests.value.done;
@@ -1178,6 +1191,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {hud.screen.value === 'game' && log && eco && (
           <div id="panels">
             {panel === 'journal' && <JournalPanel q={log} e={eco} />}
+            {panel === 'book' && <BookPanel q={log} e={eco} />}
             {panel === 'character' && <CharacterSheetPanel e={eco} c={content} golden={end?.golden} />}
             {panel === 'skills' && <SkillsPanel e={eco} c={content} />}
             <DialogueWindow q={log} e={eco} />
@@ -1339,6 +1353,20 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                   ladders={economy.value ? () => economy.value?.toggle('ladder') : undefined}
                   close={() => (menuOpen.value = false)}
                 />
+              )}
+              {economy.value && (
+                <button
+                  type="button"
+                  class="btn"
+                  data-testid="menu-book"
+                  onClick={() => {
+                    menuOpen.value = false;
+                    quests.value?.closeTalk();
+                    economy.value?.toggle('book');
+                  }}
+                >
+                  {t('book.title')}
+                </button>
               )}
               <button
                 type="button"

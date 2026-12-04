@@ -96,6 +96,7 @@ export type FromWorker =
   | { t: 'zone-owner'; words: Uint32Array }
   | { t: 'zone-gear'; words: Uint32Array; items: Uint8Array }
   | { t: 'zone-journal'; words: Uint32Array }
+  | { t: 'zone-book'; words: Uint32Array }
   | { t: 'zone-dialogue'; npc: number; node: number; choices: number }
   | { t: 'zone-events'; words: Uint32Array; count: number }
   | { t: 'zone-info'; id: number; words: Uint32Array }

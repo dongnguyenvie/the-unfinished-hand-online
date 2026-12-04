@@ -5,6 +5,7 @@ pub mod allies;
 pub(crate) mod ally_effects;
 pub mod arena;
 pub mod behaviors;
+pub mod book;
 pub mod combat;
 pub mod companion;
 pub mod crafting;

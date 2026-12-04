@@ -52,6 +52,20 @@ export const NOTEBOOK_PAGES = 8;
 export const JOURNAL_WAYS_WORDS = 2;
 /** Words of The Register state (`box | present << 16 | minsLeft << 24`). */
 export const JOURNAL_REGISTER_WORDS = 1;
+/** Where each part of `zone_book_ptr` starts (mmo.md §12.8): seq (0: none yet), the achievements reached (2 words) and
+ *  the uniques taken (4 words) by row, `pages | bosses << 16`, `duels | nemeses << 16`, `upgrade | rift << 8 | zones
+ *  << 16`, a byte of bond level per `pets.json` row (2 words), the kills per `monsters.json` row, two in a word. */
+export const ZONE_BOOK = {
+  SEQ: 0,
+  ACHIEVEMENTS: 1,
+  UNIQUES: 3,
+  PAGES_BOSSES: 7,
+  DUELS_NEMESES: 8,
+  UPGRADE_RIFT_ZONES: 9,
+  BONDS: 10,
+  KILLS: 12,
+} as const;
+export const ZONE_BOOK_WORDS = ZONE_BOOK.KILLS + 64;
 /** Words of `zone_journal_ptr`: seq (0: none yet), the done quests, those open to take, the number
  *  of board offers and of bounties held, then `BOARD_SLOTS` offer rows and `QUEST_SLOTS` held rows,
  *  then the torn pages found (`JOURNAL_PAGE_WORDS`), the attuned zones (`JOURNAL_WAYS_WORDS`),
@@ -285,6 +299,7 @@ export interface ZoneSimHandle extends SimHandle {
   zone_event_count(): number;
   zone_owner_ptr(): number;
   zone_journal_ptr(): number;
+  zone_book_ptr(): number;
   zone_dialogue_ptr(): number;
   /** Picks choice `choice` of node `node` of the open dialogue. */
   zone_choose(node: number, choice: number): number;

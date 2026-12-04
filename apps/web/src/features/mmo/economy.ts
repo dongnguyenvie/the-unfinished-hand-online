@@ -169,7 +169,8 @@ export type Panel =
   | 'tier'
   | 'rift'
   | 'ladder'
-  | 'companion';
+  | 'companion'
+  | 'book';
 export type ShopTab = 'buy' | 'sell' | 'craft';
 export type MarketTab = 'browse' | 'sell' | 'mine' | 'mail';
 

@@ -105,6 +105,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     seasons(&mut cx);
     notebooks(&mut cx);
     register(&mut cx);
+    achievements(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -3361,6 +3362,77 @@ fn notebooks(cx: &mut Ctx) {
     }
 }
 
+/// Achievements (`content/achievements.json`, mmo.md §12.8): at most `MAX_ACHIEVEMENTS`, each
+/// with a positive target, at least one reward (title or gold <= `ACHIEVEMENT_GOLD_MAX`), and no
+/// two achievements sharing a title.
+fn achievements(cx: &mut Ctx) {
+    use rb_sim_content::world::{
+        ACHIEVEMENT_GOLD_MAX, AchievementGoalKind, MAX_ACHIEVEMENTS, MAX_BOOK_CHAPTERS,
+        MAX_BOOK_MONSTERS, MAX_BOOK_UNIQUES,
+    };
+    let db = cx.db;
+    for (table, rows, most) in [
+        ("monsters", db.monsters.len(), MAX_BOOK_MONSTERS),
+        ("uniques", db.uniques.len(), MAX_BOOK_UNIQUES),
+        ("chapters", db.chapters.len(), MAX_BOOK_CHAPTERS),
+    ] {
+        if rows > most {
+            cx.errs.push(format!(
+                "content/{table}: the collection book tracks at most {most} rows"
+            ));
+        }
+    }
+    if db.achievements.len() > MAX_ACHIEVEMENTS {
+        cx.errs.push(format!(
+            "content/achievements.json: at most {MAX_ACHIEVEMENTS} achievements"
+        ));
+    }
+    let mut titles = BTreeSet::new();
+    for (i, a) in db.achievements.rows().iter().enumerate() {
+        let target = a.goal.target();
+        if target == 0 {
+            cx.err(Kind::Achievement, i, &a.key, "goal target must be > 0");
+        }
+        if a.goal.kind == AchievementGoalKind::Level && target > 99 {
+            cx.err(Kind::Achievement, i, &a.key, "level target must be <= 99");
+        }
+        if a.goal.kind == AchievementGoalKind::UpgradeLevel && target > 15 {
+            cx.err(
+                Kind::Achievement,
+                i,
+                &a.key,
+                "upgrade_level target must be <= 15",
+            );
+        }
+        if a.title.is_none() && a.gold == 0 {
+            cx.err(
+                Kind::Achievement,
+                i,
+                &a.key,
+                "achievement needs a title or gold reward",
+            );
+        }
+        if a.gold > ACHIEVEMENT_GOLD_MAX {
+            cx.err(
+                Kind::Achievement,
+                i,
+                &a.key,
+                format!("gold reward exceeds {ACHIEVEMENT_GOLD_MAX}"),
+            );
+        }
+        if let Some(t) = a.title
+            && !titles.insert(t.index())
+        {
+            cx.err(
+                Kind::Achievement,
+                i,
+                &a.key,
+                "another achievement gives this title",
+            );
+        }
+    }
+}
+
 /// Seasons (§14.5, P26): numbered 1, 2, … in row order, in time order without overlap, goals
 /// unique and rewarded, ladder rewards one per board.
 fn seasons(cx: &mut Ctx) {
@@ -3704,5 +3776,69 @@ mod golden_hour_tests {
                 .any(|e| e.contains("a ladder `item` is a mount base")),
             "non-mount ladder item must be refused: {errs:?}"
         );
+    }
+
+    #[test]
+    fn achievements_validation_refuses_bad_rows() {
+        use rb_sim_content::Table;
+        use rb_sim_content::world::{
+            ACHIEVEMENT_GOLD_MAX, AchievementDef, AchievementGoal, AchievementGoalKind,
+        };
+
+        let ach_errors = |l: &load::Loaded| -> Vec<String> {
+            validate::validate(l)
+                .err()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|e| e.contains("achievement"))
+                .collect()
+        };
+
+        let with_row = |row: AchievementDef| -> crate::load::Loaded {
+            let mut l = load_content();
+            let mut rows = l.db.achievements.rows().to_vec();
+            rows.push(row);
+            l.db.achievements = Table::new(rows);
+            l
+        };
+
+        let l = load_content();
+        assert!(ach_errors(&l).is_empty(), "shipped achievements are valid");
+
+        // Zero target refused.
+        let l = with_row(AchievementDef {
+            key: "bad_zero".to_owned(),
+            goal: AchievementGoal {
+                kind: AchievementGoalKind::Level,
+                target: 0,
+            },
+            title: None,
+            gold: 100,
+        });
+        assert!(!ach_errors(&l).is_empty(), "target=0 must be refused");
+
+        // No reward refused.
+        let l = with_row(AchievementDef {
+            key: "bad_unrewarded".to_owned(),
+            goal: AchievementGoal {
+                kind: AchievementGoalKind::Level,
+                target: 5,
+            },
+            title: None,
+            gold: 0,
+        });
+        assert!(!ach_errors(&l).is_empty(), "no reward must be refused");
+
+        // Excessive gold refused.
+        let l = with_row(AchievementDef {
+            key: "bad_gold".to_owned(),
+            goal: AchievementGoal {
+                kind: AchievementGoalKind::Level,
+                target: 5,
+            },
+            title: None,
+            gold: ACHIEVEMENT_GOLD_MAX + 1,
+        });
+        assert!(!ach_errors(&l).is_empty(), "excess gold must be refused");
     }
 }

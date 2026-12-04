@@ -18,6 +18,7 @@ use crate::msg::{
     Control, Hello, Kick, KickReason, MsgTag, Ping, Pong, Reject, RejectCode, ResyncReason,
     ResyncRequest, decode_control, encode_control, peek_tag,
 };
+use crate::zone::book::{Book, decode_book};
 use crate::zone::events::{NO_WIRE, WireEvent, ZoneEventsReader};
 use crate::zone::gear::GearView;
 use crate::zone::interp::RenderClock;
@@ -172,6 +173,9 @@ pub struct ZoneClient {
     journal: Journal,
     /// `Journal` messages applied (wraps): 0 before the first.
     journal_seq: u32,
+    book: Book,
+    /// `Book` messages applied (wraps): 0 before the first.
+    book_seq: u32,
     predictor: OwnPredictor,
     /// The terrain of `terrain_key`.
     terrain: Option<Box<ZoneTerrain>>,
@@ -223,6 +227,8 @@ impl ZoneClient {
             gear: Box::default(),
             journal: Journal::default(),
             journal_seq: 0,
+            book: Book::default(),
+            book_seq: 0,
             predictor: OwnPredictor::new(0.05),
             terrain: None,
             terrain_key: None,
@@ -295,6 +301,11 @@ impl ZoneClient {
     /// The last `Journal` and how many came (0: none yet).
     pub fn journal(&self) -> (&Journal, u32) {
         (&self.journal, self.journal_seq)
+    }
+
+    /// The last `Book` and how many came (0: none yet).
+    pub fn book(&self) -> (&Book, u32) {
+        (&self.book, self.book_seq)
     }
 
     pub fn owner(&self) -> &OwnerState {
@@ -424,6 +435,11 @@ impl ZoneClient {
             MsgTag::Journal => {
                 self.journal.apply(msg)?;
                 self.journal_seq = self.journal_seq.wrapping_add(1).max(1);
+                Ok(())
+            }
+            MsgTag::Book => {
+                self.book = decode_book(msg)?;
+                self.book_seq = self.book_seq.wrapping_add(1).max(1);
                 Ok(())
             }
             MsgTag::ActionResult => {

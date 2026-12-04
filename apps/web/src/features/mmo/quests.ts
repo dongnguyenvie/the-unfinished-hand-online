@@ -20,6 +20,7 @@ import { batch, signal } from '@preact/signals';
 import { t, type MessageKey } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
 import { showToast } from '../world/hud-store';
+import { NO_BOOK, readBook, rewardOf, type Book } from './book';
 import { Cutscene } from './cutscene';
 import { pickNpc } from './npc-pick';
 import { cueKey, HINTS, SeenHints } from './quest-hints';
@@ -51,6 +52,7 @@ const CODE = {
   puzzle: 20,
   page: 26,
   register: 31,
+  achievement: 32,
 } as const;
 
 /** Refusal reasons (`refused` of the same module), by their number. */
@@ -243,6 +245,8 @@ export class Quests {
   readonly register = signal<RegisterState>({ boxCount: 0, presentToday: false, minsLeft: 10 });
   /** Active tab in `JournalPanel` so NPCs (Clerk Mottram) can open straight to `'register'`. */
   readonly journalTab = signal<string>('active');
+  /** The achievements and the collection book (mmo.md §12.8), read by the panel alone. */
+  readonly book = signal<Book>(NO_BOOK);
   readonly talk = signal<Talk | null>(null);
   readonly picked = signal(-1);
   readonly prompt = signal<Prompt | null>(null);
@@ -281,6 +285,8 @@ export class Quests {
   private nearNpc: NpcSeen | null = null;
   private nearUse: QuestUse | null = null;
   private readonly trackedKey: string;
+  /** Runs `show` once the zone is on the screen: what a login gives may come under the loading screen. */
+  whenSeen: (show: () => void) => void = (show) => show();
 
   constructor(
     readonly content: ContentText,
@@ -401,6 +407,10 @@ export class Quests {
     this.refresh();
   }
 
+  onBook(words: Uint32Array): void {
+    this.book.value = readBook(words);
+  }
+
   onDialogue(npcWire: number, node: number, choices: number): void {
     const talk = this.talk.peek();
     if (node === CLOSED) {
@@ -473,6 +483,15 @@ export class Quests {
           4,
         );
         break;
+      // `quest` is the achievement's row, `a` how many more achievements and pages came with it.
+      case CODE.achievement: {
+        const key = content.ACHIEVEMENT_KEYS[quest] ?? '';
+        const lines = rewardOf(this.content, quest);
+        if (a > 0) lines.push(t('book.toast.more', { count: a }));
+        const name = t('book.toast', { name: text(this.content, `achievement.${key}.name`) });
+        this.whenSeen(() => showToast(name, lines.join(' · '), 5));
+        break;
+      }
       case CODE.register: {
         const sheet = a === 0 ? story.REGISTER.firstSheet : story.REGISTER.repeatSheet;
         const box = sheet[quest];

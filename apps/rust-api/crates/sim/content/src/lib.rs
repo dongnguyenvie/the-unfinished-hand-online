@@ -42,14 +42,14 @@ use quests::QuestDef;
 use scrapers::ScraperRules;
 use seasons::SeasonDef;
 use world::{
-    AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef, MasteryNodeDef,
-    NotebookDef, NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef, SpotRules,
-    TitleDef, VendorRules, ZoneDef,
+    AchievementDef, AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef,
+    MasteryNodeDef, NotebookDef, NpcDef, PathDef, Progression, SiteKindDef, SpawnGroupDef, SpotDef,
+    SpotRules, TitleDef, VendorRules, ZoneDef,
 };
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 53;
+pub const CONTENT_FORMAT_VERSION: u32 = 54;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -123,6 +123,7 @@ keyed!(
     PetDef,
     CompanionDef,
     NotebookDef,
+    AchievementDef,
 );
 
 impl Keyed for String {
@@ -275,6 +276,8 @@ pub struct ContentDb {
     pub companions: Table<CompanionDef>,
     /// Lore notebooks of torn pages (issue #195).
     pub notebooks: Table<NotebookDef>,
+    /// Achievements (`content/achievements.json`, mmo.md §12.8).
+    pub achievements: Table<AchievementDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,
     pub monster_rules: MonsterRules,

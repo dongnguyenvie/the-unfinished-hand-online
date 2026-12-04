@@ -3,6 +3,7 @@ use rb_sim_netcode::{
     CHAT_FROM_MAX, CHAT_TAG_MAX, CHAT_TEXT_BYTES, ChatChannel, Inbound, KickReason, SessionId,
 };
 use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::zone::systems::book::BookLog;
 use rb_sim_world::zone::systems::companion::CompanionSave;
 use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::loot::LootTakes;
@@ -102,6 +103,8 @@ pub struct AvatarRecord {
     pub pets: PetSave,
     /// The story companion (`ZoneWorld::companion_save`); its gear is in the sheet's inventory.
     pub companion: CompanionSave,
+    /// Achievements and the collection book (`ZoneWorld::book`, §12.8).
+    pub book: BookLog,
 }
 
 impl AvatarRecord {
@@ -164,6 +167,7 @@ impl AvatarRecord {
             cup_points: 0,
             pets: PetSave::EMPTY,
             companion: CompanionSave::EMPTY,
+            book: BookLog::new(),
         }
     }
 }

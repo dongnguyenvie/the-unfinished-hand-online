@@ -616,6 +616,10 @@ holds them all (one title per notebook), and the chance of a page per earning av
 (`elite`) and on a dungeon or rift clear (`chest`). At most 32 notebooks. Saves name a page `<id>.<page>`, so pages
 may be added at the end but never renamed.
 
+An **achievement** (`achievements.json`, mmo.md §12.8) is `{ id, goal: { kind, target }, title?, gold? }`: at most 64
+rows, each with a `target` above 0 and a title, a small gold reward (up to 50,000) or both. No two share a title. Text:
+`achievement.<id>.name` and `.desc`. Saves name achievements by id, so a row may move but not change its id.
+
 `progression.json` gives `xp_to_next(l) = round(xp_base · l^xp_exp)`; the compiler writes the table so the sim never
 calls `powf`. Its blocks `mastery` (`cap`, `growth`; the compiler also writes the mastery xp table
 `xp_to_next(cap) · growth^m`), `rested`, `respec` and `meditation` tune mmo.md §13.1–§13.3. `waystone` is
