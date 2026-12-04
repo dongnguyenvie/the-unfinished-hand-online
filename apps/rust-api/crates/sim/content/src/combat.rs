@@ -455,6 +455,31 @@ pub struct BranchDef {
     /// into the build like a key passive's.
     #[serde(default)]
     pub effects: Vec<Effect>,
+    /// How the branch is tuned against players, without touching monsters.
+    #[serde(default)]
+    pub pvp: BranchPvp,
+}
+
+/// What a fight with players does to a hero of one main branch, on top of `pvp.json`.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BranchPvp {
+    /// The share of what it lands on another player that gets through: its blows, damage over
+    /// time, payouts and companions, taken before the cap on one blow.
+    #[serde(default = "whole")]
+    pub dealt: f32,
+    /// The share of what another player lands on it that it takes, after that cap.
+    #[serde(default = "whole")]
+    pub taken: f32,
+}
+
+impl Default for BranchPvp {
+    fn default() -> Self {
+        Self {
+            dealt: 1.0,
+            taken: 1.0,
+        }
+    }
 }
 
 /// A passive-tree cluster and the points it needs (text `cluster.<id>.name`).
@@ -577,6 +602,10 @@ pub struct PvpRules {
     /// The share of a companion's or soldier's hit a player takes.
     #[serde(default = "pet_pvp")]
     pub pet: f32,
+    /// How much wider than its own `radius` a player's missile finds another player, in paces. A
+    /// player is aimed at by a point, where it stood when the cast began, and nobody can lead it.
+    #[serde(default)]
+    pub reach: f32,
 }
 
 const fn pet_pvp() -> f32 {
@@ -590,6 +619,7 @@ impl Default for PvpRules {
             payout: 0.5,
             halve_healing: false,
             pet: pet_pvp(),
+            reach: 0.0,
         }
     }
 }

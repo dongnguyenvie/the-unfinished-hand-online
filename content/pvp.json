@@ -2,5 +2,6 @@
   "dot": 0.5,
   "payout": 0.5,
   "halve_healing": false,
-  "pet": 0.17
+  "pet": 0.17,
+  "reach": 2
 }

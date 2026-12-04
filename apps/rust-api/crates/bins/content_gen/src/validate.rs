@@ -184,6 +184,9 @@ fn branches(cx: &mut Ctx) {
     const PER_CLASS: usize = 3;
     // One wire byte, `rb_sim_netcode::zone::NO_BRANCH` for none.
     const MAX_BRANCHES: usize = 255;
+    // A branch is tuned against players, not switched off.
+    const DEALT: (f32, f32) = (0.25, 2.0);
+    const TAKEN: (f32, f32) = (0.5, 1.0);
     let db = cx.db;
     let r = &db.progression.branches;
     if !(1 < r.choose_level
@@ -228,6 +231,17 @@ fn branches(cx: &mut Ctx) {
                 &b.key,
                 "`first` is a skill of the branch, not a basic and not an ultimate",
             );
+        }
+        // Written so that NaN is refused. A share taken above 1 would pass the cap on one blow.
+        for (what, v, (lo, hi)) in [("dealt", b.pvp.dealt, DEALT), ("taken", b.pvp.taken, TAKEN)] {
+            if !(lo..=hi).contains(&v) {
+                cx.err(
+                    Kind::Branch,
+                    i,
+                    &b.key,
+                    format!("`pvp.{what}` is from {lo} to {hi}"),
+                );
+            }
         }
     }
     for (i, c) in db.classes.rows().iter().enumerate() {
@@ -2076,6 +2090,8 @@ fn nemesis(cx: &mut Ctx) {
 /// skill whose behaviour can reach a player.
 fn player_riders(cx: &mut Ctx) {
     use rb_sim_content::combat::Behavior;
+    // Paces: further than this a missile would take whoever stands beside the one aimed at.
+    const REACH_MOST: f32 = 4.0;
 
     let db = cx.db;
     let r = &db.pvp;
@@ -2087,6 +2103,11 @@ fn player_riders(cx: &mut Ctx) {
         cx.errs.push(
             "content/pvp.json: `dot`, `payout` and `pet` are above 0 and at most 1".to_owned(),
         );
+    }
+    if !(0.0..=REACH_MOST).contains(&r.reach) {
+        cx.errs.push(format!(
+            "content/pvp.json: `reach` is from 0 to {REACH_MOST}"
+        ));
     }
     let lines = db.params.find("lineDur").map(|i| ParamId(i as u16));
     let order = db.params.find("order").map(|i| ParamId(i as u16));

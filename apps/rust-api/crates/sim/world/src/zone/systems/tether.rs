@@ -27,7 +27,9 @@ use crate::zone::systems::skills::{Aim, CastCtx, foe, ticks};
 use crate::zone::systems::{
     behaviors, combat, monster_ref_live, pets, placed, pvp, resource, riders, status, zones,
 };
-use crate::zone::world::{MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneWorld, event_flags};
+use crate::zone::world::{
+    MAX_MONSTERS, ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, pack_sign,
+};
 
 /// Foes one avatar can hold at once, whatever `tetherCount` says.
 pub const LEADS: usize = 5;
@@ -1236,6 +1238,14 @@ fn turn(w: &mut ZoneWorld, a: u16, m: usize, seconds: f32, every: f32, on: Optio
     ai.cd = 0.0;
     let id = w.keys.s.miraged;
     status::apply_monster(w, m, id, seconds, 0.0, 1, Some(a));
+    let p = w.monsters.pos[m];
+    let quarry = u32::from(on.map_or(NONE, |r| r.slot));
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::PackSign, a, m as u16)
+            .at(p.x, p.z)
+            .ab(seconds, 0.0)
+            .value(pack_sign::TURN | quarry << 8),
+    );
 }
 
 /// The lone boss `m` takes one Tandem blow of the caster in place of a turn, and rests as if it had
@@ -1251,6 +1261,7 @@ fn blow(w: &mut ZoneWorld, ctx: &CastCtx, m: usize, every: f32) {
     w.monsters.threat[m].add(ctx.owner, 1.0);
     let share = ctx.val(k.set_on_blow).max(tandem(w, a)) * ctx.or(k.set_on_blow_mul, 1.0);
     if share > 0.0 {
+        pets::orders::tell_tandem(w, a, m);
         combat::tandem_strike(w, a, m, share);
     }
 }
@@ -1417,6 +1428,7 @@ pub(crate) fn ally_struck(w: &mut ZoneWorld, a: usize, m: usize, o: usize) {
     let counts = holding(w, a, m).is_some_and(|ctx| ctx.val(w.skills.keys.tether_ally) > 0.0);
     let share = tandem(w, a);
     if counts && share > 0.0 && !w.monsters.life[o].dead && pets::tandem_mark(w, a, o, true) {
+        pets::orders::tell_tandem(w, a, o);
         combat::tandem_strike(w, a, o, share);
     }
 }

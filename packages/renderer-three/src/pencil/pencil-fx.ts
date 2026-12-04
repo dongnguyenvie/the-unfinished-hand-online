@@ -6,6 +6,7 @@ import { BEAST_FX } from './beast-fx';
 import { BRANCH_FX } from './branch-glyphs';
 import { EMBER_FX } from './ember-glyphs';
 import { GLOSS_FX } from './gloss-glyphs';
+import { TAMER_FX } from './tamer-glyphs';
 import { HORNED_WARDEN_FX } from './horned-warden-fx';
 import { BEAM_FX } from './drop-beams';
 import { TETHER_FX } from './tether-lines';
@@ -86,7 +87,8 @@ export type FxType =
   | (typeof BEAST_FX)[number]
   | (typeof BRANCH_FX)[number]
   | (typeof EMBER_FX)[number]
-  | (typeof GLOSS_FX)[number];
+  | (typeof GLOSS_FX)[number]
+  | (typeof TAMER_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -124,6 +126,7 @@ const FX_IDS: readonly FxType[] = [
   ...BRANCH_FX,
   ...EMBER_FX,
   ...GLOSS_FX,
+  ...TAMER_FX,
 ];
 
 export interface FxOpts {

@@ -855,6 +855,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'zone.loading.unnamed': 'Đang vào vùng mới…',
   'zone.float.absorbed': 'Chặn {n}',
   'zone.float.collected': 'Thu nợ {n}',
+  'zone.float.tandem': 'Hợp Kích!',
   'zone.debt.onYou': 'Nợ bạn đang mang',
   'zone.ember.element.1': 'Lửa',
   'zone.ember.element.2': 'Băng',

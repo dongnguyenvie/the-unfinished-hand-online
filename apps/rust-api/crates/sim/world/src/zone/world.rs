@@ -316,6 +316,25 @@ pub enum ZoneEventKind {
     /// A returning missile of avatar `actor` (§15.16) turned at `x, z` and flies to `a, b`, where
     /// its caster was then: `other` the skill, `flags` its element, `value` the flight in ms.
     TurnedBack = 52,
+    /// Something of avatar `actor`'s companions that its drawing needs (`pack_sign`, `value` bits
+    /// 0–7): `other` a monster slot (`POINT`, `TANDEM`, `TURN`), a companion's pool slot
+    /// (`INSTEAD`) or [`NONE`] (`STANCE`); `x, z` where; `a` seconds (`POINT`, `TURN`). The rest of
+    /// `value` is `TURN`'s quarry (a monster slot, [`NONE`] for none) or `STANCE`'s stance.
+    PackSign = 53,
+}
+
+/// The kinds of a [`ZoneEventKind::PackSign`].
+pub mod pack_sign {
+    /// `other` is `actor`'s Pointed foe for `a` seconds; its last one is not any more.
+    pub const POINT: u32 = 0;
+    /// A Tandem blow of `actor` and a companion lands on `other`.
+    pub const TANDEM: u32 = 1;
+    /// A line of `actor` turned monster `other` on its neighbours for `a` seconds.
+    pub const TURN: u32 = 2;
+    /// Companion `other` falls in `actor`'s place.
+    pub const INSTEAD: u32 = 3;
+    /// `actor`'s pack went out (`Stance::Fan`), closed in (`Stance::Close`) or is free again.
+    pub const STANCE: u32 = 4;
 }
 
 pub mod event_flags {

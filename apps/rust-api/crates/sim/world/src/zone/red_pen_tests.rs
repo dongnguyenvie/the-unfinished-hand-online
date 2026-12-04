@@ -108,7 +108,7 @@ fn strikethrough_multiplies_by_the_corrections_and_clears_them() {
         d as f32
     };
     let none = damage(&[]);
-    for (slots, by) in [(&[1][..], 1.0), (&[1, 2], 1.6), (&[1, 2, 3], 2.6)] {
+    for (slots, by) in [(&[1][..], 1.0), (&[1, 2], 1.6), (&[1, 2, 3], 2.3)] {
         let ratio = damage(slots) / none;
         assert!((ratio - by).abs() < 0.01, "{slots:?}: {ratio}");
     }

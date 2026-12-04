@@ -243,7 +243,8 @@ pub(crate) fn payout(w: &mut ZoneWorld, a: usize, b: usize, raw: f32, el: Elemen
 fn over_time(w: &mut ZoneWorld, a: usize, b: usize, amount: f32, el: Element, most: u32) {
     let vulnerable = w.avatars.statuses[b].has(w.keys.s.vulnerable);
     let resist = w.avatars.build[b].derived.resist.get(el);
-    let amount = amount * (1.0 - resist) * if vulnerable { 1.2 } else { 1.0 };
+    let share = pvp::tuning(w, a).dealt;
+    let amount = amount * share * (1.0 - resist) * if vulnerable { 1.2 } else { 1.0 };
     let flags = event_flags::FROM_AVATAR | event_flags::DOT;
     pvp::land(w, a, b, status::dot_amount(amount).min(most), el, flags);
 }
