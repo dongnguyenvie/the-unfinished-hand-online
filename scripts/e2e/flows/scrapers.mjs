@@ -498,7 +498,9 @@ export default {
             const lower = playing().filter((r) => r.level < level);
             for (const [i, r] of lower.entries()) {
               const m = await seen(p, r);
-              if (!m || dist(m, await p.probe()) > 25) await bring(p, r, [6 + i * 2, 4]).catch(() => {});
+              const at = await p.probe();
+              // Not waited for: the warning's toast is up for 6 s only, and is looked for at once.
+              if (!m || dist(m, at) > 25) await place(c, r.id, at.x + 6 + i * 2, at.z + 4);
             }
           }
           return null;
