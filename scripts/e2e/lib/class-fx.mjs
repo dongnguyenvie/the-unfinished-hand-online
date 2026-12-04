@@ -1,4 +1,4 @@
-// A class's branch mechanics as a player sees them, in pictures (docs/content/skill-effects.md §4.9, §4.10): what every
+// A class's branch mechanics as a player sees them, in pictures (docs/content/skill-effects.md §4.9 to §4.11): what every
 // such flow shares. The class is a parameter: flows/<class>-fx.mjs gives its steps.
 //
 //   pnpm e2e <class>-fx --out .local/<class>-fx
@@ -66,8 +66,10 @@ export function classFx({ cls, title, requires, filler, steps }) {
           await who.dbg((d, [s, id]) => d.stores().economy.setBar(s, id), [slot, row(key)]);
           await sleep(220);
         },
-        /** Casts of slot 0 at the nearest monster until the resource is at `least`. */
-        async fill(least, who = k.p) {
+        /** Whether a hero that targets walks up and attacks, as after a click. A class that fights from afar turns it off. */
+        pursue: true,
+        /** Casts of slot `slot` at the nearest monster until the resource is at `least`. */
+        async fill(least, who = k.p, slot = 0) {
           for (let i = 0; i < 16 && (await who.snap()).hud.mana < least; i++) {
             if (who === k.p) {
               // The last one may have fallen.
@@ -76,9 +78,9 @@ export function classFx({ cls, title, requires, filler, steps }) {
               const near = me.mobs
                 .filter((e) => e.kind === 'monster' && far(e) < 64)
                 .sort((a, b) => far(a) - far(b))[0];
-              if (near) await who.target(near.slot);
+              if (near) await who.target(near.slot, k.pursue);
             }
-            await who.cast(0);
+            await who.cast(slot);
             await sleep(620);
           }
           await c.debug.op(who.id, 'clearCooldowns');
@@ -91,11 +93,15 @@ export function classFx({ cls, title, requires, filler, steps }) {
           const me = await k.p.probe();
           [at.x, at.z] = [Math.round(me.x), Math.round(me.z)];
         },
-        /** The next clean field. */
-        async next() {
-          [at.x, at.z] = FIELDS[field++ % FIELDS.length];
+        /** To `x`, `z`. */
+        async go(x, z) {
+          [at.x, at.z] = [x, z];
           await k.home();
           await sleep(600);
+        },
+        /** The next clean field. */
+        async next() {
+          await k.go(...FIELDS[field++ % FIELDS.length]);
         },
         /** The build `name` with at least `least` of its resource, on clean ground. */
         async charged(name, least = 95) {

@@ -97,8 +97,11 @@ pub const ZONE_DIALOGUE_WORDS: u32 = 4;
 /// chests << 24]` and per chest `[x | z << 16]` (half metres, signed), then the tally (§15.14): its own
 /// entries and those on the avatar, `[own | on it << 8]` how many, then a word each, `[wire id | count
 /// << 16 | kinds << 24 | fading << 31]`, then the openings (§15.16): `[foes | loaded shot << 8]` and a
-/// word a foe, its wire id.
-pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_OPENINGS + 1 + OPENINGS_SEEN as u32;
+/// word a foe, its wire id, then the resource switches (§15.14): `[hot casts | count << 8 | target
+/// << 16 | beat element << 24 | vent element << 28, the tick the count is lost, the tick the Freeze
+/// may fall again, vented points]`.
+pub const ZONE_OWNER_WORDS: u32 = ZONE_OWNER_SWITCHES + 4;
+const ZONE_OWNER_SWITCHES: u32 = ZONE_OWNER_OPENINGS + 1 + OPENINGS_SEEN as u32;
 const ZONE_OWNER_OPENINGS: u32 = ZONE_OWNER_TALLY + 1 + (TALLY_SLOTS + TALLIES_ON) as u32;
 const ZONE_OWNER_TALLY: u32 = ZONE_OWNER_FLOOD + 2 + INK_CHESTS_MAX as u32;
 const ZONE_OWNER_FLOOD: u32 = ZONE_OWNER_NEMESES + 2 * NEMESES as u32;
@@ -393,6 +396,16 @@ impl ZoneSim {
         for (out, &id) in w[1..].iter_mut().zip(&n.foes) {
             *out = u32::from(id);
         }
+        let s = &o.switches;
+        let w = &mut self.owner[ZONE_OWNER_SWITCHES as usize..];
+        w[0] = u32::from(s.hot_casts)
+            | (u32::from(s.count) << 8)
+            | (u32::from(s.target) << 16)
+            | (u32::from(s.element) << 24)
+            | (u32::from(s.vent_element) << 28);
+        w[1] = s.window_end;
+        w[2] = s.ready_end;
+        w[3] = u32::from(s.vent);
     }
 
     /// Copies the journal when one came, and the dialogue view when it moved.

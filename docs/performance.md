@@ -14,6 +14,32 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The Emberwright's branch effects (issue 403, 2026-12-04)
+
+24 shapes more, on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): `emberwright` (the Kiln and the
+Storm-Nib, 14 shapes, 21.9 kB of GLSL without comments and indents) and `emberwright-2` (Frost-Ink, 10 shapes, 13.1 kB).
+Two programs more on a desktop; a phone's one program is 34.9 kB longer, about three and a half times what the Warden's
+shapes added. **Machine:** Mac mini M4, Chrome 158, 1440 × 900 at ratio 2, `pnpm perf:bench`, 60 s a scene, other agents'
+sessions open (load average about 3 to 4). `class-branches` (`7628f12e`) against this branch (`916caa00`), **one pair**.
+
+| Graphics | Scene | fps avg | ft p95 | ft p99 | >50 ms | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 | 18.24 → 18.36 | 18.9 → 18.73 | 0 → 0 | 45.6 → 45.5 | 0.62 → 0.37 | 24 → 22.8 |
+| low | field | 60 → 60 | 18.12 → 18.2 | 18.92 → 18.73 | 0 → 0 | 47.1 → 47.6 | 0.93 → 1.01 | 22 → 24.3 |
+| low | boss | 60 → 60 | 18.37 → 18.38 | 18.99 → 18.78 | 0 → 0 | 79.9 → 78.9 | 1.73 → 1.85 | 41.1 → 43 |
+| auto | town | 60 → 60 | 18.17 → 18.12 | 18.77 → 18.66 | 0 → 0 | 80.4 → 80.1 | 1.9 → 1.97 | 19.9 → 16.8 |
+| auto | field | 60 → 60 | 18.42 → 18.13 | 18.73 → 18.56 | 0 → 0 | 83.9 → 84.8 | 3.39 → 3.56 | 21.2 → 20.2 |
+| auto | boss | 60 → 60 | 18.32 → 18.22 | 18.82 → 18.72 | 0 → 0 | 79.3 → 85.3 | **1.87 → 6.81 ✗** | 42.8 → 41.1 |
+
+- **`perf:compare` flags GPU watts at the Auto boss.** The two runs did not draw the same picture: the base's window had
+  settled at pixel ratio 1 and scale 0.6, this branch's at 1.5 and 0.7 (neither changing in the window), about three times
+  the pixels, with 27 and 29 figures. The GPU's clock follows (831 → 1496 MHz). Frame times and CPU are level. Earlier runs
+  of one build range from 2.5 to 15 W in this scene (the sections below). The pair was not run again, so a GPU cost of the
+  new pages cannot be ruled out.
+- **Not measured:** a phone, Windows, the compile and link time of the two new pages and of the phone's longer program,
+  and the frame cost of a field of marks. The bench's hero is a Glossator and draws none of the new shapes;
+  `pnpm e2e emberwright-fx` shows them and times nothing.
+
 ## The effect pass in pages (2026-12-04)
 
 The effect pass was one program with every shape; it is now five, asked for together

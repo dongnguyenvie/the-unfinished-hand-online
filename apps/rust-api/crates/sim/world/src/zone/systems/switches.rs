@@ -61,6 +61,62 @@ impl SwitchState {
     }
 }
 
+/// What the own client reads of its switches (§15.14): sent in `OwnerState`, drawn on the HUD.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct SwitchView {
+    /// Casts made while an Overheat that holds has burned.
+    pub hot_casts: u8,
+    /// The element changes it takes to Freeze (`alternateTarget`); 0 without the count.
+    pub target: u8,
+    /// The changes counted so far.
+    pub count: u8,
+    /// The element of the last cast that counted.
+    pub element: Option<Element>,
+    /// Ticks until the count is lost.
+    pub window: u8,
+    /// Ticks until the Freeze may fall again.
+    pub icd: u8,
+    /// Resource points vented that wait for a cast of another element (`VentBoost`).
+    pub vent: u8,
+    /// The element that vented them.
+    pub vent_element: Option<Element>,
+}
+
+impl ZoneWorld {
+    /// The switches of avatar `slot` after the last tick.
+    pub fn switch_view(&self, slot: u16) -> SwitchView {
+        let a = usize::from(slot);
+        let Some(s) = self.skills.switches.get(a) else {
+            return SwitchView::default();
+        };
+        let mut out = SwitchView::default();
+        if self.avatars.life[a].overflow > 0.0 && overheat_hold(self, a).is_some() {
+            // At least 1, so that a held Overheat is told before its first cast.
+            out.hot_casts = s.overheat_casts.saturating_add(1);
+        }
+        // Timers lose `dt` a tick: rounded, the tick they end on stays the same.
+        let ticks = |seconds: f32| (seconds / self.dt).round().clamp(0.0, 255.0) as u8;
+        let totals = &self.avatars.build[a].totals;
+        if totals.add_of(StatId::AlternateWindow) > 0.0 {
+            out.target = totals
+                .add_of(StatId::AlternateTarget)
+                .round()
+                .clamp(0.0, 15.0) as u8;
+        }
+        if out.target > 0 {
+            out.count = s.alt_count.min(15);
+            out.element = s.alt_element;
+            out.window = ticks(s.alt_left);
+            out.icd = ticks(s.alt_icd);
+        }
+        if s.vent_element.is_some() {
+            out.vent = s.vent_amount.round().clamp(0.0, 255.0) as u8;
+            out.vent_element = s.vent_element;
+        }
+        out
+    }
+}
+
 #[inline]
 fn rules(w: &ZoneWorld, a: usize) -> &'static [ResourceRule] {
     let sheet = &w.avatars.sheet[a];
