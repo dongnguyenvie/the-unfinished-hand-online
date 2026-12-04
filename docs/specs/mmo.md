@@ -1919,8 +1919,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
   bound when bought). Elites (`elite_chance`) and world bosses (`boss_chance`) rarely drop a magic, rare or legendary
   one, and dropped mounts are tradeable. A world boss has pity (`boss_pity`): each kill without a mount adds 2 % to that
   character's next chance (a never-resetting character counter, `mount_boss_misses`, at most 50), and a mount clears it. One unique
-  (`quillwing`) is a ladder reward (`seasons.json` `ladders[].item`; its delivery at the season's end is not built
-  yet). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
+  (`quillwing`) is a ladder reward (`seasons.json` `ladder[].item`, mailed soulbound with the ladder title when the
+  season freezes, §14.5). Each world and lair boss has **its own mount** (`bosses.json` `mount`, a `special` base in the boss's colours
   and one of the three shapes): each avatar that earns its loot rolls it at 1.5 % (`own_chance`), with the same
   rarity weights, tradeable, and no faster than any other mount of its rarity. Other clients see the `MOUNTED` zone
   flag and draw a mount mark left of the name. The mount is the 8th piece of an avatar's `GearLook` in its
@@ -2208,7 +2208,9 @@ Boss mechanics are data (phase list of behaviour ids with parameters) over the c
 - Seasonal ladders (§14.6) and the house cup reset each season.
 - **Season end** (worker job `season.merge`, idempotent): seasonal characters get `realm = 0`; their stash items move to
   realm-0 mail in batches (the eternal stash may be full); open seasonal listings are cancelled and returned by mail;
-  ladders are frozen and rewards (titles, cosmetics) are granted by mail. Characters online at the merge are kicked
+  ladders are frozen and rewards (titles and optional soulbound unique mount items from `ladder[].item`, attached to
+  the same mail with an `ItemIn` `character_ledger` row in the same transaction as `season_rewards`) are granted by
+  mail. Characters online at the merge are kicked
   first (`mmo:kick:*`) so no zone holds a seasonal lease during the move.
 - **Writes that race the merge** read the realm under a lock. A journey claim and a GM gift lock the character: they
   land before the merge, which moves their mail, or after it, where the claim is refused (`SEASON_ENDED`) and the gift

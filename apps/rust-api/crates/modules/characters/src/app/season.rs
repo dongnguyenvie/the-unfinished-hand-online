@@ -17,7 +17,9 @@
 //! row, which the close takes too before it looks once more for anything left.
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use rb_game_ticket::mmo::{KICK_SEASON_ENDED, MAIL_TITLE_REF, MailKind};
+use rb_game_ticket::mmo::{
+    KICK_SEASON_ENDED, LedgerEntryDto, LedgerKind, MAIL_TITLE_REF, MailKind, OwnerKind,
+};
 use rb_kernel_core::AppError;
 use rb_kernel_db::Tx;
 use rb_mod_social_port::KickNotice;
@@ -26,7 +28,7 @@ use uuid::Uuid;
 use super::{NewSeasonReward, SeasonRow, UseCases, uuid_of};
 use crate::domain::season::{
     CUP_REWARD, MERGE_ACCOUNTS_PER_RUN, MERGE_GRACE_MIN, MERGE_MAIL_ITEMS, journey_reward,
-    ladder_reward,
+    ladder_item, ladder_reward,
 };
 use crate::domain::{Board, CLASSES, CharactersError, Progress, SEASONS, Season, season_by_key};
 
@@ -308,10 +310,31 @@ impl UseCases {
         Ok(run)
     }
 
-    /// Mails the ladder titles of the season (once) and marks its ladders frozen.
+    /// Mails the ladder titles and optional unique items of the season (once) and marks its
+    /// ladders frozen.
     async fn freeze_season(&self, season: u16, content: &Season) -> Result<MergeRun, AppError> {
         let now = self.clock.now();
         let mut run = MergeRun::default();
+        // Reserve global item UIDs before opening the transaction so a block refill never nests
+        // a pool checkout inside the season lock.
+        let item_slots: usize = content
+            .ladder
+            .iter()
+            .filter(|r| r.item.is_some())
+            .map(|r| {
+                usize::from(r.top)
+                    * if r.board == Board::RiftSolo {
+                        CLASSES.len()
+                    } else {
+                        1
+                    }
+            })
+            .sum();
+        let mut uids = if item_slots == 0 {
+            Vec::new()
+        } else {
+            self.uids.take(item_slots).await?
+        };
         let mut tx = self.db.begin().await?;
         let Some(row) = self.store.lock_season(&mut tx, season).await? else {
             return Ok(run);
@@ -349,6 +372,8 @@ impl UseCases {
                             entry.character_id,
                             Some(rank),
                             reward.title,
+                            reward.item,
+                            &mut uids,
                         )
                         .await?
                     {
@@ -363,7 +388,9 @@ impl UseCases {
         Ok(run)
     }
 
-    /// A title reward of the season by mail, once: false when it was granted before.
+    /// A title (and optional unique item) reward of the season by mail, once: false when it was
+    /// granted before or the character no longer exists.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn reward_mail(
         &self,
         tx: &mut Tx<'_>,
@@ -372,6 +399,8 @@ impl UseCases {
         character: Uuid,
         rank: Option<u32>,
         title: &str,
+        item: Option<&str>,
+        uids: &mut Vec<u64>,
     ) -> Result<bool, AppError> {
         let reference = title_ref(title);
         let m = self.new_mail(season, character, MailKind::Season, 0, &reference);
@@ -387,6 +416,24 @@ impl UseCases {
             return Ok(false);
         }
         self.store.insert_mail(tx, &m).await?;
+        if let Some(base) = item {
+            let uid = uids
+                .pop()
+                .ok_or_else(|| AppError::internal("missing season reward uid"))?;
+            let it = ladder_item(base, uid);
+            self.store
+                .insert_items(tx, season, OwnerKind::Mail, m.id, &[it])
+                .await?;
+            let ledger = LedgerEntryDto {
+                kind: LedgerKind::ItemIn,
+                amount: 1,
+                item_uid: Some(uid),
+                reference: Some(format!("season:{season}:{reward}")),
+            };
+            self.store
+                .append_ledger(tx, character, 0, 0, &[ledger])
+                .await?;
+        }
         Ok(true)
     }
 

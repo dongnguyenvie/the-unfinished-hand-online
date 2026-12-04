@@ -1,5 +1,26 @@
 # Decisions
 
+## Season ladder item rewards are delivered by mail (2026-12-05)
+
+Season 1 (`content/seasons.json`) awards `quillwing` (a unique mount) alongside the `ember_racer` title to the top 10
+of `level_race`, but `freeze_season` previously mailed titles only. Rules: mmo.md §13.3, §14.5.
+
+- **Same mail, same `season_rewards` row, same transaction.** `mail::try_op` already claims attached items and a
+  `title:` reference from one mail, so `freeze_season` attaches the item (`OwnerKind::Mail`, `owner_id = mail.id`,
+  `realm = season`) to the title mail inside the same transaction as `insert_season_reward` and `set_frozen`. A repeated
+  or crashed-and-retried job never duplicates or drops the item; a deleted character skipped by `insert_season_reward`
+  gets no mail, item or ledger row.
+- **Soulbound unique mount (`ladder_item`).** Rolled with a globally unique UID reserved from `self.uids` before opening
+  the transaction (avoiding nested DB pool checkouts), `rarity = 4` (`Rarity::Unique`, +40% speed), `ilvl = 1`,
+  `bound = true`, `source = ItemSource::Quest`, no affixes or sockets. Decodes cleanly in rooms via `convert::item_of`.
+- **Ledger and merge.** Appends one `LedgerKind::ItemIn` (`amount = 1`, `item_uid`, `ref = "season:{season}:{reward}"`)
+  row to `character_ledger` in the same transaction; no schema migration needed. During `merge_account`, `move_to_eternal`
+  already moves `OwnerKind::Mail` items attached to a character's mail to `realm = 0`, so the mount travels intact into
+  the eternal realm.
+- **Content check.** `rb_bin_content_gen` (`validate::seasons`) already validates `ladder[].item` as a mount `ItemBaseId`,
+  and `domain::season::tests::seasons_match_content` now verifies `ladder[].item` matches `content/seasons.json` and
+  exists in `ITEM_BASES`.
+
 ## Server news in World chat and short toasts (2026-12-05)
 
 Notable realm events announce one line to everyone online on `mmo:world` (mmo.md §11.1):

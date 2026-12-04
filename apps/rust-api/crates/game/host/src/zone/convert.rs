@@ -2682,4 +2682,44 @@ mod pet_tests {
         assert_eq!(pets_dto(&pets_of(Some(&gone), db()), db()), None);
         assert_eq!(pets_of(None, db()), PetSave::EMPTY);
     }
+
+    #[test]
+    fn season_ladder_quillwing_decodes_as_soulbound_unique_mount() {
+        let dto = ItemDto {
+            uid: 9001,
+            place: Place::Escrow,
+            slot: 0,
+            base: "quillwing".into(),
+            rarity: 4,
+            ilvl: 1,
+            quality: 0,
+            affixes: Vec::new(),
+            aspect: None,
+            unique_id: None,
+            set_id: None,
+            class: None,
+            sockets: Vec::new(),
+            upgrade: 0,
+            durability: 100,
+            durability_max: 100,
+            bound: true,
+            source: ItemSource::Quest,
+            power_roll: None,
+            rare_name: None,
+            reroll_slot: None,
+            reroll_count: 0,
+        };
+        let it = item_of(&dto, db()).expect("quillwing decodes in room");
+        assert_eq!(it.rarity, rb_sim_content::common::Rarity::Unique);
+        assert!(it.bound);
+        assert_eq!(it.origin, ItemOrigin::Quest);
+        assert_eq!(rb_sim_world::rpg::items::mount_bonus(db(), &it), 0.4);
+        assert!(rb_sim_world::rpg::items::item_effects(db(), &it).is_empty());
+        let back =
+            item_dto(&it, Place::Bag, 0, Some(&dto), ItemSource::Quest, db()).expect("round-trips");
+        assert_eq!(back.base, "quillwing");
+        assert_eq!(back.rarity, 4);
+        assert!(back.bound);
+        assert_eq!(back.source, ItemSource::Quest);
+    }
 }
