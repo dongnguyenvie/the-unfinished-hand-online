@@ -5,7 +5,7 @@
 //! 1/16 unit.
 
 use rb_sim_world::zone::systems::tether::end_kind;
-use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags};
+use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags, pack_sign};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -257,6 +257,20 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
         K::PetOrder => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
+        }
+        // `value`'s kind says what `other` is; a turn's quarry in it is a monster too.
+        K::PackSign => {
+            w.actor = avatar(e.actor);
+            let kind = e.value & 0xff;
+            w.other = match kind {
+                pack_sign::INSTEAD => pet(frame, e.other),
+                pack_sign::STANCE => NO_WIRE,
+                _ => monster(e.other),
+            };
+            if kind == pack_sign::TURN {
+                w.value = kind | u32::from(monster((e.value >> 8) as u16)) << 8;
+            }
+            Scope::Interest(w.actor, w.other)
         }
         // `other` is what `value` says the far end is (`tether`). Everybody near the holder sees it.
         K::Tether => {

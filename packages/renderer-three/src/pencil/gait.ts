@@ -1,4 +1,4 @@
-// Running one way while facing another (docs/content/skill-effects.md §4.12): a humanoid's legs follow the way it moves. A
+// Running one way while facing another (docs/content/skill-effects.md §4.13): a humanoid's legs follow the way it moves. A
 // figure's `way` is the angle from its facing to its movement; the humanoid shader reads it from the unused bits 256 to
 // 8192 of `eSpare` (vendor/gfx/archetypes/humanoid.js, `wayOf`) and swings the feet along it. Aside and backward the
 // steps are shorter, so the walk phase has to run faster by the same factor (`strideCadence`): a planted foot then

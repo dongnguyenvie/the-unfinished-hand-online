@@ -6946,3 +6946,13 @@ body.touch.kb-up.kb-compact #chat.open .chat-kb-close {
   padding: 0 0 2px;
   font-size: 20px;
 }
+
+/* The Tamer's Tandem blow (tamer-fx.ts): the word over the foe both hands hit. */
+.fl.crit.tandem {
+  color: #f0a416;
+  font-size: 27px;
+  font-style: italic;
+}
+body.touch .fl.crit.tandem {
+  font-size: 22px;
+}

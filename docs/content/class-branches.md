@@ -531,8 +531,8 @@ The texts above are the design. `content/` and the skill panel have the numbers;
   the Great Beast does let the other animals go, as the one beast fills the roster.
 - **Wanderers and bots** of the class start with the Lash and the Mastiff, both trunk, and need nothing new.
 
-**To draw and to hear** (a later task; the skills use existing icons, and the sounds of their behaviour). The tether lines, the
-ram's lane, the stance badge and the pack's one life bar are drawn already.
+**Drawn and heard** as below ([skill-effects.md §4.12](skill-effects.md) has what is drawn for each, and what the client
+guesses). The tether lines, the ram's lane, the stance badge and the pack's one life bar were drawn before.
 
 | Skill | Look | Sound |
 | --- | --- | --- |

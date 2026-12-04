@@ -1,4 +1,4 @@
-// The Strider's three branches as a player sees them (docs/content/skill-effects.md §4.12, issue #403): the Needle's
+// The Strider's three branches as a player sees them (docs/content/skill-effects.md §4.13, issue #403): the Needle's
 // thread, the Wind-Bow's paper and air, the Bramble's cords, traps and venom, the legs of a hero that runs one way and
 // faces another, and all of it as a second player sees it. The harness and its variables: lib/class-fx.mjs.
 //

@@ -948,6 +948,57 @@ glows when it has something ready, carries a number (hot casts on Vent) or is di
   until its time is over. A foe crossing a line and a status eaten by the hammer are the client's reading and can miss.
 - `pnpm e2e emberwright-fx` plays it on the real server and films it.
 
+### 4.12 The Tamer's branches
+
+`apps/web/src/features/mmo/tamer-fx.ts` hands what the zone knows to one file a branch (`tamer-pack.ts`,
+`tamer-beast.ts`, `tamer-lash.ts`, the shared state in `tamer-kit.ts`). Each branch also has its shapes
+(`tamer-<b>-glyphs.ts`, on the effect page `tamer`, §6.5), cast recipes (`tamer-<b>-recipes.ts`), icons
+(`tamer-<b>-icons.ts`) and sounds (`tamer-<b>-sounds.ts`). The cords, the stance badge, the ram's lane, the pack's one
+life bar and the Sketch button are drawn by §15.17's and §15.14's code. The Pointed foe, a Tandem blow, a turned foe,
+the beast that falls in its Tamer's place and the pack's stance come in event 53 `PackSign`
+([mmo.md](../specs/mmo.md) §15.17).
+
+**A shape and a colour family a branch:** many small paws and loose quick strokes in warm grass green (the Pack), one
+heavy hand with thick charcoal in dark brown and amber (the Great Beast), a whip, knots and hooks in pewter and rust
+(Lead-Lash). An enemy's is always dark red and barbed.
+
+| What | Drawn as |
+| --- | --- |
+| Who is Pointed (own) | `pointmark` over its head: a paw over a chevron (Pack), a heavy hatched wedge (Beast), a hook on a loop (Lash). Another Tamer's is small and pale; the hero's own mark hides another's on the same foe. |
+| A Tandem blow | `tandemhit`: two heavy strokes crossing on the foe over a flash. Own: large, a small shake, "Tandem!" over it (at most every 1.4 s), two claps and a bright fifth. Another's: smaller and quieter. |
+| An enemy Tamer's blow that reaches players | `foering`, a broken dark red ring with barbs where it lands |
+| Fan Out, going out | `packarrow` from the Tamer to each companion, following it; two rising whistle notes |
+| Closing in | arrows fold from each companion onto the Pointed foe; two falling notes |
+| The pack out | `packmark` under each companion: three loose arcs, a paw walking outward in each |
+| The pack in | a thin closed ring with three wedges pointing in under each companion, and paws pointing in round the Pointed foe. Own: it flickers pale when under 15 Rapport are left. |
+| Enough Rapport to close in | the Fan Out slot glows |
+| The pack falls together (one life) | `packpaw` prints scatter from each |
+| Ram | `tmbskid`, heavy chevron gouges behind the beast; `tmbsplat` under each foe struck in the lane; a drum roll and a thud |
+| Back to Back | `tmbback`, a half-ring on the far side of each end, so the two close round the pair: thick while a blow would be split, thin and broken when tied but too far. A flash and a muffled clap for a split. |
+| One Life Between Two | the beast bursts into ink, a pale line (`tmbthread`) runs back into the hero; two heartbeats and a tearing page. Own: a shake, and `tmbgone` under the hero while the beast is gone. |
+| The Lead | `leadknot`, a slip knot closing round the far end of the cord (smaller when several close at once); a whip crack, a creak while the own line is near its break |
+| A line can be reeled in | `lashchev`, chevrons along the cord pointing back; the Reel In slot glows, a soft tick |
+| Set Them On | `lasheyes`, red scribbled eyes over the turned foe, and `lashjag`, a jagged stroke to the one it goes for; a reed snarl. The slot glows while a held foe is not resting. |
+| Whipcrack on a held foe | `lashring`, whip strokes round it, and the crack doubled |
+| Reel In | strokes hurrying along the cord, a dust arc where it lands; a rising zip and a snap |
+| The Whole String | five cords fanned from a knot in the hand; the knot stays while two or more are held |
+
+What the client has to guess:
+
+- **Which foe each companion takes** is not told: the arrows going out follow the companion.
+- **Rams' knock-downs** are not told: any blow of that Tamer in the lane during the charge splashes.
+- **A split blow** is a blow on one end of a braid within reach; a damage-over-time tick on the beast looks the same.
+- **The Pack's fall** is two companions of one Tamer falling within 0.3 s.
+- **Resting foes** (Set Them On) are the client's memory of its own turns and casts.
+- **Another Tamer's branch** is learned from its casts and signs; before that its lines wear no knot and its Pointed
+  mark is a plain chevron.
+
+- **Budget:** The Whole String holds more than the six held marks of §6.1 (a knot and chevrons on five foes, the knot in
+  the hand, eyes and jagged strokes): they are gameplay.
+- All records are made once; a frame or an event allocates nothing but the "Tandem!" word.
+- `pnpm e2e tamer-fx` plays it on the real server with the level 60 builds and films it.
+
+
 ## 5. Resource on screen
 
 From the last column of [classes.md](classes.md) §9. These are held quads, put every frame, only for the **own
@@ -1057,7 +1108,7 @@ little GPU memory, keep one program with every shape.
 | `emberwright-2` | 10 | the Emberwright's Frost-Ink                                                       |
 | `warden`   | 7      | the Warden class's branches                                                       |
 | `strider`  | 14     | the Strider class's branches                                                      |
-| `tamer`    | 2      | tether lines                                                                      |
+| `tamer`    | 18     | the Tamer's branches, tether lines                                                |
 
 **A new shape**
 

@@ -1,4 +1,4 @@
-// The icons of the Strider's branches (docs/content/skill-effects.md §4.12), merged into skill-icons.ts' own. Each
+// The icons of the Strider's branches (docs/content/skill-effects.md §4.13), merged into skill-icons.ts' own. Each
 // branch has a shape and a colour family: the Needle a dark steel needle and mustard thread, the Wind-Bow folded paper
 // and long pale teal strokes, the Bramble dark green thorns and violet venom. Rows are named by their content key.
 const PAPER = '#f1ebdc';

@@ -2857,6 +2857,21 @@ shares one life bar, is a great beast, and may not be drawn (`pet_bits`).
 - *Sketch button:* one name and icon for its skills on the bar and in the bar's pickers, and a badge of how many of the
   roster are out.
 
+**The signs** (`ZONE_WIRE_FINGERPRINT` …0028, no layout change). What the Tamer's drawing needs and no other message
+carries (the entity's status bits end at 15, and a Damage event has no flag left) comes as event kind 53 `PackSign`, to
+whoever holds the caster or `other` in interest: `actor` the Tamer, `x, z` where, `a` seconds, `value` the kind in bits
+0-7.
+
+| Kind | `other` | Also | When |
+|---|---|---|---|
+| 0 `POINT` | the Pointed monster | `a` the seconds left | a foe is newly Pointed, and again on a renewal half a second or more after the last telling |
+| 1 `TANDEM` | the monster | | a Tandem blow lands (also a ram's `stopFirst`, a held foe's of Bonded Hand and a lone boss's from Set Them On), before its Damage event |
+| 2 `TURN` | the turned monster | `a` the seconds; bits 8-23 of `value` the monster it goes for, `NO_WIRE` for none | a line turns a foe |
+| 3 `INSTEAD` | the companion | | `beastInstead` fells it in its owner's place, before its `PetFell` |
+| 4 `STANCE` | none | bits 8-15 of `value` the stance (0 free, 1 out, 2 in) | the pack's stance changes |
+
+No rule reads a sign, and the sim keeps no state for one but the tick a Point was last told (not hashed).
+
 ---
 
 ## 16. Saves and anti-cheat

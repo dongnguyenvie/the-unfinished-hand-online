@@ -1,4 +1,4 @@
-// The marks of the Strider's branches that last longer than a cast (docs/content/skill-effects.md §4.12, mmo.md §15.15
+// The marks of the Strider's branches that last longer than a cast (docs/content/skill-effects.md §4.13, mmo.md §15.15
 // and §15.16): what each branch holds is in a part of its own (strider-needle.ts, strider-wind.ts,
 // strider-bramble.ts), and this hands each part the events it reads. As branch-fx.ts: every mark that is there is a held
 // quad put again each frame in the effect pass, what happens once takes a few particles, and all records are made in the

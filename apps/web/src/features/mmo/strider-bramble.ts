@@ -1,4 +1,4 @@
-// The Bramble's marks (strider-fx.ts; docs/content/skill-effects.md §4.12): thorned vines, cords and traps on the ground,
+// The Bramble's marks (strider-fx.ts; docs/content/skill-effects.md §4.13): thorned vines, cords and traps on the ground,
 // and the venom doses waiting on a foe. A cast lays the traps and caltrops and opens Dead End, a Blast springs a trap,
 // event 50 tells the cords, and the tally the doses. Every mark is a held quad put again each frame in the effect pass
 // (`brdose`, `brcord`, `brthorn`, `brloop`, `brbed`, `brbramble`; strider-glyphs.ts): the own in dark green and violet,

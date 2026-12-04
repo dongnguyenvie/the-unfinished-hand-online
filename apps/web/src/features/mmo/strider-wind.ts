@@ -1,4 +1,4 @@
-// The Wind-Bow's marks (strider-fx.ts; docs/content/skill-effects.md §4.12): folded paper and moving air. A cast starts
+// The Wind-Bow's marks (strider-fx.ts; docs/content/skill-effects.md §4.13): folded paper and moving air. A cast starts
 // them and the folded arrow's turn (event 52) sends it home; every arrow, line and stroke is a held quad put again each
 // frame in the effect pass (`wndfold`, `wnddash`, `wndstroke`, `wndeye`; strider-glyphs.ts): the own in pale teal and
 // paper, another's pale and thin, an enemy's in red. All records are made in the constructor.

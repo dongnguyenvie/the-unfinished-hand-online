@@ -9,6 +9,7 @@ import { INK, PAPER, PEN, RED, type IconSet } from './icon-ink';
 import { KILN_ICONS } from './kiln-icons';
 import { NIB_ICONS } from './nib-icons';
 import { STRIDER_ICONS } from './strider-icons';
+import { TAMER_BRANCH_COLORS, TAMER_ICONS } from './tamer-icons';
 
 const ELEMENTS = [
   ELEMENT_PENCIL.physical,
@@ -166,6 +167,8 @@ const OWN: IconSet = {
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
   // The Glossator's branches; a key that is one of those above is theirs.
   ...GLOSS_ICONS,
+  // The Tamer's branches.
+  ...TAMER_ICONS,
   ...STRIDER_ICONS,
 };
 
@@ -206,5 +209,10 @@ const BRANCH_PENCIL: Readonly<Record<string, string>> = {
 /** The icon of a class branch by its content key, or '' for one without. */
 export function branchIcon(key: string): string {
   const name = Object.keys(OWN).find((n) => n.startsWith('branch_') && key.includes(n.slice('branch_'.length)));
-  return name ? namedIcon(name, GLOSS_BRANCH_COLORS[name] ?? BRANCH_PENCIL[name] ?? ELEMENT_PENCIL.physical) : '';
+  return name
+    ? namedIcon(
+        name,
+        GLOSS_BRANCH_COLORS[name] ?? TAMER_BRANCH_COLORS[name] ?? BRANCH_PENCIL[name] ?? ELEMENT_PENCIL.physical,
+      )
+    : '';
 }

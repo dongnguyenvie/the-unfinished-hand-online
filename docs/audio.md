@@ -206,12 +206,16 @@ The Glossator's (`gloss-sounds.ts`) too: a teacher's nib and rubber stamp for th
 two bells when a foe holds all three), ruler, string and rubber for the Sketch-Guard, a soft pen and a small bell for the
 Blank Page ([skill-effects.md §4.10](content/skill-effects.md)).
 
+And the Tamer's (`tamer-sounds.ts` and a file a branch): whistles and light paws for the Pack, drums, heartbeats and torn
+paper for the Great Beast, a whip, leather and a reed for the Lead-Lash. A Tandem blow, the class's reward, is two claps
+over a low drum with a bright fifth ([skill-effects.md §4.12](content/skill-effects.md)).
+
 The Strider's (`strider-sounds.ts`): a taut thread over cloth for the Needle, paper and moving air for the Wind-Bow, dry
 thorn, twine and a pen for the Bramble. What matters to timing has a cue of its own: an Opening on the target
 (`needle:open`), a loaded shot ready (`wind:loaded`), the Folded Arrow turning home (`wind:back`), a cord crossed
 (`bramble:trip`), a trap laid again (`bramble:relay`), a dose written and doses popped (`bramble:dose`, `bramble:pop`).
 Thread Through, Folded Arrow, Run the Wind, Trip Cord and Dead End have cast sounds of their own
-([skill-effects.md §4.12](content/skill-effects.md)).
+([skill-effects.md §4.13](content/skill-effects.md)).
 
 The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
 build that changes a cost can be off by that much.
