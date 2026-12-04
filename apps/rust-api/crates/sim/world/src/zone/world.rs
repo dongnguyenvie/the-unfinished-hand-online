@@ -33,8 +33,8 @@ pub use crate::zone::systems::trade::{TradeCommit, TradeOp, TradeResult, TradeSl
 pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
-    ai, allies, arena, book, combat, companion, crafting, discover, flood, golden_hour, loot,
-    mail, market, mounts, movement, nemesis, news, pets, progression, pvp, register, respawn, rift,
+    ai, allies, arena, book, combat, companion, crafting, discover, flood, golden_hour, loot, mail,
+    market, mounts, movement, nemesis, news, pets, progression, pvp, register, respawn, rift,
     scrapers, spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
 };
 
@@ -1097,6 +1097,7 @@ impl ZoneWorld {
         skills::join(self, slot);
         quests::reset(self, slot);
         register::reset(self, slot);
+        book::reset(self, slot);
         zones::reset(self, slot);
         pvp::reset(self, slot);
         scrapers::left(self, slot);
@@ -1297,7 +1298,7 @@ impl ZoneWorld {
         self.avatars.used[i] = false;
         self.avatars.count -= 1;
         loot::forget(self, slot);
-        book::clear(self, slot as usize);
+        book::reset(self, slot as usize);
         vendors::forget(self, slot);
         trade::forget(self, slot);
         stakes::reset(self, i);
@@ -1447,19 +1448,10 @@ impl ZoneWorld {
             .unwrap_or_default()
     }
 
-    /// Restores the saved collection book of avatar `slot` and syncs derived achievements.
+    /// Restores the saved collection book of avatar `slot`. Call it after `set_quests`,
+    /// `set_goods` and `set_pvp`.
     pub fn set_book(&mut self, slot: u16, log: &book::BookLog) {
         book::restore(self, usize::from(slot), log);
-    }
-
-    /// `true` when avatar `slot` reached a book milestone this tick and should trigger a priority save.
-    #[inline]
-    pub fn book_priority(&self, slot: u16) -> bool {
-        self.book
-            .priority
-            .get(usize::from(slot))
-            .copied()
-            .unwrap_or(false)
     }
 
     /// The player kills of the last tick (`pk_kills` rows).
@@ -1822,6 +1814,7 @@ impl ZoneWorld {
         rift::run(self);
         quests::run(self);
         register::run(self);
+        book::run(self);
         respawn::run(self);
         typing::run(self);
         scrapers::run(self);

@@ -1080,7 +1080,6 @@ pub(crate) fn revived(w: &mut ZoneWorld, a: usize) {
 pub(crate) fn begin(w: &mut ZoneWorld) {
     w.pvp.kills.clear();
     news::begin(w);
-    book::begin(w);
 }
 
 /// Operations, timers, decay, duels, guards and jail transfers, after the status step.

@@ -166,8 +166,8 @@ pub mod quest_code {
     pub const GOLDEN_HOUR: u32 = 30;
     /// A Register box ticked (`other` box index 0..27, `a` 0 for first sheet or 1 for repeat).
     pub const REGISTER: u32 = 31;
-    /// An achievement was completed (§12.9): `other` is the `achievements.json` row, `b` is
-    /// the gold rewarded (0 if title-only).
+    /// An achievement was completed (§12.9): `other` is the `achievements.json` row, `a`
+    /// how many more achievements and pages came with it, `b` its gold.
     pub const ACHIEVEMENT: u32 = 32;
 }
 
