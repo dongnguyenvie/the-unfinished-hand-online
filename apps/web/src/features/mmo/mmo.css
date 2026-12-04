@@ -1357,6 +1357,13 @@ body.touch #target .who > .dim {
   min-height: 40px;
   padding: 2px;
 }
+/* An item cell is also a `.btn.small`, whose 12px sides left a 46px cell 19px for a 36px icon: the icon sat against
+   the right edge and was cut. The icon is centred in the cell; the corner marks stay absolute. */
+.btn.small.mmo-cell {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+}
 .mmo-cell.empty {
   min-height: 40px;
   border: 1.2px dashed var(--faint);
@@ -1400,16 +1407,25 @@ body.touch #target .who > .dim {
   border-color: var(--red-ink);
   background: repeating-linear-gradient(135deg, transparent 0 5px, rgba(179, 52, 31, 0.12) 5px 8px);
 }
-/* The bag's paper doll: worn slots down both sides of the hero, the totals and the mount under the figure. */
+/* The bag's paper doll: worn slots down both sides of the hero, in five rows of one height. The figure and the totals
+   fill the middle of rows 1 to 4, and the mount sits in row 5, level with the boots and the weapon. */
 .mmo-doll {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr) 46px;
-  gap: 8px;
-  align-items: start;
+  grid-template-rows: repeat(5, 46px);
+  gap: 5px 8px;
 }
 .mmo-doll-side {
   display: grid;
+  grid-row: 1 / 6;
+  /* The doll's rows, without subgrid (older phones' browsers lack it). */
+  grid-auto-rows: 46px;
   gap: 5px;
+}
+.mmo-doll-mount {
+  display: grid;
+  grid-area: 5 / 2;
+  justify-items: center;
 }
 .mmo-doll-slot {
   display: grid;
@@ -1425,10 +1441,12 @@ body.touch #target .who > .dim {
   outline-offset: 2px;
 }
 .mmo-doll-mid {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 6px;
+  grid-area: 1 / 2 / 5 / 3;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 .mmo-ghost {
   display: grid;
@@ -1452,9 +1470,11 @@ body.touch #target .who > .dim {
   border-color: var(--blue-ink);
   border-style: solid;
 }
+/* The figure takes what the totals leave of four rows. */
 .mmo-doll-figure {
+  flex: 1 1 0;
+  min-height: 0;
   width: min(100%, 120px);
-  height: 150px;
   fill: none;
   stroke: var(--pen);
   stroke-width: 2;
@@ -1536,12 +1556,22 @@ body.touch #target .who > .dim {
   grid-row: auto;
   grid-column: auto;
 }
-/* The bag's doll and grid, one above the other; side by side on a touch screen held sideways (below). */
+/* The bag's doll and grid, one above the other; side by side on a wide screen and on a touch screen held sideways
+   (below), so the worn gear and the bag show together and the bag is not cut off under the doll. */
 .mmo-doll-bag,
 .mmo-doll-bag > div {
   display: grid;
   gap: 10px;
   align-content: start;
+}
+@media (min-width: 760px) {
+  body:not(.touch) .mmo-panel.wide.bag {
+    width: min(860px, calc(100vw - 32px));
+  }
+  body:not(.touch) .mmo-doll-bag {
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 18px;
+  }
 }
 .mmo-sheet-x {
   margin-left: auto;
@@ -1595,9 +1625,6 @@ body.touch .mmo-sheet .mmo-diff small {
   }
   body.touch .mmo-doll-bag .mmo-doll {
     width: 260px;
-  }
-  body.touch .mmo-doll-bag .mmo-doll-figure {
-    height: 84px;
   }
   body.touch .mmo-doll-bag .mmo-doll-totals {
     font-size: 13px;
@@ -1779,8 +1806,8 @@ body.touch .mmo-sheet .mmo-diff small {
   width: 36px;
   height: 36px;
 }
-/* An upgraded weapon's glow (issue 192), the colours of gear/pass.ts: a pale sky pencil from +5, a flame one from +7,
-   which also shimmers in steps like the pencil's twos. */
+/* An upgraded item's glow (issue 192; every slot since 2026-12-04), the colours of gear/pass.ts: a pale sky pencil from
+   +5, a flame one from +7, which also shimmers in steps like the pencil's twos. */
 .mmo-icon.glow-1 svg {
   filter: drop-shadow(0 0 1.5px rgb(133 184 224 / 0.9)) drop-shadow(0 0 3px rgb(133 184 224 / 0.5));
 }

@@ -1,5 +1,14 @@
 # Decisions
 
+## Every upgraded item's icon glows; the bag sits beside the doll on a wide screen (2026-12-04)
+
+- **The icon glow covers every slot.** Players upgraded a necklace or armour to +7 and saw nothing. The bag icon of
+  any item now glows from +5 (faint) and +7 (strong), as a weapon's did (client.md §10.3). The hero in 3D still shows
+  only the main-hand weapon's glow: armour and jewels would need their levels on the wire, which is not worth it yet.
+- **Doll and bag side by side from 760 px wide (desktop).** Stacked, the doll took the panel's top and the bag was cut
+  off below it, so comparing an item meant scrolling. An upright phone keeps them stacked (the bag's cells would be
+  too small to tap in half its width); touch held sideways already sat them side by side.
+
 ## The Scrapers, a hostile faction of bots (2026-12-04)
 
 The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a person-like foe who comes to you.
@@ -25,6 +34,7 @@ The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a per
   from 8, and no new player ever met one; a player is hunted from level 5 on. Hearthmere's `safe` is a rule
   among players: the Scrapers ignore the zone row there, and keep to the town's ring and to areas with a policy of their own. A Scraper outside its level window is retired, not
   stretched as a wanderer's is.
+
 
 ## The guard is a second model, not a pose (issue 429, 2026-12-04)
 
