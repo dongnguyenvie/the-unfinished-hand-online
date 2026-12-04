@@ -1,5 +1,22 @@
 # Decisions
 
+## A trade waits for a save of what it gives (2026-12-05)
+
+An item traded before any save told the database about it was lost: the stored pair was refused (`not_owned`), the
+receiver's later saves had it stripped, and the giver had no row to get back by mail.
+
+- **Mostly monsters' drops.** They have no row until their taker's next save, up to 30 s later. A thrown item was safe in
+  the normal case (its pick-up saves at once and the pair waits for that save) and lost only when a save was deferred.
+- **The room saves the giver first**, not a looser check in the database. With the row there, the refusal of uids a side
+  does not own, aborts and refund mails work as they are. It costs one more save per trade with items and one tick (50 ms).
+  The player sees nothing of it, so there is no new text.
+- **No trade while saves are queued unwritten.** A queued save is written from the world as it is when a record is free.
+  One from before the trade, written after it, deleted the item's row before the pair could move it.
+- **Who picked it up decides, not who holds it now.** The thrower's late save, and a late older pick-up, looked only at a
+  holder that had picked the item up itself. After a trade or a listing the first was refused and flagged
+  (`foreign_item`) and the second took the item back. The `pk-loot` rows of the uid answer both now. They have a partial
+  index, because the ledger had none by uid.
+
 ## Free-kill reaches wanderers, and the client says why a blow does nothing (2026-12-05)
 
 The owner's report: in Free-kill, bosses and people above level 20 seem to lose no life. A real player of level 20 or more

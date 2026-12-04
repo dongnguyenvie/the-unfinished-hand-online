@@ -345,6 +345,9 @@ struct LeaseRow {
     save_seq: i64,
 }
 
+/// Written into the SQL: the index `character_ledger_loot` is for this kind only.
+const PK_LOOT: i16 = LedgerKind::PkLoot.code();
+
 pub(super) fn uids(v: &[u64]) -> Vec<i64> {
     v.iter().copied().map(uid_db).collect()
 }
@@ -686,21 +689,39 @@ impl CharacterStore for PgStore {
             .execute(tx.executor())
             .await
             .map_err(DbError::from_sqlx)?;
-        let rows: Vec<(i64,)> = sqlx::query_as(
-            "SELECT i.uid FROM unnest($2::bigint[], $3::text[]) AS t(uid, ref) \
-             JOIN items i ON i.uid = t.uid AND i.owner_kind = 0 AND i.owner_id <> $1 \
-             WHERE EXISTS (SELECT 1 FROM character_ledger l WHERE l.character_id = i.owner_id \
-               AND l.item_uid = i.uid AND l.kind = $4 \
-               AND left(l.ref, 13) COLLATE \"C\" > left(t.ref, 13) COLLATE \"C\")",
-        )
+        let rows: Vec<(i64,)> = sqlx::query_as(&format!(
+            "SELECT t.uid FROM unnest($2::bigint[], $3::text[]) AS t(uid, ref) \
+             WHERE EXISTS (SELECT 1 FROM character_ledger l WHERE l.item_uid = t.uid \
+               AND l.kind = {PK_LOOT} AND l.character_id <> $1 \
+               AND left(l.ref, 13) COLLATE \"C\" > left(t.ref, 13) COLLATE \"C\")"
+        ))
         .bind(character)
         .bind(&list)
         .bind(refs)
-        .bind(LedgerKind::PkLoot.code())
         .fetch_all(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(rows.into_iter().map(|(u,)| uid_of(u)).collect())
+    }
+
+    async fn adopt_items(
+        &self,
+        tx: &mut Tx<'_>,
+        character: Uuid,
+        realm: u16,
+        list: &[u64],
+    ) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE items SET owner_kind = 0, owner_id = $1 WHERE uid = ANY($2) AND realm = $3 \
+             AND owner_kind IN (0, 1) AND NOT bound",
+        )
+        .bind(character)
+        .bind(uids(list))
+        .bind(realm as i16)
+        .execute(tx.executor())
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(())
     }
 
     async fn looted_by_others(
@@ -709,14 +730,15 @@ impl CharacterStore for PgStore {
         character: Uuid,
         list: &[u64],
     ) -> Result<Vec<u64>, DbError> {
-        let rows: Vec<(i64,)> = sqlx::query_as(
-            "SELECT i.uid FROM items i WHERE i.uid = ANY($2) AND i.owner_kind = 0 \
-             AND i.owner_id <> $1 AND EXISTS (SELECT 1 FROM character_ledger l \
-               WHERE l.character_id = i.owner_id AND l.item_uid = i.uid AND l.kind = $3)",
-        )
+        let rows: Vec<(i64,)> = sqlx::query_as(&format!(
+            "SELECT i.uid FROM items i WHERE i.uid = ANY($2) AND EXISTS (\
+               SELECT 1 FROM character_ledger l WHERE l.item_uid = i.uid \
+               AND l.kind = {PK_LOOT} AND l.character_id <> $1 \
+               AND ((i.owner_kind = 0 AND i.owner_id = l.character_id) \
+                 OR length(l.ref) = 13 OR right(l.ref, 36) = $1::text))"
+        ))
         .bind(character)
         .bind(uids(list))
-        .bind(LedgerKind::PkLoot.code())
         .fetch_all(tx.executor())
         .await
         .map_err(DbError::from_sqlx)?;

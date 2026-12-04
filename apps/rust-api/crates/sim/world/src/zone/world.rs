@@ -1347,6 +1347,27 @@ impl ZoneWorld {
         &self.trade.commits
     }
 
+    /// Trades of this world commit only after a save of what is given (§16.2). Off by default.
+    pub fn set_trade_after_save(&mut self, on: bool) {
+        self.trade.after_save = on;
+    }
+
+    /// No trade commits while `hold`: saves queued before it are not written yet.
+    pub fn hold_trades(&mut self, hold: bool) {
+        self.trade.hold = hold;
+    }
+
+    /// A confirmed trade waits for a save of avatar `slot`.
+    pub fn trade_needs_save(&self, slot: u16) -> bool {
+        trade::needs_save(self, slot)
+    }
+
+    /// Avatar `slot` was just saved as it is. True when its open trade offers items: the save of
+    /// the trade must wait for this one.
+    pub fn note_trade_save(&mut self, slot: u16) -> bool {
+        trade::note_save(self, slot)
+    }
+
     /// The trade table of avatar `slot`.
     pub fn trade_table(&self, slot: u16) -> Option<&TradeSlot> {
         trade::table(self, slot)

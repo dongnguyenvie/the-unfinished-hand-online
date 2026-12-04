@@ -737,6 +737,8 @@ fn a_trade_commit_saves_both_sides_as_a_pair() {
         assert!(r.act(b, ZoneCommandKind::Trade(op)));
         all.extend(run(&mut r, 1));
     }
+    // The tick of the second `Confirm` saves the giver; the trade commits in the next one.
+    all.extend(run(&mut r, 1));
     let trade: Vec<_> = all
         .iter()
         .filter_map(|(e, rec)| match e {

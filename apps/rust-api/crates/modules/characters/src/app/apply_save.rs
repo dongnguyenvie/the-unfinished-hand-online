@@ -8,10 +8,12 @@
 //! applied first, it would make that one stale and lose what only that one carries.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
-use rb_game_ticket::mmo::{CharacterSaveDto, CharacterSavePairDto, LedgerKind, OwnerKind};
+use rb_game_ticket::mmo::{
+    CharacterSaveDto, CharacterSavePairDto, LedgerKind, OwnerKind, loot_ref,
+};
 use rb_kernel_core::AppError;
 use rb_kernel_db::Tx;
 use serde_json::json;
@@ -155,7 +157,15 @@ impl UseCases {
                 let (_, out, _, _) = trade_entries(giver, &partner.character_id);
                 let out: Vec<u64> = out.into_iter().collect();
                 let owned = self.store.owned_of(tx, id, &out).await?;
-                if owned.len() != out.len() {
+                // Thrown out by the receiver since and picked up, and that save came first: the
+                // trade still happened.
+                let gone: Vec<(u64, String)> = out
+                    .iter()
+                    .filter(|u| giver.saved_unix_ms > 0 && !owned.contains(u))
+                    .map(|u| (*u, loot_ref(giver.saved_unix_ms, None)))
+                    .collect();
+                let later = self.store.taken_later(tx, id, &gone).await?;
+                if owned.len() + later.len() != out.len() {
                     why = Some("not_owned".to_owned());
                 }
             }
@@ -365,6 +375,26 @@ impl UseCases {
         {
             return Ok(SaveOutcome::Stale);
         }
+        // An item thrown out and picked up again and again: the queue may bring the saves out of
+        // order, and the newest pick-up owns it (M9), also over a trade before it.
+        let mut got: BTreeMap<u64, String> = BTreeMap::new();
+        for e in &save.ledger {
+            let at = match e.kind {
+                LedgerKind::PkLoot => e.reference.clone().unwrap_or_default(),
+                LedgerKind::Trade if e.amount > 0 && save.saved_unix_ms > 0 => {
+                    loot_ref(save.saved_unix_ms, None)
+                }
+                _ => continue,
+            };
+            if let Some(uid) = e.item_uid {
+                let last = got.entry(uid).or_default();
+                if at > *last {
+                    *last = at;
+                }
+            }
+        }
+        let got: Vec<(u64, String)> = got.into_iter().collect();
+        let late = self.store.taken_later(&mut sp, id, &got).await?;
         let owned: Vec<OwnedItem<'_>> = save
             .items
             .iter()
@@ -378,16 +408,8 @@ impl UseCases {
                 owner_id: lease.user_id,
                 item,
             }))
+            .filter(|o| !late.contains(&o.item.uid))
             .collect();
-        // An item thrown out and picked up again and again: the queue may bring the saves out of
-        // order, and the newest pick-up owns it (M9).
-        let picked: Vec<(u64, String)> = save
-            .ledger
-            .iter()
-            .filter(|e| e.kind == LedgerKind::PkLoot)
-            .filter_map(|e| Some((e.item_uid?, e.reference.clone().unwrap_or_default())))
-            .collect();
-        let late = self.store.taken_later(&mut sp, id, &picked).await?;
         let take: Vec<u64> = save
             .ledger
             .iter()
@@ -395,6 +417,19 @@ impl UseCases {
             .filter_map(|e| e.item_uid)
             .filter(|u| !late.contains(u))
             .collect();
+        // Picked up and sold or listed before this save: the row may still be the one's that had it.
+        let passed_on: Vec<u64> = save
+            .ledger
+            .iter()
+            .filter(|e| e.kind == LedgerKind::PkLoot)
+            .filter_map(|e| e.item_uid)
+            .filter(|u| take.contains(u) && !owned.iter().any(|o| o.item.uid == *u))
+            .collect();
+        if !passed_on.is_empty() {
+            self.store
+                .adopt_items(&mut sp, id, lease.realm, &passed_on)
+                .await?;
+        }
         let uids: Vec<u64> = owned.iter().map(|o| o.item.uid).collect();
         let known = self.store.count_items(&mut sp, &uids).await?;
         let new_items = (uids.len() as u64).saturating_sub(known);

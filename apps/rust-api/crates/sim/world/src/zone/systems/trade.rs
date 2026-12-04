@@ -14,6 +14,9 @@
 //! cover the gold and each bag must have room, or the trade is cancelled whole. A commit moves
 //! nothing when a check fails, so no item can be in both bags or in neither.
 //!
+//! In a room that saves its characters a confirmed trade waits for a save that holds what each side
+//! gives (a tick or two): see [`TradeState::after_save`].
+//!
 //! Commands are latched by `apply` and run by the trade step after the vendor step, so an
 //! inventory operation of the same tick is seen. Heap-free after `new`.
 
@@ -191,6 +194,8 @@ pub struct TradeSlot {
     pub offer: Offer,
     pub locked: bool,
     pub confirmed: bool,
+    /// The last save taken of this side holds its offer as it is ([`note_save`]).
+    pub saved: bool,
 }
 
 impl TradeSlot {
@@ -200,6 +205,7 @@ impl TradeSlot {
         offer: Offer::EMPTY,
         locked: false,
         confirmed: false,
+        saved: false,
     };
 }
 
@@ -252,6 +258,11 @@ pub struct TradeState {
     pub commits: Vec<TradeCommit>,
     /// Operations refused because the queue was full.
     pub dropped: u32,
+    /// The room saves the characters: a trade commits only once a save holds what each side gives.
+    /// The stored trade moves the items' rows, and one just dropped or picked up has none yet (§16.2).
+    pub after_save: bool,
+    /// Saves are queued that will be written from the world as it is then: no trade may come first.
+    pub hold: bool,
 }
 
 impl TradeState {
@@ -262,6 +273,8 @@ impl TradeState {
             // At most one trade per avatar pair a tick.
             commits: Vec::with_capacity(max_avatars / 2 + 1),
             dropped: 0,
+            after_save: false,
+            hold: false,
         }
     }
 }
@@ -343,6 +356,7 @@ fn unlock_both(w: &mut ZoneWorld, a: usize) {
         if let Some(s) = w.trade.slots.get_mut(i) {
             s.locked = false;
             s.confirmed = false;
+            s.saved = false;
         }
     }
 }
@@ -474,6 +488,29 @@ fn offer_holds(w: &ZoneWorld, a: usize, o: &Offer) -> bool {
         })
 }
 
+/// A save of avatar `slot` was just taken: whether its open table has an offer that the save holds,
+/// so that the trade's save must come after this one.
+pub(crate) fn note_save(w: &mut ZoneWorld, slot: u16) -> bool {
+    let a = usize::from(slot);
+    let Some(s) = table(w, slot).copied().filter(|s| s.partner != NONE) else {
+        return false;
+    };
+    let holds = s.offer.len > 0 && offer_holds(w, a, &s.offer);
+    w.trade.slots[a].saved = holds;
+    holds
+}
+
+/// Both sides of the table of avatar `slot` confirmed and the trade waits for a save of this one.
+pub(crate) fn needs_save(w: &ZoneWorld, slot: u16) -> bool {
+    w.trade.after_save
+        && table(w, slot).is_some_and(|s| {
+            s.confirmed
+                && s.offer.len > 0
+                && !s.saved
+                && table(w, s.partner).is_some_and(|p| p.confirmed)
+        })
+}
+
 /// Free bag slots of `a` once its own offer has left the bag.
 fn room_after(w: &ZoneWorld, a: usize, o: &Offer) -> usize {
     let bag = &w.avatars.sheet[a].inventory.bag;
@@ -593,6 +630,11 @@ pub fn run(w: &mut ZoneWorld) {
         let r = check(w, a, b);
         if r != TradeResult::Ok {
             close(w, a, r);
+            continue;
+        }
+        if w.trade.after_save
+            && (w.trade.hold || needs_save(w, a as u16) || needs_save(w, s.partner))
+        {
             continue;
         }
         let c = commit(w, a, b);
