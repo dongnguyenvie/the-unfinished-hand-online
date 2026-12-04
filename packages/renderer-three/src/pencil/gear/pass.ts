@@ -377,7 +377,9 @@ export class GearPass {
 
   /** Worn gear on the figures `wear` is given style `id` (1 and up) for is drawn this way, by a program of its own. */
   useStyle(id: number, style: GearStyle): Program {
-    return (this.styles[id] ??= new Program(this.gl, `gear-${id}`, vertexShader(style), fragmentShader(style), { SLICED: 1 }));
+    return (this.styles[id] ??= new Program(this.gl, `gear-${id}`, vertexShader(style), fragmentShader(style), {
+      SLICED: 1,
+    }));
   }
 
   /** The id of an item's look, its mesh built on first use; -1 for an item this content does not have. */

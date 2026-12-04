@@ -11,7 +11,6 @@ import { CLASS_LOOKS, HAIRS, makeEntity, pencilOf, PencilView, TUNICS } from '@r
 
 import { figureFiles } from '../features/mmo/mesh-figures';
 import { loadProps } from '../features/mmo/world-props';
-import { VARIANTS } from './strokes-variants';
 
 if (import.meta.env.VITE_DEBUG_TOOLS !== '1') throw new Error('the strokes bench needs VITE_DEBUG_TOOLS=1');
 
@@ -21,16 +20,6 @@ const marched = params.get('marched') === '1';
 const phone = params.get('phone') === '1';
 
 type Style = 'old' | 'new';
-const variants = params.get('variants') === '1';
-
-/** The views' shaders, changed by canvas. */
-const patches = new WeakMap<object, (source: string) => string>();
-if (variants) {
-  const set = WebGL2RenderingContext.prototype.shaderSource;
-  WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
-    set.call(this, shader, patches.get(this.canvas)?.(text) ?? text);
-  };
-}
 
 /** Common monsters, pets and drops with a baked model. */
 const MESHED = [
@@ -118,29 +107,18 @@ class Side {
   private copy: WebGLBuffer | null = null;
   private readonly outfits: number[] = [];
 
-  constructor(style: string) {
+  constructor(style: Style) {
     const canvas = document.createElement('canvas');
     canvas.style.position = 'absolute';
     canvas.style.inset = '0';
     document.body.append(canvas);
-    const variant = VARIANTS[style];
-    if (variant?.patch) patches.set(canvas, variant.patch);
     this.view = new PencilView(canvas, {
       graphics,
       props: loadProps,
-      classicStrokes: variant?.classic ?? style === 'old',
+      classicStrokes: style === 'old',
       ...(marched ? { sparing: true } : { meshFigures: { all: true, files: figureFiles() } }),
     });
-    const r = this.view.renderer;
-    this.gl = r.gl;
-    if (variant) {
-      const frame = r.frameFn;
-      // Graphics Low's noise.
-      r.frameFn = (p: any): void => {
-        frame(p);
-        if (r.noise) p.tex('uStrokeNoise', r.noise);
-      };
-    }
+    this.gl = this.view.renderer.gl;
     this.size(innerWidth, innerHeight);
   }
 
@@ -298,81 +276,57 @@ const gpuName = (gl: WebGL2RenderingContext): string => {
 };
 
 async function boot() {
-  const sides: Record<string, Side> = {};
-  for (const k of variants ? Object.keys(VARIANTS) : ['old', 'new']) await (sides[k] = new Side(k)).ready();
-  const first = Object.values(sides)[0]!;
-  const show = (s: string): void => {
-    for (const [k, side] of Object.entries(sides))
-      (side.gl.canvas as HTMLCanvasElement).style.zIndex = s === k ? '1' : '0';
+  const sides: Record<Style, Side> = { old: new Side('old'), new: new Side('new') };
+  await sides.old.ready();
+  await sides.new.ready();
+  const show = (s: Style): void => {
+    (sides.old.gl.canvas as HTMLCanvasElement).style.zIndex = s === 'old' ? '1' : '0';
+    (sides.new.gl.canvas as HTMLCanvasElement).style.zIndex = s === 'new' ? '1' : '0';
   };
   return {
-    names: Object.keys(sides),
     scenes: Object.keys(SCENES).filter((k) => k !== 'one'),
     info: () => ({
-      gpu: gpuName(first.gl),
+      gpu: gpuName(sides.old.gl),
       graphics,
       marched,
       phone,
-      canvas: [first.view.renderer.size.width, first.view.renderer.size.height],
-      figures: [first.view.renderer.targets.ent.width, first.view.renderer.targets.ent.height],
-      world: [first.view.renderer.targets.scene.width, first.view.renderer.targets.scene.height],
+      canvas: [sides.old.view.renderer.size.width, sides.old.view.renderer.size.height],
+      figures: [sides.old.view.renderer.targets.ent.width, sides.old.view.renderer.targets.ent.height],
+      world: [sides.old.view.renderer.targets.scene.width, sides.old.view.renderer.targets.scene.height],
     }),
-    /** ms of the figures' pass by every variant, `rounds` goes there and back. */
-    async variants(name: string, rounds: number, ms: number) {
-      const out: Record<string, number[]> = {};
-      const scenes: Record<string, any> = {};
-      for (const [k, side] of Object.entries(sides)) {
-        scenes[k] = await side.stage(SCENES[name]!);
-        side.view.sprites.enabled = false;
-        side.step(scenes[k]);
-        out[k] = [];
-      }
-      const goes = Math.min(1000, Math.max(8, Math.ceil(ms / first.pass(false, 16))));
-      const order = Object.keys(sides);
-      for (let i = 0; i < rounds; i++) {
-        for (const k of order) {
-          out[k]!.push(sides[k]!.pass(false, goes));
-          await nextFrame();
-        }
-        order.reverse();
-      }
-      for (const side of Object.values(sides)) side.view.sprites.enabled = true;
-      return out;
-    },
     /** A B B A a round (B A A B the next): each side's samples, ms, of the strokes' pass alone and of whole frames. */
     async time(name: string, rounds: number, ms: number) {
       const s = SCENES[name]!;
-      const pair = { old: sides['old']!, new: sides['new']! };
-      const scene = { old: await pair.old.stage(s), new: await pair.new.stage(s) };
+      const scene = { old: await sides.old.stage(s), new: await sides.new.stage(s) };
       const styles: Style[] = ['old', 'new'];
       for (const k of styles) {
         // Every figure drawn at every go, not its picture kept in the sprite cache.
-        pair[k].view.sprites.enabled = false;
-        pair[k].step(scene[k]);
+        sides[k].view.sprites.enabled = false;
+        sides[k].step(scene[k]);
       }
-      const goes = Math.min(2000, Math.max(8, Math.ceil(ms / pair.old.pass(!!s.world, 16))));
+      const goes = Math.min(2000, Math.max(8, Math.ceil(ms / sides.old.pass(!!s.world, 16))));
       const out = { pass: { old: [], new: [] }, frame: { old: [], new: [] } } as Record<
         string,
         Record<Style, number[]>
       >;
       for (let i = 0; i < rounds; i++)
         for (const k of i % 2 ? (['new', 'old', 'old', 'new'] as const) : (['old', 'new', 'new', 'old'] as const)) {
-          out['pass']![k].push(pair[k].pass(!!s.world, goes));
+          out['pass']![k].push(sides[k].pass(!!s.world, goes));
           await nextFrame();
         }
-      for (const k of styles) pair[k].view.sprites.enabled = true;
-      const frames = Math.min(600, Math.max(8, Math.ceil(ms / pair.old.frame(scene.old, 12))));
+      for (const k of styles) sides[k].view.sprites.enabled = true;
+      const frames = Math.min(600, Math.max(8, Math.ceil(ms / sides.old.frame(scene.old, 12))));
       for (let i = 0; i < rounds; i++)
         for (const k of i % 2 ? (['new', 'old', 'old', 'new'] as const) : (['old', 'new', 'new', 'old'] as const)) {
-          out['frame']![k].push(pair[k].frame(scene[k], frames));
+          out['frame']![k].push(sides[k].frame(scene[k], frames));
           await nextFrame();
         }
       return { name, goes, frames, ...out };
     },
     /** A still picture of a scene; `o` changes its camera, hour or crowd. `strip`: so many moments of a walk, side by side. */
-    async shot(style: string, name: string, o: any = {}): Promise<string[]> {
+    async shot(style: Style, name: string, o: any = {}): Promise<string[]> {
       show(style);
-      const side = sides[style]!;
+      const side = sides[style];
       const w = o.w ?? 960;
       const h = o.h ?? 600;
       side.size(w, h, o.dpr ?? 1);

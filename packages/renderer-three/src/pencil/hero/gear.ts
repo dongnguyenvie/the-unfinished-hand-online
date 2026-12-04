@@ -64,13 +64,13 @@ export function heroGear(m: HeroModel): GearStyle {
     float g = strokeG;
     float flatly = max(smoothstep(0.55, 0.25, g / px), 0.92 * smoothstep(0.005, 0.013, px));
     g = clamp(g, 0.45 * px, 6.0 * px);
-    vec2 lod = strokeLod(g);
+    vec2 lod = strokeLod(g), hand = strokeHand(st);
     vec3 page = paperSheet(gl_FragCoord.xy);
-    col = layOn(page, pig, mix(formLay(st, lod, cover, flatly), step(0.02, cover), s.solid));
+    col = layOn(page, pig, mix(formLay(st, lod, hand, cover, flatly), step(0.02, cover), s.solid));
     vec3 dark = shadowPencil(pig);
     vec3 sun = normalize(vec3(uSunDir.x * 0.8, 1.0, uSunDir.z * 0.8));
     shade = max(shade, smoothstep(0.62, -0.5, dot(N, sun)) * 0.9 * (1.0 - lift) * (1.0 - 0.5 * pool)) * (1.0 - s.solid);
     col = shadeOn(col, dark, shade * mix(0.42, 0.6, flatly));
-    col = shadeOn(col, dark, formHatch(st, lod, smoothstep(0.15, 0.9, shade) * 0.7, g) * 0.6 * (1.0 - flatly));`,
+    col = shadeOn(col, dark, formHatch(st, lod, hand, smoothstep(0.15, 0.9, shade) * 0.7, g) * 0.6 * (1.0 - flatly));`,
   };
 }

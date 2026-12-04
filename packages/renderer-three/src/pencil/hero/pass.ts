@@ -177,13 +177,13 @@ void main() {
   // Where a surface lies flat to the strokes' slices (their gradient on it goes to nothing) there is tone only.
   float flatly = smoothstep(0.55, 0.25, g / px);
   g = clamp(g, 0.45 * px, 6.0 * px);
-  vec2 lod = strokeLod(g);
+  vec2 lod = strokeLod(g), hand = strokeHand(vStroke.xy);
   // A small figure is mostly tone: the strokes are its texture, not a pattern over it.
   float soft = max(max(calm, flatly), 0.92 * smoothstep(0.005, 0.013, px));
-  vec3 col = layOn(PAPER, pig, formLay(vStroke.xy, lod, cover, soft));
+  vec3 col = layOn(PAPER, pig, formLay(vStroke.xy, lod, hand, cover, soft));
   vec3 dark = vMat == 0 ? mix(mix(P_APRICOT, P_ROSE, 0.4), nightPencil(P_ROSE), uNight * 0.6) : shadowPencil(pig);
   col = shadeOn(col, dark, shade * mix(0.42, 0.6, soft));
-  float hatch = formHatch(vStroke.xy, lod, smoothstep(0.15, 0.9, shade) * 0.7, g) * (1.0 - soft) * (1.0 - s.solid);
+  float hatch = formHatch(vStroke.xy, lod, hand, smoothstep(0.15, 0.9, shade) * 0.7, g) * (1.0 - soft) * (1.0 - s.solid);
   col = shadeOn(col, dark, hatch * 0.6);
   float decal = 1.0 - 0.8 * eLook.y;
   col = col * (1.0 - gDecal.a * decal) + gDecal.rgb * decal;
