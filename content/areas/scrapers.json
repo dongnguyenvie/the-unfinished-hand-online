@@ -1,0 +1,14 @@
+[
+  {
+    "id": "scraper_camp",
+    "zone": "the_pressing",
+    "kind": "wild",
+    "shape": {
+      "circle": {
+        "x": 1360,
+        "z": 1358,
+        "r": 18
+      }
+    }
+  }
+]

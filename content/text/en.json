@@ -3688,5 +3688,17 @@
   "material.outline_scrap.name": "Outline Scrap",
   "material.outline_scrap.desc": "A strip of somebody's outline, lifted clean. It still curls toward its owner.",
   "monster.scraper.name": "Scraper",
-  "tag.scraper.name": "Scrapers"
+  "tag.scraper.name": "Scrapers",
+  "area.scraper_camp.name": "The Scraper Camp",
+  "quest.scrapers_first_look.title": "A First Look at the Scrapers",
+  "quest.scrapers_first_look.summary": "Sister Orla has met the Scrapers and lived. Hear what she knows, face one, and come back.",
+  "quest.scrapers_first_look.hint.lesson": "Talk to Sister Orla at the pilgrims’ tents by the Larkmeadow waystone.",
+  "quest.scrapers_first_look.hint.cull": "The Scrapers keep a camp in The Pressing. Strike one first, or wait for a stronger one to warn you; either fight counts.",
+  "quest.scrapers_outlines.title": "Outline Scrap",
+  "quest.scrapers_outlines.summary": "The Scrapers lift outlines and drop the strips. Bring Sister Orla five Outline Scraps so they can go back to their owners.",
+  "quest.scrapers_outlines.hint.gather": "Scrapers drop Outline Scrap. Their camp is in The Pressing.",
+  "dlg.orla_umber.offer_scrapers_first_look": "Who are the Scrapers?",
+  "dlg.orla_umber.sc_first_lesson": "The Scrapers. A whole faction, not bandits, and not mine to pardon. They hunt only those above their own level, and they warn you first. A calm one leaves you alone unless you strike first. Go and face one. Then come back.",
+  "dlg.orla_umber.offer_scrapers_outlines": "You gather outline scrap now?",
+  "dlg.orla_umber.sc_outlines_active": "Five strips. They still curl toward their owners, so I can find whose they are. A calm one will not start it. You would have to."
 }
