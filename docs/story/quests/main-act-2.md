@@ -245,6 +245,8 @@ flowers into a book in a particular order; the player presses them in the same o
 `pz.order_of_flowers`: `PuzzleDef { kind: Order, elements: 6 presses, solution: an order of 6 picked by the player's
 seed }`. The Memory shows the player's order; a wrong press resets the row with a puff of dried petals (no damage).
 
+**As built (`content/quests/main_act2.json`):** `giver` is `auto` on `m3_05_marrowby` done and `level_ge(14)` so players get a map pin into the Pressing; stage `memory` is `Reach pressing_great_presses` (which plays `cue.memory_pressing_order`, avoiding a redundant stone interaction); `order_of_flowers` (`content/puzzles/act2_part2.json`) uses 6 `plate` elements with `reset_on_fail: false` (like `odettes_words`) so the seeded order is discoverable without a visual hint; reward gives `never_brown_rose`.
+
 ### m3.07 Not Him
 
 Grey figures in the Pressing: the Scrapers, first seen. Until Term 5 they are **Mother Rasp's own band**, lifting
@@ -292,6 +294,8 @@ d.m3.07 (Pip Marrow, sitting against the tree, holding his shoulder; a grey patc
   walk    PIP        I can walk. I'm a Strider, walking's all I'm good for. Can I walk with you a bit? Just to Marrowby.
 ```
 
+**As built (`content/quests/main_act2.json`):** `scrapers_pip` (3× `scraper` at `level: -3`) spawns personally on entering stage `hold` (`Survive 30` at `pressing_pip_tree`), then despawns on completion with `cue.not_him_pip` and `saw_not_him`; scripted frozen-Linnet NPC behaviour does not exist and is covered in the next scene (`m3_08_marrowby_inn`); `pip_marrow` spawns personally in stage `pip`; reward `xp_pct: 0.25`.
+
 ### m3.08 The Best in Our Year
 
 That night at the Marrowby inn. Linnet tells the player why she froze. The friendship begins here (it is the first
@@ -325,6 +329,8 @@ d.m3.08 (Linnet, by the fire, not drinking her cider)
   bit     LINNET     (She laughs, surprised.) It is, isn't it. Don't tell anyone. {player_name}. I mean it.
 ```
 
+**As built (`content/quests/main_act2.json`):** `linnet_inn` spawns personally at `verge_marrowby_inn` (`petalwood_verge`), keeping `{player_name}` in both English and Vietnamese dialogue; sets `linnet_trust_1`; reward `xp_pct: 0.1` and 40 gold.
+
 ### m3.09 Bindweed
 
 The term boss, in the Flower Press dungeon (15–20; [dungeons-and-raids.md](dungeons-and-raids.md#the-flower-press)).
@@ -349,6 +355,8 @@ them. Phase 1, vines from the walls; phase 2 (50 %), it presses: the floor and c
 in the gaps; phase 3 (20 %), it sheds petals that heal it unless stepped on. Unique: **Pressed Rose** (amulet, rare
 unique): "Never browns. Hen will want it back. She won't get it." (The quest gives a copy to Hen; the player keeps
 theirs.)
+
+**As built (`content/quests/main_act2.json`):** The Flower Press dungeon (`dn.flower_press`) does not exist yet (gap Q2), so Bindweed (`content/monsters/act2_part2.json`, reusing the `cellar_heart` archetype with floral colours, poison cloud, and 50 % `bindweed_sprouts` phase) spawns as a `party`-visibility boss at `pressing_flower_press`; defeating it gives `pressed_rose_from_the_press` (delivered to `marrowby_hen` and consumed on turn-in); reward is `xp_pct: 0.4`, 200 gold, and a rolled rare `amulet`.
 
 ### m3.10 A Road You Never Walked
 
@@ -381,6 +389,8 @@ d.m3.10 (Grisaille, who has seen the map before you have; he is standing very st
   you     GRISAILLE  I don't draw. Everybody knows I don't draw. Ask anyone. (He pins it back on the wall, straighter.)
                      Low tide only. Well. If you go, go at low tide. That much is good advice, whoever gave it.
 ```
+
+**As built (`content/quests/main_act2.json`):** `Deliver field_term_map → grisaille` in stage `hand_in`, then `Interact board` at `atelier` in stage `wall` (plays `cue.aldos_road_on_map`, runs `mark_map(strand_aldos_road)`, and sets character flag `saw_aldos_road`); reward `xp_pct: 0.1` and 60 gold. Part 3 (`m4.01`) can require `m3_10_aldos_road` done (and/or `saw_aldos_road`).
 
 ---
 

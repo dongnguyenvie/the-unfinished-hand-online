@@ -197,7 +197,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | Golden hour                   | Giờ Vàng                                          |
 | Inkbound                      | Mực Ám                                            |
 | Erased                        | Người Bị Tẩy Xóa                                  |
-| Scrapers                      | bọn Cạo Giấy                                      |
+| Scrapers                      | Vô Danh Hội (một người: người Vô Danh Hội)        |
 | The Pumice                    | Đá Bọt                                            |
 | Waystone (attune)             | Đá Dẫn Đường (kích hoạt)                          |
 | Bounty, Warden's board        | treo thưởng, Bảng Treo Thưởng                     |
