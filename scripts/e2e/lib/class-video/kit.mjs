@@ -7,7 +7,7 @@ import { Account } from '../api.mjs';
 import { spawn } from '../audio.mjs';
 import { launchBrowser, Player } from '../browser.mjs';
 import { skillRows } from '../class-fx.mjs';
-import { stores, untilTrue } from '../page.mjs';
+import { seeOther, stores, untilTrue } from '../page.mjs';
 import { audioTapScript } from '../recorder.mjs';
 import { sleep } from '../stack.mjs';
 
@@ -20,7 +20,7 @@ const GEAR = ['sword', 'shield', 'hood', 'plating', 'gloves', 'breeches', 'boots
 
 /** Everything but the status bars (without the gold) and the skill bar. */
 const HIDE_CSS = `#chat,#log,.chat-preview,#compass,#tracker,#social-bar,#economy-bar,#pk-timer,#menu,#guide,#guide-arrow,
-#prompt,#toast,#party,#target,#pets,#status .coin{display:none!important}`;
+#prompt,#toast,#party,#target,#pets,#status .coin,.np.loot{display:none!important}`;
 const BARE_CSS = `#app,#floaters{visibility:hidden!important}#plates{visibility:hidden!important}`;
 
 export const launchVideoBrowser = ({ headed = false } = {}) =>
@@ -151,6 +151,7 @@ export function sceneKit(c, p, rec, { cls }) {
     },
     /** Takes back every rank of `from` and puts the points into `to`: at the sage in town, as the game has it. */
     async swap(from, to) {
+      await k.travel();
       await c.debug.op(p.id, 'teleport', { x: 0, z: 0 });
       const sage = await untilTrue('the sage in view', async () =>
         (await p.probe()).npcs.find((n) => n.key === 'alder'),
@@ -170,17 +171,29 @@ export function sceneKit(c, p, rec, { cls }) {
       }
       await p.openPanel(false);
     },
+    /** One skill onto one slot of the bar (a class with more skills in its captions than the bar holds). */
+    put: (slot, key) => p.dbg((d, [s, id]) => d.stores().economy.setBar(s, id), [slot, row(key)]),
     async bar(keys) {
       for (const [slot, key] of keys.entries()) {
-        await p.dbg((d, [s, id]) => d.stores().economy.setBar(s, id), [slot, row(key)]);
+        await k.put(slot, key);
         await sleep(160);
       }
       await sleep(500);
       const got = await stores(p, (s) => [...s.economy.bar.value]);
       keys.forEach((key, slot) => c.assert(got[slot] === row(key), `${key} did not go on slot ${slot + 1}: ${got}`));
     },
-    /** To open ground; the kit's teleport takes whole metres. */
-    async field(x, z) {
+    /** To the overworld zone `[zx, zz]` (Hearthmere without one), unless the hero is there already. */
+    async travel([zx, zz] = [0, 0]) {
+      const key = `ow:${zx}:${zz}`;
+      if ((await p.snap()).zone.key === key) return;
+      await c.debug.op(p.id, 'zone', { zx, zz });
+      await p.waitFor(`s.zone.key === '${key}' && s.probe && s.probe.tick > 0`, 45_000);
+      // The land's name on arriving.
+      await sleep(3500);
+    },
+    /** To open ground of `zone`; the kit's teleport takes whole metres. */
+    async field(x, z, zone) {
+      await k.travel(zone);
       await c.debug.op(p.id, 'teleport', { x, z });
       await sleep(1500);
       const me = await p.probe();
@@ -229,6 +242,34 @@ export function sceneKit(c, p, rec, { cls }) {
       if (!cool) await k.ready();
       await p.cast(slot);
     },
+    /**
+     * Aims at `foe` (the nearest one when it has fallen) and casts `key` in the same call: a hero with a target in reach
+     * attacks on its own, and a cast pressed during that attack can be lost. Returns the foe aimed at.
+     */
+    async shoot(foe, key, { cool = false } = {}) {
+      const m = (foe && (await k.seen(foe))) || (await k.near())[0];
+      const slot = await stores(p, (s, id) => s.economy.bar.value.indexOf(id), row(key));
+      c.assert(slot >= 0, `${key} is not on the bar`);
+      if (!cool) await k.ready();
+      await p.dbg(
+        (d, [target, s]) => {
+          if (target >= 0) d.target(target, false);
+          d.cast(s);
+        },
+        [m?.slot ?? -1, slot],
+      );
+      return m ?? null;
+    },
+    /** `shoot` for a skill with a cooldown that the scene cannot do without: pressed again until the cooldown runs. */
+    async must(foe, key) {
+      const slot = await stores(p, (s, id) => s.economy.bar.value.indexOf(id), row(key));
+      for (let i = 0; i < 4; i++) {
+        await k.shoot(foe, key);
+        await sleep(250);
+        if ((await p.snap()).hud.slots[slot]?.cool > 0) return i;
+      }
+      return -1;
+    },
     /** Walks toward `dx`, `dz` from where the part began (does not wait for the arrival). */
     walk: (dx, dz) => p.moveTo(at.x + dx, at.z + dz),
     /** Walks to a point `back` metres on the near side of `foe`, seen from the hero. */
@@ -252,10 +293,120 @@ export function sceneKit(c, p, rec, { cls }) {
     },
     until: (what, fn, timeoutMs = 8000) => untilTrue(what, fn, { timeoutMs, everyMs: 80 }),
     resource: async () => (await p.snap()).hud.mana,
+    /** Casts `key`, a skill that fills the resource, until it holds `least`. */
+    async fill(key, least) {
+      for (let i = 0; i < 16 && (await k.resource()) < least; i++) {
+        await k.cast(key);
+        await sleep(620);
+      }
+    },
+
+    // ---- A party -----------------------------------------------------------------------------------------------
+    /**
+     * The other heroes of the party, `[{cls, name, build, tunic?, hair?}]`, once for the recording: each in a page of its own in a
+     * second, plain browser, small and drawn cheaply, so that the recorded page keeps its frame rate. `disband` closes
+     * them.
+     */
+    async company(list) {
+      if (p.crew) return p.crew.heroes;
+      const browser = await launchBrowser();
+      p.crew = { browser, heroes: [] };
+      for (const { cls: kind, name, build, tunic, hair } of list) {
+        const email = `e2e-${c.suffix}-crew-${p.crew.heroes.length}-${Date.now().toString(36)}@example.test`;
+        const account = await new Account(c.stack.apiBase, email, 'vi').signIn(c.debug);
+        const character = await account.createCharacter({ name, cls: kind, tunic, hair });
+        const screen = { width: 640, height: 360 };
+        const q = new Player({
+          browser,
+          stack: c.stack,
+          account,
+          character,
+          report: c.report,
+          name,
+          locale: 'vi',
+          screen,
+        });
+        await q.open();
+        await q.enterGame();
+        await q.skipCutscene(8000);
+        // A hood and nothing more: a foe's blows show on them. (Without a hood, the renderer draws their class's hat on
+        // the recorded hero's head as well.)
+        await c.debug.ops(q.id, [
+          { op: 'reset' },
+          { op: 'setLevel', level: 60 },
+          ...['first_term_done', 'chapter_2', 'chapter_3'].map((flag) => ({ op: 'setFlag', flag, on: true })),
+          { op: 'giveItem', base: 'hood', ilvl: 1, rarity: 0, equip: true },
+          { op: 'build', build },
+          { op: 'heal' },
+        ]);
+        await q.waitFor('s.hud.level === 60', 15_000);
+        await q.skipCutscene(4000);
+        await q.dbg((d) => {
+          d.graphics('low');
+          d.frameRate(30);
+          d.minimap(false);
+        });
+        p.crew.heroes.push(q);
+        c.assert(await stores(p, (s, n) => s.social.inviteToParty(n), name), `the invite to ${name} was refused`);
+        await untilTrue(
+          `the invite to reach ${name}`,
+          () =>
+            stores(q, async (s) => {
+              await s.social.refresh();
+              return s.social.overview.value?.invites?.[0] ?? null;
+            }),
+          { timeoutMs: 30_000, everyMs: 1500 },
+        );
+        c.assert(await stores(q, (s) => s.social.accept(s.social.overview.value.invites[0])), `${name} could not join`);
+      }
+      await stores(p, (s) => s.social.refresh());
+      return p.crew.heroes;
+    },
+    /** Brings the party to `spots` (`[[dx, dz], ...]` from where the part began), in `zone`, healed. */
+    async gather(spots, zone = [0, 0]) {
+      for (const [i, q] of p.crew.heroes.entries()) {
+        const key = `ow:${zone[0]}:${zone[1]}`;
+        if ((await q.snap()).zone.key !== key) {
+          await c.debug.op(q.id, 'zone', { zx: zone[0], zz: zone[1] });
+          await q.waitFor(`s.zone.key === '${key}' && s.probe && s.probe.tick > 0`, 45_000);
+        }
+        const [dx, dz] = spots[i];
+        await c.debug.op(q.id, 'teleport', { x: at.x + dx, z: at.z + dz });
+        await c.debug.op(q.id, 'heal');
+      }
+      await sleep(1500);
+      for (const q of p.crew.heroes) await seeOther(p, q.character.name);
+    },
+    /** Each of the party attacks the monster nearest to it. */
+    async fight() {
+      for (const q of p.crew?.heroes ?? []) {
+        const me = await q.probe();
+        const far = (m) => Math.hypot(m.x - me.x, m.z - me.z);
+        const m = me.mobs.filter((e) => e.kind === 'monster').sort((a, b) => far(a) - far(b))[0];
+        if (m && far(m) < 12) await q.target(m.slot, true);
+      }
+    },
+    /** The one of the party with the least of its life, as the hero sees it, or null. */
+    async weakest() {
+      let best = null;
+      for (const q of p.crew?.heroes ?? []) {
+        const { hud } = await q.snap();
+        if (!best || hud.hp / hud.maxHp < best.life) best = { life: hud.hp / hud.maxHp, name: q.character.name };
+      }
+      return best ? seeOther(p, best.name) : null;
+    },
+    /** Closes the party's browser. */
+    async disband() {
+      await p.crew?.browser.close().catch(() => {});
+      p.crew = null;
+    },
 
     // ---- Keeping the scene going --------------------------------------------------------------------------------
-    /** Heals the hero when it is under `floor` of its life and keeps loot off the ground, until `stop`. */
-    keep(floor = 0.55) {
+    /**
+     * Heals the hero when it is under `floor` of its life, those of its party under `others`, and keeps loot off the
+     * ground, until the clip is wrapped up.
+     */
+    keep(floor = 0.55, others = 0.3) {
       let on = true;
       let heals = 0;
       let n = 0;
@@ -265,6 +416,10 @@ export function sceneKit(c, p, rec, { cls }) {
           if (hud && hud.hp < hud.maxHp * floor) {
             heals++;
             await c.debug.op(p.id, 'heal');
+          }
+          for (const q of p.crew?.heroes ?? []) {
+            const theirs = (await q.snap().catch(() => ({ hud: null }))).hud;
+            if (theirs && theirs.hp < theirs.maxHp * others) await c.debug.op(q.id, 'heal');
           }
           if (n++ % 3 === 0) await c.debug.op(p.id, 'clearDrops').catch(() => {});
           await sleep(200);
@@ -278,12 +433,14 @@ export function sceneKit(c, p, rec, { cls }) {
     },
 
     // ---- Marks the cut reads -------------------------------------------------------------------------------------
-    /** Starts the clip `name` of the recorder with an empty list of marks. */
-    async roll(name) {
+    /** Starts the clip `name` of the recorder with an empty list of marks; `lead` ms pass after `in`. */
+    async roll(name, lead = 400) {
       scene = { beats: [], stills: [], skips: [] };
       await rec.start(p, name);
       await sleep(150);
       rec.mark('in');
+      // A branch's title card waits out the cross-fade from the part before.
+      await sleep(lead);
     },
     async wrap() {
       rec.mark('out');
@@ -300,15 +457,31 @@ export function sceneKit(c, p, rec, { cls }) {
     },
     /**
      * A still of this moment for `hold` seconds, drawn `zoom` times as near to `who` (a foe, or the hero without one),
-     * `up` metres over the ground. Nothing worth seeing should happen while it holds: the picture rejoins the fight there.
+     * `up` metres over the ground, or to the element `on` (a CSS selector). Nothing worth seeing should happen while it
+     * holds: the picture rejoins the fight there.
      */
-    async still({ who, hold = 1.2, zoom = 2.2, up = 1.2, dx = 0, dy = 0 } = {}) {
+    async still({ who, on, hold = 1.2, zoom = 2.2, up = 1.2, dx = 0, dy = 0 } = {}) {
       await sleep(60);
-      const me = await p.probe();
-      // A foe that has fallen is looked at where it was last seen.
-      const m = who ? (me.mobs.find((e) => e.slot === who.slot && e.gen === who.gen) ?? who) : me;
-      const s = await p.dbg((d, a) => d.screenAt(a[0], a[1], a[2]), [m.x, m.z, up]);
-      if (s.sx < 0) return false;
+      let s;
+      if (on) {
+        // A plate of the HUD (the class's own counts) instead of a place in the world. The view starts just over it,
+        // so that the status bars above are not shown cut in half.
+        const half = PICTURE.height / PICTURE.scale / (2 * zoom);
+        s = await p.page.evaluate(
+          ({ q, half }) => {
+            const r = globalThis.document.querySelector(q)?.getBoundingClientRect();
+            return r?.width ? { sx: r.x + r.width / 2, sy: r.y - 4 + half } : null;
+          },
+          { q: on, half },
+        );
+        if (!s) return false;
+      } else {
+        const me = await p.probe();
+        // A foe that has fallen is looked at where it was last seen.
+        const m = who ? (me.mobs.find((e) => e.slot === who.slot && e.gen === who.gen) ?? who) : me;
+        s = await p.dbg((d, a) => d.screenAt(a[0], a[1], a[2]), [m.x, m.z, up]);
+        if (s.sx < 0) return false;
+      }
       const t = k.now();
       scene.stills.push({ t, hold, zoom, x: s.sx * PICTURE.scale + dx, y: s.sy * PICTURE.scale + dy });
       await sleep(hold * 1000);

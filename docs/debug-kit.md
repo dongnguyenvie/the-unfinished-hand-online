@@ -389,15 +389,23 @@ to `.local/class-videos/` of the **main** checkout (`CLASS_VIDEO_DIR` for anothe
 - **Scenes** are each class's own, `scripts/e2e/lib/class-video/scenes/<class>.mjs`: the hero's name, `opening`, `end`
   and one part per branch with its `color`, `field`, an unfilmed `setup` (a level 60 build of the kit, gear, ranks, the
   bar) and the filmed `play`. In `play`, `k.beat(skill, ...)` brings up the caption that names those skills, in time with
-  them, and `k.still({who, hold, zoom})` holds a small sign on screen, drawn nearer by the cut. The kit is
-  `lib/class-video/kit.mjs`. A class is added by writing its scenes file.
+  them, and `k.still({who, hold, zoom})` holds a small sign on screen, drawn nearer by the cut (`{on: selector}` looks at
+  a plate of the HUD instead). The kit is `lib/class-video/kit.mjs`. A class is added by writing its scenes file.
+- **Each class plays in its own lands** (the scenes' `zone`; the Warden's is Hearthmere), so the videos do not look
+  alike. The kit travels to a part's `field` before it pins the hour and the graphics, because another zone forgets both.
+  A change of zone also sends away what a class has left standing (the Sketch-Guard's soldiers).
+- **A scene must not depend on a damage number:** `k.far` brings fresh foes in before a beat that needs some, and
+  `k.must` presses a skill again until its cooldown runs.
+- **A party** (`k.company`, `k.gather`, `k.fight`) is played by more heroes in a second, plain browser. Each wears a hood:
+  with a bare head, the renderer draws their class's headwear on the recorded hero's head as well.
 - **The picture** is recorded at 1920x900 from a headless Chrome window of its own scale (a screencast of an emulated
   viewport comes out in CSS pixels), the HUD cut down to the status bars and the skill bar. The 180 px above it are the
   caption band, so a caption never covers the hero or the fight; its letters are 1/18 of the height, two lines at most
-  (a longer one is refused). A branch's title card holds its first 3 s.
+  (a longer one is refused). A branch's title card holds its first 3 s or so, and is gone before the first caption comes.
 - **What the kit does for the picture:** the build, the gear (the weakest, or the foes fall before a branch shows
   anything), monsters of level 60 put down round the hero, cooldowns cleared before a cast, loot cleared, and a heal when
-  the hero falls under 55% (the run's report counts them). Every blow is the game's own, and nothing is sped up.
+  the hero falls under about half its life (the run's report counts them). Every blow is the game's own, and nothing is
+  sped up.
 - **The cut** (`lib/class-video/cut.mjs`) sets the sound to -16 LUFS with one gain and a limiter, and warns of a part or
   a video outside its length, a caption faster than 18 characters a second, or a true peak over -1 dBFS.
 - Raw clips are in `node_modules/.cache/class-video/<class>/` (about 2 GB a class); delete them when the cut is good.
