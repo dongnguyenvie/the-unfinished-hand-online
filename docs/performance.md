@@ -85,6 +85,35 @@ the humanoid 9 s and about 16 s figures that the mesh passes also draw; the mesh
 
 **Not measured:** another Windows GPU, a CPU with fewer cores, a visit through the real server, Edge.
 
+## The Tamer's branch effects (issue 403, 2026-12-04)
+
+16 shapes more on the effect page `tamer`, beside the two tether lines ([skill-effects.md §6.5](content/skill-effects.md);
+22.4 kB of GLSL without comments and indents), and one layer drawn each frame. **Machine:** Mac mini Mac16,10, Apple M4,
+16 GB, Darwin 24.5.0, Chromium 157, 1440 × 900 at ratio 2, `pnpm perf:bench`, 60 s a scene, on AC power, other agents'
+sessions open. `class-branches` (`f0060e5d`) against this branch (`ee19e958`), **one pair**, one run after the other. The
+bench's hero is a Glossator, so no Tamer shape is drawn in it.
+
+| Graphics | Scene | fps avg | ft p95 | ft p99 | >50 ms | long tasks | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 | 18.13 → 17.8 | 18.53 → 18.65 | 0 → 0 | 0 → 0 | 34.1 → 34.6 | 1.25 → 1.3 | 22.5 → 24.1 |
+| low | field | 60 → 60 | 17.62 → 17.54 | 18.46 → 18.48 | 0 → 0 | 0 → 0 | 37.4 → 39.1 | 1.47 → 1.43 | 19.7 → 26.6 |
+| low | boss | 60 → 60 | 18.04 → 18.13 | 18.74 → 19.03 | 0 → 0 | 0 → 0 | 59.1 → 64.3 | 1.36 → 1.18 | 40.4 → 50.5 |
+| auto | town | 60 → 60 | 17.7 → 18.63 | 18.63 → 19.83 | 0 → 0 | 0 → 0 | 89 → 89.3 | 3.04 → 2.94 | **18.5 → 33.5** |
+| auto | field | 60 → 60 | 17.78 → 18.91 | 18.65 → 19.74 | 0 → 0 | 0 → 0 | 87.1 → 82.3 | 3.43 → 2.69 | **19.1 → 37.8** |
+| auto | boss | 60 → 60 | 18.48 → 18.48 | 19.06 → 18.98 | 0 → 0 | 0 → 0 | 88.7 → 91.9 | **5.19 → 8.48** | 40.1 → 51.5 |
+
+`pnpm perf:compare` flags the three in bold. No frame, long frame or long task is worse by it. **The flags are not
+explained.** What is known:
+
+- The layer's own work with no Tamer in view, timed alone (`TamerFx`'s frame, draw and six bar slots, bundled for Node,
+  stubbed view, 200 000 frames): **0.6 µs a frame**, 0.004 % of a core at 60 fps; with 24 companions in view 0.9 µs. It
+  cannot be the 15 to 19 points of CPU.
+- None of the new shapes is drawn in these scenes, so they add no fragments. They do lengthen the one program's source
+  (and the `tamer` page's), which is paid at the link, before the measured windows.
+- The same code has moved this much between two runs on this kind of machine (the baseline of 2026-11-30: auto field CPU
+  28.6 and 19.5, low boss 45.8 and 38.3, auto boss GPU 14.4 and 11.9 W), and the CPU is up in every scene of the later
+  run, which points at the machine. That is an inference: no second pair was run.
+
 ## The Emberwright's branch effects (issue 403, 2026-12-04)
 
 24 shapes more, on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): `emberwright` (the Kiln and the

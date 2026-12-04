@@ -780,6 +780,8 @@ pub fn pick(
             Foe::Avatar(_) => true,
         };
         let worth = match plan.bar[s] {
+            // A chain seeks monsters only: at a player it is a cast thrown away.
+            "chainlightning" => matches!(foe, Foe::Monster(_)),
             // The Needle waits for the seam: the cuts go on an opening, or before the Breath spills.
             "shadowfang" => plan.branch.is_empty() || mind.pack || open() || resource >= 90.0,
             "thread_through" => swinging,

@@ -139,6 +139,9 @@ rows there works without any of this; every class but the Cyborg has them.
   `classes.json` `resource.rules`. Without it the class's own rules hold.
 - `"branch": "<id>"` on a row of `skills`, `passives` or `key_passives` puts it in a branch. Without it the row is trunk.
 - `effects` (optional, format 46): effects that hold for a character of this main branch, as a key passive's do.
+- `pvp` (optional, format 47): `{ dealt, taken }`, how the branch is tuned against players without touching monsters.
+  `dealt` (0.25 to 2, default 1) scales what its heroes land on a player, before the cap on one blow; `taken` (0.5 to 1,
+  default 1) what they take from a player, after it.
 - Text: `branch.<id>.name`, `branch.<id>.line` (the choice screen), and `branch.<id>.rule` when it has `resource_rules`.
 - `progression.json` `branches`: `choose_level`, `ultimate_level`, `key_level` and `second_slots`.
 - Raise the class's own number in `tree_version` (`crates/game/ticket/src/mmo.rs`) in the same change, so its characters get
@@ -256,8 +259,10 @@ foe that has the status keeps the stronger of the two.
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
 `taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, buffs, companions but for a ram); a `beam` reaches one only with `lineDur`, and a `barrier` only with its burst (`coefBreak`).
-`pvp.json` is `{ dot, payout, halve_healing, pet }`: the share of damage over time and of payouts a player takes (above 0, at
-most 1), and whether healing is halved in a fight with players.
+`pvp.json` is `{ dot, payout, halve_healing, pet, reach }`: the share of damage over time and of payouts a player takes (above
+0, at most 1), whether healing is halved in a fight with players, the share of a companion's hit a player takes, and (format 47)
+how many paces wider than usual a player's missile finds another player (0 to 4). A branch's own shares are `pvp` of
+`branches.json`.
 
 **Class branch mechanics** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
 times are seconds, and every `coef…` is raised by ranks. Any of them may be changed by a `param` effect of a fork, passive or key.
