@@ -163,8 +163,6 @@ const BODIES = 8;
 const NO_SITE_ROLE = 0xff;
 /** A story companion's `EntityInfo` def is this plus its role (`companion::COMPANION_KIND`): a person, not a pet. */
 const STORY_COMPANION = 0x100;
-/** An avatar's `EntityInfo.value`: the party id, and the weapon's upgrade level from this bit (its glow). */
-const AVATAR_UPGRADE_SHIFT = 16;
 /** One world day in ms (`stakes::DAY_SECONDS`, mmo.md M15). */
 const WORLD_DAY_MS = 7_200_000;
 /** The hour the whole realm shares, which night rules and night-only quests go by (mmo.md M15). */
@@ -1393,7 +1391,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       for (let i = 0; i < GEAR_PIECES; i++)
         gearWords[i] = ((w[14 + (i >>> 1)] ?? 0xffffffff) >>> ((i & 1) * 16)) & 0xffff;
       // Avatar slots are the first wire ids; outfit row 0 means "the class kit".
-      slotOutfit[id] = view.gear.outfit(id + 1, gearWords, ((w[5] ?? 0) >>> AVATAR_UPGRADE_SHIFT) & 0xff);
+      // Word 18: the upgrade level of each drawn piece (`GearUpgrades`), its glow.
+      slotOutfit[id] = view.gear.outfit(id + 1, gearWords, w[18] ?? 0);
       if (slotAffix[id] !== w[3]) {
         slotAffix[id] = w[3] ?? 0;
         // Dressed again on the next frame.

@@ -60,15 +60,33 @@ pub fn weapon_upgrade(equipment: &Equipment) -> u8 {
         .map_or(0, |it| it.upgrade)
 }
 
+/// The upgrade levels of the seven drawn pieces (not the mount), 4 bits each from bit 0 in
+/// [`GEAR_LOOK_SLOTS`] order, capped at 15: after the gear words of an avatar's `EntityInfo`, so
+/// that every client draws each piece's glow (`docs/specs/client.md` §10.3).
+pub type GearUpgrades = u32;
+
+/// The [`GearUpgrades`] of `equipment`.
+pub fn gear_upgrades(equipment: &Equipment) -> GearUpgrades {
+    let mut out = 0;
+    for (i, slot) in GEAR_LOOK_SLOTS[..GEAR_PIECES - 1].iter().enumerate() {
+        if let Some(item) = equipment.get(*slot) {
+            out |= u32::from(item.upgrade.min(15)) << (4 * i);
+        }
+    }
+    out
+}
+
 /// Where [`weapon_upgrade`] sits in an avatar's `EntityInfo.value` (the party id is below it).
 pub const UPGRADE_SHIFT: u32 = 16;
 
 /// A 16-bit digest of `look`: the high half of an avatar's `EntityInfo.look`, so a client sees
 /// from a frame that the gear changed.
-/// `upgrade` is the weapon's upgrade level, so that a new one is sent again too.
-pub fn gear_digest(look: &GearLook, upgrade: u8) -> u16 {
+/// `upgrades` are the pieces' upgrade levels, so that a new one is sent again too.
+pub fn gear_digest(look: &GearLook, upgrades: GearUpgrades) -> u16 {
     let mut h = 0x811c_9dc5u32;
-    h = (h ^ u32::from(upgrade)).wrapping_mul(0x0100_0193);
+    for b in upgrades.to_le_bytes() {
+        h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+    }
     for p in look {
         for b in p.to_le_bytes() {
             h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);

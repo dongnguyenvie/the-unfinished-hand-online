@@ -2133,12 +2133,15 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   (`minimap.js`): a larger dot in the rarity's colour with a ring.
 - **Drop sounds.** `LootDropped` of an own item: `item:rare`, `item:legendary` or `item:unique`
   ([audio](../audio.md)).
-- **Upgrade glow.** An avatar's `EntityInfo.value` carries its main-hand weapon's upgrade level in bits 16..24 (the
-  party id below), and the gear digest covers it, so a new level is sent again. From **+5** the worn weapon glows
-  faintly (a sky pencil), from **+7** strongly (a flame pencil): in the gear pass the outline hull of the weapon is
-  widened and drawn as slanted strokes of the glow's pencil (a hatched aura), the metal takes the colour, and a strong
-  glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
-  bag, the character sheet and market and mail rows show any item from +5 (armour and jewels too, on the icon only)
+- **Upgrade glow.** An avatar's `EntityInfo` carries, after its gear words, `GearUpgrades`: a `u32` with the upgrade
+  level of each drawn piece (weapon, offhand, helm, chest, gloves, legs, boots), 4 bits a piece (15 and up read as 15),
+  and the gear digest covers it, so a new level is sent again (`zone_info_ptr` word 18). `EntityInfo.value` still
+  carries the main-hand weapon's level in bits 16..24 (the party id below). From **+5** a worn piece glows faintly (a
+  sky pencil), from **+7** strongly (a flame pencil): in the gear pass the outline hull of the piece is widened and
+  drawn as slanted strokes of the glow's pencil (a hatched aura), the metal takes the colour, and a strong glow runs a
+  bright band up it. On Graphics Low the strokes and the band hold still (`GearPass.still`). Amulets, rings and the
+  mount are not drawn and do not glow on the figure. The bag, the character sheet and market and mail rows show any
+  item from +5 (jewels too)
   with a CSS glow on its icon (`glow-1`, `glow-2`; the strong one shimmers in steps unless reduced motion is asked
   for). On a desktop window from 760 px wide the bag panel widens (up to 860 px) and its paper doll sits left of the
   bag grid.

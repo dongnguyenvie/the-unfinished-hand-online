@@ -16,7 +16,8 @@
 //! (`content::items::pack_look`): face shape in `affix_mask` bits 0..3, hair style in bits 3..6.
 //!
 //! The byte after the name length counts the gear words after the name: an avatar's
-//! [`GearLook`] (8: seven worn pieces and the mount), 0 otherwise.
+//! [`GearLook`] (8: seven worn pieces and the mount), 0 otherwise. Gear is followed by its
+//! [`GearUpgrades`] (u32 LE: the upgrade level of each drawn piece, for its glow).
 //!
 //! Guild tag, faction, PK colour and title come with their phases (P13, P27): the record has no
 //! room for them yet and grows with a `ZONE_WIRE_FINGERPRINT` bump.
@@ -24,12 +25,14 @@
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
 use crate::zone::ENTITY_INFO_MAX;
-use crate::zone::appearance::{BARE, GEAR_PIECES, GearLook};
+use crate::zone::appearance::{BARE, GEAR_PIECES, GearLook, GearUpgrades};
 use crate::zone::entity::NAME_MAX;
 
 const FIXED: usize = 21;
 /// One record at most.
-pub const INFO_BYTES_MAX: usize = FIXED + NAME_MAX + GEAR_PIECES * 2;
+pub const INFO_BYTES_MAX: usize = FIXED + NAME_MAX + GEAR_BYTES;
+/// Gear words and their upgrade levels.
+const GEAR_BYTES: usize = GEAR_PIECES * 2 + 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EntityInfo {
@@ -48,6 +51,8 @@ pub struct EntityInfo {
     pub name_len: u8,
     /// An avatar's worn gear; `None` for every other kind.
     pub gear: Option<GearLook>,
+    /// With `gear`: the upgrade level of each drawn piece; 0 for every other kind.
+    pub upgrades: GearUpgrades,
 }
 
 impl EntityInfo {
@@ -57,11 +62,7 @@ impl EntityInfo {
 
     #[inline]
     pub fn encoded_len(&self) -> usize {
-        let gear = if self.gear.is_some() {
-            GEAR_PIECES * 2
-        } else {
-            0
-        };
+        let gear = if self.gear.is_some() { GEAR_BYTES } else { 0 };
         FIXED + (self.name_len as usize).min(NAME_MAX) + gear
     }
 }
@@ -110,6 +111,7 @@ impl<'a> EntityInfoWriter<'a> {
             for (b, p) in tail.as_chunks_mut::<2>().0.iter_mut().zip(gear) {
                 *b = p.to_le_bytes();
             }
+            tail[GEAR_PIECES * 2..GEAR_BYTES].copy_from_slice(&e.upgrades.to_le_bytes());
         }
         self.at += n;
         self.count += 1;
@@ -177,7 +179,7 @@ impl<'a> EntityInfoReader<'a> {
         if pieces != 0 && pieces != GEAR_PIECES {
             return Err(DecodeError::BadValue);
         }
-        let end = a + FIXED + n + pieces * 2;
+        let end = a + FIXED + n + if pieces == 0 { 0 } else { GEAR_BYTES };
         if end > m.len() {
             return Err(DecodeError::Truncated);
         }
@@ -198,14 +200,18 @@ impl<'a> EntityInfoReader<'a> {
             name: [0; NAME_MAX],
             name_len: n as u8,
             gear: None,
+            upgrades: 0,
         };
         e.name[..n].copy_from_slice(&m[a + FIXED..a + FIXED + n]);
         if pieces != 0 {
             let mut gear = BARE;
-            for (g, i) in gear.iter_mut().zip((a + FIXED + n..end).step_by(2)) {
+            let at = a + FIXED + n;
+            for (g, i) in gear.iter_mut().zip((at..at + GEAR_PIECES * 2).step_by(2)) {
                 *g = u16::from_le_bytes([m[i], m[i + 1]]);
             }
             e.gear = Some(gear);
+            let u = at + GEAR_PIECES * 2;
+            e.upgrades = u32::from_le_bytes([m[u], m[u + 1], m[u + 2], m[u + 3]]);
         }
         self.at = end;
         Ok(Some(e))
