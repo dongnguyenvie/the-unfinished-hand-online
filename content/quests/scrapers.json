@@ -1,0 +1,124 @@
+[
+  {
+    "id": "scrapers_first_look",
+    "kind": "side",
+    "level": 10,
+    "giver": {
+      "npc": "orla_umber"
+    },
+    "turn_in": "orla_umber",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 10
+        },
+        {
+          "quest_state": {
+            "quest": "m3_01_field_term",
+            "state": "done"
+          }
+        }
+      ]
+    },
+    "stages": [
+      {
+        "id": "lesson",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "orla_umber"
+            }
+          }
+        ],
+        "next": {
+          "stage": "cull"
+        }
+      },
+      {
+        "id": "cull",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "tag": "scraper"
+              }
+            },
+            "count": 1
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.15
+      },
+      {
+        "gold": 60
+      },
+      {
+        "roll": {
+          "rarity": "magic"
+        }
+      }
+    ]
+  },
+  {
+    "id": "scrapers_outlines",
+    "kind": "daily",
+    "level": 12,
+    "giver": {
+      "npc": "orla_umber"
+    },
+    "turn_in": "orla_umber",
+    "requires": {
+      "all": [
+        {
+          "level_ge": 12
+        },
+        {
+          "quest_state": {
+            "quest": "scrapers_first_look",
+            "state": "done"
+          }
+        }
+      ]
+    },
+    "repeat": "daily",
+    "stages": [
+      {
+        "id": "gather",
+        "objectives": [
+          {
+            "kind": {
+              "collect": {
+                "item": {
+                  "material": "outline_scrap"
+                },
+                "consume": true
+              }
+            },
+            "count": 5
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.06
+      },
+      {
+        "gold": 40
+      },
+      {
+        "item": {
+          "item": {
+            "material": "inkstone"
+          },
+          "count": 2
+        }
+      }
+    ]
+  }
+]
