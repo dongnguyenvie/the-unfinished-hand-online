@@ -34,6 +34,7 @@ interface PlateNode extends Placed {
   sub: HTMLElement;
   fill: HTMLElement;
   bar: HTMLElement;
+  shownName: string;
   flags: number;
   /** The Scraper look written last (`SCRAPER_LOOK`); -1 before the first. */
   scraper: number;
