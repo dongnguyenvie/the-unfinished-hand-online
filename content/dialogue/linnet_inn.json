@@ -1,0 +1,117 @@
+[
+  {
+    "id": "linnet_inn",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_08_marrowby_inn",
+            "state": "active"
+          }
+        },
+        "node": "m308_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "linnet_inn"
+        },
+        "text": "dlg.linnet_inn.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m308_start",
+        "speaker": {
+          "npc": "linnet_inn"
+        },
+        "text": "dlg.linnet_inn.m308_start",
+        "choices": [
+          {
+            "text": "dlg.linnet_inn.m308_start_c1",
+            "goto": {
+              "node": "happens"
+            }
+          },
+          {
+            "text": "dlg.linnet_inn.m308_start_c2",
+            "goto": {
+              "node": "why"
+            }
+          }
+        ]
+      },
+      {
+        "id": "happens",
+        "speaker": {
+          "npc": "linnet_inn"
+        },
+        "text": "dlg.linnet_inn.m308_happens",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "why"
+            }
+          }
+        ]
+      },
+      {
+        "id": "why",
+        "speaker": {
+          "npc": "linnet_inn"
+        },
+        "text": "dlg.linnet_inn.m308_why",
+        "choices": [
+          {
+            "text": "dlg.linnet_inn.m308_why_c1",
+            "goto": {
+              "node": "not"
+            }
+          },
+          {
+            "text": "dlg.linnet_inn.m308_why_c2",
+            "goto": {
+              "node": "bit"
+            }
+          }
+        ]
+      },
+      {
+        "id": "not",
+        "speaker": {
+          "npc": "linnet_inn"
+        },
+        "text": "dlg.linnet_inn.m308_not",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "bit",
+        "speaker": {
+          "npc": "linnet_inn"
+        },
+        "text": "dlg.linnet_inn.m308_bit",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

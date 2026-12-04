@@ -1,0 +1,81 @@
+[
+  {
+    "id": "pip_marrow",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_07_not_him",
+            "state": "active"
+          }
+        },
+        "node": "m307_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "pip_marrow"
+        },
+        "text": "dlg.pip_marrow.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m307_start",
+        "speaker": {
+          "npc": "pip_marrow"
+        },
+        "text": "dlg.pip_marrow.m307_start",
+        "choices": [
+          {
+            "text": "dlg.pip_marrow.m307_start_c1",
+            "goto": {
+              "node": "who"
+            }
+          },
+          {
+            "text": "dlg.pip_marrow.m307_start_c2",
+            "goto": {
+              "node": "walk"
+            }
+          }
+        ]
+      },
+      {
+        "id": "who",
+        "speaker": {
+          "npc": "pip_marrow"
+        },
+        "text": "dlg.pip_marrow.m307_who",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "walk",
+        "speaker": {
+          "npc": "pip_marrow"
+        },
+        "text": "dlg.pip_marrow.m307_walk",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

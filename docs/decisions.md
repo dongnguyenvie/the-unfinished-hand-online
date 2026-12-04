@@ -1,5 +1,12 @@
 # Decisions
 
+## Act II part 2 main quests: m3_06 to m3_10 (2026-12-05)
+
+Appended the remaining five Term 3 main quests (`m3_06_the_pressing`, `m3_07_not_him`, `m3_08_marrowby_inn`, `m3_09_the_flower_press`, `m3_10_aldos_road`, levels 14–16) to `content/quests/main_act2.json`, finishing Term 3 at `m3_10_aldos_road` (which sets character flag `saw_aldos_road` for Part 3 / Term 4).
+
+- **Varied mechanics:** `m3_06` uses an order puzzle (`order_of_flowers`, 6 `plate` elements, `reset_on_fail: false`); `m3_07` uses `Survive 30` against 3 personally spawned Scrapers that despawn into `cue.not_him_pip`; `m3_08` is a quiet branching dialogue with Linnet at Marrowby Inn (using `{player_name}`); `m3_09` spawns Bindweed (`bindweed`, reusing the `cellar_heart` archetype with a 50 % sproutling phase) as a `party` boss in `the_pressing` (replacing unbuilt `dn.flower_press`, gap Q2) followed by `Deliver` to Hen; `m3_10` uses `Deliver` (`field_term_map` to Grisaille) + `Interact board` at `atelier` + `mark_map(strand_aldos_road)`.
+- **Pacing:** Level gates are 14 (`m3_06`) and 16 (`m3_09`), each leaving under 10 minutes of hunting (~4.5 min and ~8 min by `pace.rs`) with doubled ≤20 quest XP. `CONTENT_FORMAT_VERSION` unchanged.
+
 ## Daily golden hour (2026-12-05)
 
 A shared daily peak hour to bring players together: every day 13:00–14:00 UTC (20:00–21:00 Vietnam time). Rules: mmo.md

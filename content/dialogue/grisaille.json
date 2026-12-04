@@ -91,6 +91,24 @@
         "node": "m301_start"
       },
       {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_10_aldos_road",
+                "state": "active"
+              }
+            },
+            {
+              "not": {
+                "flag": "saw_aldos_road"
+              }
+            }
+          ]
+        },
+        "node": "m310_start"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -544,6 +562,55 @@
           "npc": "grisaille"
         },
         "text": "dlg.grisaille.m301_line",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m310_start",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m310_start",
+        "choices": [
+          {
+            "text": "dlg.grisaille.m310_start_c1",
+            "goto": {
+              "node": "m310_aldo"
+            }
+          },
+          {
+            "text": "dlg.grisaille.m310_start_c2",
+            "goto": {
+              "node": "m310_you"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m310_aldo",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m310_aldo",
+        "choices": [
+          {
+            "text": "dlg.next",
+            "goto": {
+              "node": "m310_you"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m310_you",
+        "speaker": {
+          "npc": "grisaille"
+        },
+        "text": "dlg.grisaille.m310_you",
         "choices": [
           {
             "text": "dlg.bye",

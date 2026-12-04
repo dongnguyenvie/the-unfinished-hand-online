@@ -1,0 +1,76 @@
+[
+  {
+    "id": "scrapers_pip",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "scraper",
+            "level": -3
+          }
+        },
+        "count": 3
+      }
+    ],
+    "spread": 6
+  },
+  {
+    "id": "pip_at_tree",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "pip_marrow"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "linnet_at_inn",
+    "members": [
+      {
+        "who": {
+          "npc": {
+            "npc": "linnet_inn"
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  },
+  {
+    "id": "bindweed_sprouts",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "sproutling",
+            "level": -3
+          }
+        },
+        "count": 2
+      }
+    ],
+    "spread": 5
+  },
+  {
+    "id": "bindweed_boss",
+    "members": [
+      {
+        "who": {
+          "monster": {
+            "monster": "bindweed",
+            "rank": "boss",
+            "level": -2
+          }
+        },
+        "count": 1
+      }
+    ],
+    "spread": 0
+  }
+]
