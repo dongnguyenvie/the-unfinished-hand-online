@@ -34,8 +34,8 @@ pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, allies, arena, combat, companion, crafting, discover, flood, golden_hour, loot, mail,
-    market, mounts, movement, nemesis, pets, progression, pvp, respawn, rift, scrapers, spawner,
-    specials, spots, stakes, status, trade, typing, vendors, zones,
+    market, mounts, movement, nemesis, news, pets, progression, pvp, respawn, rift, scrapers,
+    spawner, specials, spots, stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -897,6 +897,7 @@ pub struct ZoneWorld {
     pub(crate) mail: mail::MailState,
     /// PK modes, points, duels, vendettas and guards (P27).
     pub(crate) pvp: pvp::PvpState,
+    pub(crate) news: news::NewsBuf,
     /// The match of an arena world (P28).
     pub(crate) arena: arena::ArenaState,
     /// World tier, keys, world bosses and lairs (P24).
@@ -1038,6 +1039,7 @@ impl ZoneWorld {
             market: market::MarketState::new(na),
             mail: mail::MailState::new(na),
             pvp: pvp::PvpState::new(na),
+            news: news::NewsBuf::default(),
             arena: arena::ArenaState::new(db.progression.arena, na),
             endgame: endgame::EndgameState::new(db, cfg.world_tier, cfg.key_affixes, na),
             rift: rift::RiftState::new(db, cfg.rift),
@@ -1418,6 +1420,12 @@ impl ZoneWorld {
     #[inline]
     pub fn pk_decay_s(&self, slot: u16) -> u32 {
         pvp::decay_s(self, slot as usize)
+    }
+
+    /// The server news of the last tick (mmo.md §11.1): bosses, rare finds, duels won.
+    #[inline]
+    pub fn news(&self) -> &[news::NewsEvent] {
+        self.news.as_slice()
     }
 
     /// The player kills of the last tick (`pk_kills` rows).

@@ -48,6 +48,11 @@ export interface MmoSettings {
    * by default. The hunt warning is the client's own line, and always shows.
    */
   hideScraperTaunts: boolean;
+  /**
+   * Show short non-blocking banners for server news (boss kills and rare finds, mmo.md §11.1). On by default.
+   * Turning it off keeps the lines in World chat.
+   */
+  newsToasts: boolean;
 }
 
 const DEVICE_SETTINGS_KEY = 'mmo.settings.v1';
@@ -69,6 +74,7 @@ const DEFAULT_SETTINGS: MmoSettings = {
   healthBars: true,
   impactMotion: true,
   hideScraperTaunts: false,
+  newsToasts: true,
 };
 
 function reducedMotion(): boolean {
@@ -95,6 +101,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       healthBars?: unknown;
       impactMotion?: unknown;
       hideScraperTaunts?: unknown;
+      newsToasts?: unknown;
     };
     const audio = parseAudio(parsed.audio, parsed.audioVolume);
     const graphics = readGraphics(parsed.graphics, parsed.quality, parsed.graphicsDefault === GRAPHICS_DEFAULT_MARK);
@@ -111,6 +118,7 @@ function parseSettings(raw: string | null): MmoSettings | null {
       healthBars: parsed.healthBars !== false,
       impactMotion: typeof parsed.impactMotion === 'boolean' ? parsed.impactMotion : !reducedMotion(),
       hideScraperTaunts: parsed.hideScraperTaunts === true,
+      newsToasts: parsed.newsToasts !== false,
     };
   } catch {
     return null;

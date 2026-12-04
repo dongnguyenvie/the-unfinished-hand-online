@@ -19,9 +19,9 @@ use crate::rpg::stats::{
 use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
-    ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, openings, pets,
-    progression, pvp, quarry, quests, resource, rift, scrapers, shell, skills, soak, specials,
-    stakes, status, switches, tally, tether, vendors,
+    ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, news, openings,
+    pets, progression, pvp, quarry, quests, resource, rift, scrapers, shell, skills, soak,
+    specials, stakes, status, switches, tally, tether, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -1101,6 +1101,7 @@ pub(crate) fn slay(w: &mut ZoneWorld, m: usize, killer: Option<u16>) {
         }
     }
     grant_kill(w, m);
+    news::boss_died(w, m);
     loot::drop_from(w, m);
     if let Some(s) = killer {
         let a = s as usize;

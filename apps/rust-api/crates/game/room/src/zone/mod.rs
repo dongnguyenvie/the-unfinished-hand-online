@@ -19,9 +19,9 @@ pub use guard::{
 };
 pub use rb_sim_world::zone::systems::quests::WarReport;
 pub use record::{
-    ArenaOutcome, AvatarRecord, EntryPoint, InlineStr, LocalChat, PK_KILLS_KEPT, PkKillRow,
-    PkRecord, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl,
-    TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
+    ArenaOutcome, AvatarRecord, EntryPoint, InlineStr, LocalChat, NewsNotice, PK_KILLS_KEPT,
+    PkKillRow, PkRecord, Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket,
+    TransferCtl, TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
 };
 pub use rift_roll::{RIFT_MEMBERS, RiftOutcome};
 pub use room::{

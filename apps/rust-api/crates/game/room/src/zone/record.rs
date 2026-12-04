@@ -8,6 +8,7 @@ use rb_sim_world::zone::systems::discover::Journey;
 use rb_sim_world::zone::systems::loot::LootTakes;
 use rb_sim_world::zone::systems::mail::{MAX_MAIL_PENDING, MailClaim, MailDelivery, Mailbox};
 use rb_sim_world::zone::systems::market::{MAX_MARKET_PENDING, MarketEntry};
+use rb_sim_world::zone::systems::news::NewsKind;
 use rb_sim_world::zone::systems::pets::PetSave;
 use rb_sim_world::zone::systems::pvp::{PvpRestore, VENDETTAS};
 use rb_sim_world::zone::systems::quests::QuestLog;
@@ -349,8 +350,23 @@ pub enum ZoneEffect {
         z: f32,
         level: u8,
     },
+    /// Server news of this tick (mmo.md §11.1): boss kill, rare find, or duel result.
+    /// Dropped when the queue is half full.
+    News(NewsNotice),
     /// The room closed (empty, or aborted); the last effect of a room.
     Closed,
+}
+
+/// One server news record handed off the room loop (`ZoneWorld::news`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NewsNotice {
+    pub kind: NewsKind,
+    pub character_id: [u8; 16],
+    /// The loser in a `Duel`, `[0; 16]` otherwise.
+    pub other_id: [u8; 16],
+    pub a: u32,
+    pub b: u32,
+    pub c: u32,
 }
 
 /// How a rated arena match ended and who played it.
