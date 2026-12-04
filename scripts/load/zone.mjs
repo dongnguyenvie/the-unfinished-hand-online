@@ -440,6 +440,8 @@ async function main() {
       stack.startWanderers('wanderers', {
         LOG_LEVEL: 'info',
         WANDERERS_ENABLED: 'true',
+        // The numbers are the wanderers' alone, as before the Scrapers (§11.9).
+        SCRAPERS_ENABLED: 'false',
         WANDERERS_MAX: n,
         WANDERERS_PER_ZONE: '2',
         WANDERERS_PER_ZONE_MIN: '1',

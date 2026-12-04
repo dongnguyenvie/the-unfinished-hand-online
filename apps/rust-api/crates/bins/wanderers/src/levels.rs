@@ -32,6 +32,109 @@ pub fn wanted(player: u16, slot: u16) -> u16 {
     (i32::from(player) + lean(slot)).clamp(1, 99) as u16
 }
 
+/// How a cast chooses and keeps its levels around the player a slot is sent to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LevelRule {
+    /// Near the player's level ([`wanted`], [`plan`]): the wanderers.
+    Near,
+    /// From [`WINDOW_BELOW`] under to [`WINDOW_ABOVE`] over the player's, never outside `band`:
+    /// the Scrapers. A slot that leans below stays under the player.
+    Window { band: (u16, u16) },
+}
+
+/// The window of [`LevelRule::Window`] around a player's level.
+pub const WINDOW_BELOW: u16 = 3;
+pub const WINDOW_ABOVE: u16 = 2;
+
+/// Slot `slot` leans under the level of the player it is sent to.
+pub fn leans_below(slot: u16) -> bool {
+    lean(slot) < 0
+}
+
+impl LevelRule {
+    /// The level slot `slot` wants when sent to a player of level `player`.
+    pub fn wanted(self, player: u16, slot: u16) -> u16 {
+        match self {
+            Self::Near => wanted(player, slot),
+            Self::Window { band } => wanted(player, slot).clamp(band.0, band.1),
+        }
+    }
+
+    /// The levels slot `slot` may enter at beside a player of level `player`.
+    fn window(player: u16, slot: u16, band: (u16, u16)) -> (u16, u16) {
+        let lo = player.saturating_sub(WINDOW_BELOW).clamp(band.0, band.1);
+        let hi = if leans_below(slot) {
+            player.saturating_sub(1)
+        } else {
+            player.saturating_add(WINDOW_ABOVE)
+        };
+        (lo, hi.clamp(band.0, band.1))
+    }
+
+    /// [`plan`] by this rule.
+    pub fn plan(
+        self,
+        own: u16,
+        player: u16,
+        slot: u16,
+        last_up_us: Option<u64>,
+        now_us: u64,
+    ) -> Plan {
+        let want = self.wanted(player, slot);
+        match self {
+            Self::Near => plan(own, want, last_up_us, now_us),
+            Self::Window { band } => {
+                let (lo, hi) = Self::window(player, slot, band);
+                if own < lo || own > hi {
+                    Plan::Retire
+                } else {
+                    Plan::Enter(grown(own, want, last_up_us, now_us))
+                }
+            }
+        }
+    }
+
+    /// How badly slot `slot` fits a player of level `player` in `realm` ([`Roster::cost`]). A
+    /// character a window would retire fits worse than an unknown one.
+    pub fn cost(self, roster: &Roster, slot: u16, realm: u16, player: u16) -> u16 {
+        let cost = roster.cost(slot, realm, self.wanted(player, slot));
+        match (self, roster.level(slot, realm)) {
+            (Self::Window { band }, Some(own)) => {
+                let (lo, hi) = Self::window(player, slot, band);
+                if own < lo || own > hi {
+                    UNKNOWN_COST + 1
+                } else {
+                    cost
+                }
+            }
+            _ => cost,
+        }
+    }
+
+    /// Slot `slot` may come next to a zone that has `here` of the cast, `below` of them leaning
+    /// under their player: a window keeps at least half of a zone below.
+    pub fn fits_zone(self, slot: u16, below: u32, here: u32) -> bool {
+        match self {
+            Self::Near => true,
+            Self::Window { .. } => leans_below(slot) || below >= (here + 1).div_ceil(2),
+        }
+    }
+
+    /// A character that played its way past the band logs off.
+    pub fn outgrown(self, level: u16) -> bool {
+        match self {
+            Self::Near => false,
+            Self::Window { band } => level > band.1,
+        }
+    }
+}
+
+/// `own`, or one more when it is under `want` and its last level is long enough ago.
+fn grown(own: u16, want: u16, last_up_us: Option<u64>, now_us: u64) -> u16 {
+    let rested = last_up_us.is_none_or(|t| now_us.saturating_sub(t) >= GROWTH_GAP_US);
+    if own < want && rested { own + 1 } else { own }
+}
+
 /// What a slot does with its existing character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plan {
@@ -48,12 +151,7 @@ pub fn plan(own: u16, want: u16, last_up_us: Option<u64>, now_us: u64) -> Plan {
     if own > want.saturating_add(BAND_ABOVE) || own.saturating_add(BAND_BELOW) < want {
         return Plan::Retire;
     }
-    let rested = last_up_us.is_none_or(|t| now_us.saturating_sub(t) >= GROWTH_GAP_US);
-    if own < want && rested {
-        Plan::Enter(own + 1)
-    } else {
-        Plan::Enter(own)
-    }
+    Plan::Enter(grown(own, want, last_up_us, now_us))
 }
 
 /// What the service knows of the character a slot played last.
@@ -163,23 +261,30 @@ impl Roster {
     /// How badly slot `slot` fits a player who wants level `want` in `realm`: the distance of
     /// its known character's level, or [`UNKNOWN_COST`].
     pub fn cost(&self, slot: u16, realm: u16, want: u16) -> u16 {
-        match self.held.get(&slot) {
-            Some(h) if h.realm == realm => h.level.abs_diff(want),
-            _ => UNKNOWN_COST,
-        }
+        self.level(slot, realm)
+            .map_or(UNKNOWN_COST, |l| l.abs_diff(want))
+    }
+
+    /// The level of the character slot `slot` is known to have in `realm`.
+    fn level(&self, slot: u16, realm: u16) -> Option<u16> {
+        self.held
+            .get(&slot)
+            .filter(|h| h.realm == realm)
+            .map(|h| h.level)
     }
 }
 
 /// Of the free `slots`, one whose character is closest to the level a player of level `player`
-/// asks for (`wanted`), chosen at random among equals.
+/// asks for (`rule`), chosen at random among equals.
 pub fn pick_slot(
     slots: &[u16],
+    rule: LevelRule,
     roster: &Roster,
     realm: u16,
     player: u16,
     rng: &mut Rng,
 ) -> Option<u16> {
-    let cost = |s: u16| roster.cost(s, realm, wanted(player, s));
+    let cost = |s: u16| rule.cost(roster, s, realm, player);
     let best = slots.iter().map(|&s| cost(s)).min()?;
     let mut n = 0u64;
     let mut pick = None;
@@ -198,6 +303,73 @@ mod tests {
     use super::*;
 
     const H: u64 = 3_600_000_000;
+    const NEAR: LevelRule = LevelRule::Near;
+    const WINDOW: LevelRule = LevelRule::Window { band: (8, 19) };
+
+    #[test]
+    fn a_window_stays_around_the_player_inside_its_band() {
+        for slot in 500..512 {
+            for player in 1..=60 {
+                let want = WINDOW.wanted(player, slot);
+                assert!((8..=19).contains(&want));
+                // A new character at the wanted level fits.
+                assert_eq!(
+                    WINDOW.plan(want, player, slot, Some(0), 0),
+                    Plan::Enter(want)
+                );
+                for own in 1..=60 {
+                    if let Plan::Enter(l) = WINDOW.plan(own, player, slot, None, 10 * H) {
+                        assert!((8..=19).contains(&l) && l >= own);
+                        if (11..=17).contains(&player) {
+                            assert!(l + 3 >= player && l <= player + 2, "{player} {l}");
+                            assert!(!leans_below(slot) || l < player, "{slot} {player} {l}");
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(WINDOW.plan(12, 14, 500, None, 0), Plan::Enter(13));
+        assert_eq!(WINDOW.plan(10, 14, 500, None, 0), Plan::Retire);
+        assert!(WINDOW.outgrown(20) && !WINDOW.outgrown(19) && !NEAR.outgrown(60));
+    }
+
+    #[test]
+    fn half_of_a_zone_leans_below_the_player() {
+        // Twelve slots from 500: half lean below.
+        assert_eq!((500..512).filter(|s| leans_below(*s)).count(), 6);
+        let (low, high) = (500, 502);
+        assert!(leans_below(low) && !leans_below(high));
+        // The first of a zone comes from below, and a half is never lost by the next.
+        assert!(!WINDOW.fits_zone(high, 0, 0));
+        assert!(WINDOW.fits_zone(low, 0, 0));
+        assert!(WINDOW.fits_zone(high, 1, 1));
+        assert!(!WINDOW.fits_zone(high, 1, 2));
+        assert!(WINDOW.fits_zone(high, 2, 3));
+        assert!(NEAR.fits_zone(high, 0, 5));
+    }
+
+    #[test]
+    fn a_window_prefers_a_new_slot_to_a_character_it_would_retire() {
+        let mut roster = Roster::default();
+        roster.record(
+            500,
+            Held {
+                realm: 0,
+                level: 16,
+                name: "Muc".to_owned(),
+                last_up_us: None,
+            },
+        );
+        let mut rng = Rng::new(4);
+        for _ in 0..20 {
+            // 16 is not below a player of 14: the unknown slot 504 is taken.
+            let got = pick_slot(&[500, 504], WINDOW, &roster, 0, 14, &mut rng);
+            assert_eq!(got, Some(504));
+            // Beside a player of 18 it fits.
+            let got = pick_slot(&[500, 504], WINDOW, &roster, 0, 18, &mut rng);
+            assert_eq!(got, Some(500));
+        }
+    }
 
     #[test]
     fn a_level_never_goes_down() {
@@ -266,21 +438,21 @@ mod tests {
         let mut rng = Rng::new(3);
         for _ in 0..30 {
             assert_eq!(
-                pick_slot(&[0, 1, 2, 3, 4], &roster, 0, 20, &mut rng),
+                pick_slot(&[0, 1, 2, 3, 4], NEAR, &roster, 0, 20, &mut rng),
                 Some(1)
             );
         }
         // Unknown is usable when nothing else is free, and beaten by a fit.
-        assert_eq!(pick_slot(&[4], &roster, 0, 20, &mut rng), Some(4));
+        assert_eq!(pick_slot(&[4], NEAR, &roster, 0, 20, &mut rng), Some(4));
         assert_eq!(
-            pick_slot(&[3, 4, 0], &roster, 0, 20, &mut rng).map(|s| s != 0),
+            pick_slot(&[3, 4, 0], NEAR, &roster, 0, 20, &mut rng).map(|s| s != 0),
             Some(true)
         );
-        assert_eq!(pick_slot(&[], &roster, 0, 20, &mut rng), None);
+        assert_eq!(pick_slot(&[], NEAR, &roster, 0, 20, &mut rng), None);
         // Equal fits are all picked now and then.
         let mut seen = [false; 2];
         for _ in 0..100 {
-            if let Some(s) = pick_slot(&[3, 4], &roster, 0, 20, &mut rng) {
+            if let Some(s) = pick_slot(&[3, 4], NEAR, &roster, 0, 20, &mut rng) {
                 seen[usize::from(s == 4)] = true;
             }
         }

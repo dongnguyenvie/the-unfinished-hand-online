@@ -130,7 +130,8 @@ API setting means. Compose refuses to start without the first group.
 | `GAME_ZONES_PER_SHARD` | optional, default `4`: zone rooms (channels of up to 120 players) a shard thread takes; a node with every shard at it refuses new channels (`busy`). A node holds about shards × this × 80–120 players; raise it and `GAME_MEM_LIMIT` (about 0.5 GB at 1000 players) together ([performance.md](performance.md#capacity-measured-2026-11-29)) |
 | `MMO_LOGIN_ANNOUNCE` | optional, default `true`, read by the API: `false` stops the World line "Name (level N) has come online" sent when a hero enters the game (mmo.md §11.1); reconnects and zone changes never send it |
 | `WANDERERS_KEY` | 32+ random characters (`openssl rand -hex 32`), read by the `api` and `wanderers` services: the key of the wanderers' internal routes. Empty: no wanderers (the routes answer 404, the service idles). See [Wanderers](#wanderers) |
-| `WANDERERS_ENABLED` | optional, default `true` in the compose files: the one switch of the wanderers |
+| `WANDERERS_ENABLED` | optional, default `true` in the compose files: the switch of the wanderers |
+| `SCRAPERS_ENABLED` | optional, default `true`: the switch of the Scrapers, the hostile faction, played by the same service with the same key. See [Scrapers](#scrapers) |
 | `MMO_AFK_XP` | optional, default `false`: `true` lets zone rooms grant AFK meditation xp (mmo.md §13.2, off by the owner's choice) |
 | `AUTH_EMAIL_BYPASS` | **temporary**, default `false`: `true` lets anyone sign in as any email with no code (`POST /v1/auth/email-bypass`; the web client no longer calls it). Turn it off and remove it before real users |
 | `SMTP_HOST`, `MAIL_FROM` | the mail server and sender; set `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_SECURE` to match |
@@ -163,7 +164,7 @@ list, mail, duel or flag for PvP, and they are left out of every ladder and stan
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `WANDERERS_ENABLED` | `true` (compose), `false` (binary) | the one switch: `false` and the service idles; playing ones log off |
+| `WANDERERS_ENABLED` | `true` (compose), `false` (binary) | the wanderers' switch: `false` and none plays (the [Scrapers](#scrapers) have their own) |
 | `WANDERERS_KEY` | empty | shared with the `api`; empty or shorter than 32 characters: off |
 | `WANDERERS_MAX` | `48` | wanderers online at once, every zone together (at most 512) |
 | `WANDERERS_PER_ZONE` | `8` | most in one zone |
@@ -185,7 +186,32 @@ name is not used again for 24 hours.
 
 Fixed in the compose files: `WANDERERS_API_URL=http://api:7001`, `WANDERERS_GAME_URL=ws://game:7000/play` (inside
 the stack), the content and pool paths in the image. To turn wanderers off, set `WANDERERS_ENABLED=false` and
-redeploy (or stop the service). Their characters stay until the next reset; `cli` has no command for them.
+redeploy (stopping the service stops the Scrapers too). Their characters stay until the next reset; `cli` has no
+command for them.
+
+### Scrapers
+
+The hostile faction (mmo.md §11.9) is the second cast of the same service: accounts `wanderer.<slot>` from slot
+500, flagged `wanderer` and `scraper`, shown to players for what they are. They play only in overworld zones whose
+level band lies within 10 to 22 and that have a real player, at levels from 3 below to 2 above a player's (8 to 19,
+at least half of a zone below). Calm, they play as wanderers do; every few minutes one looks for a player of a
+higher level in view and asks to hunt them, and it fights a player who attacks it. They talk in near chat only, in
+their own lines.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SCRAPERS_ENABLED` | `true` (compose and binary) | the Scrapers' switch, independent of `WANDERERS_ENABLED`; both need `WANDERERS_KEY` |
+| `SCRAPERS_MAX` | `12` | Scrapers online at once (at most 12: account slots 500 to 511) |
+| `SCRAPERS_PER_ZONE` | `4` | how many a zone of theirs with a player wants; the first about 20 s after the player, the next about 15 s apart |
+| `SCRAPERS_POOL_PATH` | `scrapers.json` beside `WANDERERS_POOL_PATH` | their names and lines; a missing or broken file turns the Scrapers off with one warning |
+
+Everything else is shared with the wanderers: the key, the addresses, `WANDERERS_CHAT_EVERY_S` (their unprompted
+lines have their own turn per zone), `WANDERERS_RESET_S`, `WANDERERS_POLL_S`, `WANDERERS_SESSION_MIN` and
+`WANDERERS_EN_PCT`. `WANDERERS_MAX` above 500 reaches their slots and turns them off.
+
+**One process per cast.** Two processes may split the casts (each with the key, one with `SCRAPERS_ENABLED=false`,
+the other with `WANDERERS_ENABLED=false`), but two processes must never play the same cast: they would fight over
+its accounts.
 
 ### Secrets
 

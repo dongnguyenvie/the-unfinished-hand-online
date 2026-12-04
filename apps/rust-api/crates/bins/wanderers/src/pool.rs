@@ -1,5 +1,5 @@
-//! The names and chat lines (`content/wanderers/`, compiled by `rb_bin_content_gen` into
-//! `wanderers.json`): data, never code.
+//! The names and chat lines of a cast (`content/wanderers/` and `content/scrapers/`, compiled by
+//! `rb_bin_content_gen` into `wanderers.json` and `scrapers.json`): data, never code.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,9 +33,21 @@ pub enum Kind {
     Reply,
     Decline,
     Bye,
+    // The Scrapers' kinds (`content/scrapers/`, mmo.md §11.9).
+    Calm,
+    Hunt,
+    Fled,
+    Won,
+    Losing,
+    Again,
+    Provoked,
+    Ambushed,
 }
 
 impl Kind {
+    /// How many kinds there are.
+    pub const COUNT: usize = Self::Ambushed as usize + 1;
+
     fn key(self) -> &'static str {
         match self {
             Self::Say => "say",
@@ -44,6 +56,14 @@ impl Kind {
             Self::Reply => "reply",
             Self::Decline => "decline",
             Self::Bye => "bye",
+            Self::Calm => "calm",
+            Self::Hunt => "hunt",
+            Self::Fled => "fled",
+            Self::Won => "won",
+            Self::Losing => "losing",
+            Self::Again => "again",
+            Self::Provoked => "provoked",
+            Self::Ambushed => "ambushed",
         }
     }
 }
@@ -69,15 +89,20 @@ impl Pool {
     /// Line `pick` (any number: it wraps) of `kind` in `lang`, or in Vietnamese when `lang` has
     /// none.
     pub fn line(&self, lang: Lang, kind: Kind, pick: u64) -> Option<&str> {
+        let list = self.lines(lang, kind);
+        let i = pick.checked_rem(list.len() as u64)? as usize;
+        list.get(i).map(String::as_str)
+    }
+
+    /// The lines of `kind` that [`Self::line`] picks from.
+    pub fn lines(&self, lang: Lang, kind: Kind) -> &[String] {
         let of = |l: Lang| {
             self.lines
                 .get(l.key())
                 .and_then(|k| k.get(kind.key()))
                 .filter(|v| !v.is_empty())
         };
-        let list = of(lang).or_else(|| of(Lang::Vi))?;
-        let i = (pick % list.len() as u64) as usize;
-        list.get(i).map(String::as_str)
+        of(lang).or_else(|| of(Lang::Vi)).map_or(&[], Vec::as_slice)
     }
 
     /// How many lines `kind` has in `lang` (to avoid saying one twice in a row).
