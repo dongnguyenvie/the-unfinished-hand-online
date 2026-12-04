@@ -15,6 +15,7 @@ pub mod ids;
 pub mod items;
 pub mod num;
 pub mod quests;
+pub mod scrapers;
 pub mod seasons;
 pub mod tree;
 pub mod world;
@@ -38,6 +39,7 @@ use items::{
     MaterialDef, MonsterDef, MonsterRules, RecipeDef, TagDef, UniqueDef,
 };
 use quests::QuestDef;
+use scrapers::ScraperRules;
 use seasons::SeasonDef;
 use world::{
     AreaDef, ChapterDef, CounterDef, CueDef, FlagDef, HouseDef, MasteryBoardDef, MasteryNodeDef,
@@ -47,7 +49,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 47;
+pub const CONTENT_FORMAT_VERSION: u32 = 49;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -291,6 +293,8 @@ pub struct ContentDb {
     pub ink_flood: InkFloodRules,
     /// The scales and switches of fights between players.
     pub pvp: PvpRules,
+    /// The hostile faction.
+    pub scrapers: ScraperRules,
 }
 
 impl ContentDb {

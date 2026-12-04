@@ -83,6 +83,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     endgame(&mut cx);
     rifts(&mut cx);
     nemesis(&mut cx);
+    scrapers(&mut cx);
     ink_flood(&mut cx);
     player_riders(&mut cx);
     branch_mechanics(&mut cx);
@@ -2084,6 +2085,60 @@ fn nemesis(cx: &mut Ctx) {
                 .to_owned(),
         );
     }
+}
+
+/// The rules of the Scrapers (mmo.md §11.9).
+fn scrapers(cx: &mut Ctx) {
+    let r = &cx.db.scrapers;
+    let cap = cx.db.progression.level_cap;
+    let mut bad = |ok: bool, what: &str| {
+        if !ok {
+            cx.errs.push(format!("content/scraper_rules.json: {what}"));
+        }
+    };
+    bad(
+        r.levels[0] >= 1 && r.levels[0] <= r.levels[1] && r.levels[1] <= cap,
+        "`levels` is the first and last level, from 1 to the level cap",
+    );
+    bad(
+        r.monster.is_some(),
+        "`monster` is the row a slain Scraper pays as",
+    );
+    // A cast names nobody further away than 40 m. NaN is refused in each of these.
+    bad(
+        r.hunt_range > 0.0 && r.hunt_range <= 40.0 && r.join_range > 0.0,
+        "`hunt_range` is above 0 and at most 40, `join_range` above 0",
+    );
+    bad(
+        r.escape_range > r.hunt_range && r.outmatched_range > 0.0,
+        "`escape_range` is above `hunt_range`, `outmatched_range` above 0",
+    );
+    bad(
+        [r.warn_s, r.rest_s, r.escape_s, r.quiet_s]
+            .iter()
+            .all(|&s| s > 0.0 && s <= 3600.0),
+        "`warn_s`, `rest_s`, `escape_s` and `quiet_s` are above 0 and at most 3600",
+    );
+    bad(
+        (0.0..1.0).contains(&r.target_life) && r.hunters <= 4,
+        "`target_life` is from 0 and below 1, `hunters` at most 4",
+    );
+    bad(
+        [r.dealt, r.taken].iter().all(|&s| s > 0.0 && s <= 2.0),
+        "`dealt` and `taken` are above 0 and at most 2",
+    );
+    bad(
+        [
+            r.blow_cap_player,
+            r.blow_cap_scraper,
+            r.pace_player,
+            r.pace_scraper,
+        ]
+        .iter()
+        .all(|&s| s > 0.0 && s <= 1.0)
+            && (0.0..=1.0).contains(&r.per_level),
+        "`blow_cap_*` and `pace_*` are above 0 and at most 1, `per_level` from 0 to 1",
+    );
 }
 
 /// Fights between players (mmo.md §15.13): the scales of `pvp.json`, and `players` only on a

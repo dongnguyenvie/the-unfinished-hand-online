@@ -29,7 +29,7 @@ const CHARACTER_COLUMNS: &str = "id, user_id, name, class, look, level, xp, gold
      bonus_points, stat_points, attributes, mastery_level, mastery_xp, mastery_board, loadouts, \
      realm, world_tier, rested_xp, rest, bar, materials, gems, potions, potion_tier, journey, \
      flags, tally, faction, pk_mode, pk_points, pk_decay_s, zone_key, pos_x, pos_z, hp, resource, played_s, \
-     lease_epoch, save_seq, created_at, updated_at, deleted_at, wanderer, companion";
+     lease_epoch, save_seq, created_at, updated_at, deleted_at, wanderer, scraper, companion";
 
 pub(super) const ITEM_COLUMNS: &str = "uid, place, slot, base, rarity, ilvl, quality, affixes, aspect, \
      unique_id, set_id, class, sockets, upgrade, durability, durability_max, bound, source, \
@@ -81,6 +81,7 @@ struct CharacterDbRow {
     updated_at: DateTime<Utc>,
     deleted_at: Option<DateTime<Utc>>,
     wanderer: bool,
+    scraper: bool,
     companion: Json<CompanionDto>,
 }
 
@@ -163,6 +164,7 @@ impl From<CharacterDbRow> for CharacterRow {
             updated_at: r.updated_at,
             deleted_at: r.deleted_at,
             wanderer: r.wanderer,
+            scraper: r.scraper,
         }
     }
 }
@@ -1383,9 +1385,12 @@ impl CharacterStore for PgStore {
             .collect())
     }
 
-    async fn mark_wanderer(&self, tx: &mut Tx<'_>, id: Uuid) -> Result<(), DbError> {
-        sqlx::query("UPDATE characters SET wanderer = true WHERE id = $1 AND deleted_at IS NULL")
-            .bind(id)
+    async fn mark_wanderer(&self, tx: &mut Tx<'_>, id: Uuid, scraper: bool) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE characters SET wanderer = true, scraper = $2 WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(id)
+        .bind(scraper)
             .execute(tx.executor())
             .await
             .map_err(DbError::from_sqlx)?;

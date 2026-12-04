@@ -381,6 +381,9 @@ export class Stack {
         WANDERERS_ORIGIN: this.webUrl,
         WANDERERS_CONTENT_PATH: join(ROOT, 'content/gen/content.bin'),
         WANDERERS_POOL_PATH: join(ROOT, 'content/gen/wanderers.json'),
+        // The hostile faction (§11.9) only for a flow that turns it on.
+        SCRAPERS_ENABLED: 'false',
+        SCRAPERS_POOL_PATH: join(ROOT, 'content/gen/scrapers.json'),
         ...env,
       },
     });
