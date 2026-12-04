@@ -348,15 +348,24 @@ export default {
     /** `p` attacks the calm Scraper `row` as a player does: a left click picks it, key 1 names it. */
     const provoke = async (p, row) => {
       const before = hunts().length;
-      await bring(p, row);
-      await sleep(600);
-      const at = await seen(p, row);
-      c.assert(at && at.sx > 0, `${row.name} is not on the screen`);
-      await p.page.mouse.click(at.sx, at.sy);
-      await untilTrue(`the click to pick ${row.name}`, async () => (await p.probe()).target === at.slot, {
-        timeoutMs: 3000,
-        everyMs: 100,
-      });
+      // A calm one walks about: a click where it just stood can miss, so it is tried three times.
+      for (let tries = 1; ; tries++) {
+        await bring(p, row);
+        await sleep(600);
+        const at = await seen(p, row);
+        c.assert((at && at.sx > 0) || tries < 3, `${row.name} is not on the screen`);
+        if (!at || !(at.sx > 0)) continue;
+        await p.page.mouse.click(at.sx, at.sy);
+        const picked = await untilTrue(
+          `the click to pick ${row.name}`,
+          async () => (await p.probe()).target === at.slot,
+          { timeoutMs: 1500, everyMs: 100 },
+        ).catch((e) => {
+          if (tries >= 3) throw e;
+          return false;
+        });
+        if (picked) break;
+      }
       await sleep(1000);
       const byClick = (await since(before, p, row.name)).some((h) => h.code === HUNT.provoked);
       if (!byClick) await p.page.keyboard.press('1');
