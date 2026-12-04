@@ -85,6 +85,7 @@ export default {
     /** Levels the kit set on a Scraper (the database learns them only at a save). */
     const raised = new Map();
     let a;
+    let b;
     let story;
     /** The Scraper the hero kills first. */
     let prey;
@@ -512,8 +513,8 @@ export default {
       return { before, warned, row };
     };
 
-    await c.step('1. A level 14 hero in Larkmeadow, the service on: Scrapers come in', async ({ shot }) => {
-      await start('scrapers-calm', NO_LOOK_S);
+    /** Aria, the level 14 hero of most steps, in Larkmeadow. */
+    const aria = async () => {
       a = await c.newPlayer({ name: 'Aria' });
       await c.debug.op(a.id, 'setLevel', { level: HERO_LEVEL });
       await c.debug.op(a.id, 'setQuest', { quest: 'm3_01_field_term', state: 'done' });
@@ -522,6 +523,38 @@ export default {
       await a.skipCutscene(3000);
       await c.debug.op(a.id, 'god', { on: true });
       story = new Story(c, a, ['scrapers_first_look', 'scrapers_outlines']);
+    };
+
+    /** Bich, the Vietnamese hero on a phone, in the waystone's safe ring. */
+    const bich = async () => {
+      b = await c.newPlayer({
+        name: 'Bich',
+        locale: 'vi',
+        screen: { width: 390, height: 844, dpr: 2, touch: true },
+        query: '&touch=1',
+      });
+      await c.debug.op(b.id, 'setLevel', { level: HERO_LEVEL });
+      await c.debug.op(b.id, 'zone', { zx: ZONE.zx, zz: ZONE.zz });
+      await b.waitFor(`s.zone.key === '${ZONE.key}' && s.probe && s.probe.tick > 0`, 60_000);
+      await b.skipCutscene(3000);
+      await c.debug.op(b.id, 'teleportArea', { area: 'larkmeadow_waystone' });
+      await sleep(1500);
+    };
+
+    /**
+     * What an earlier step leaves, for a step run alone (`E2E_ONLY='^8'`): the service, the hero, Scrapers playing. In a
+     * whole run it does nothing. Step 7 is the one that needs its first half and step 3 too: `E2E_ONLY='^(7|3)'`.
+     */
+    const ready = async ({ hero = true, hunting = true } = {}) => {
+      if (!service) await start(hunting ? 'scrapers-hunting' : 'scrapers-calm', hunting ? LOOK_S : NO_LOOK_S);
+      if (hero && !a) await aria();
+      if (!hero) return;
+      await untilTrue('a Scraper playing', async () => playing().length > 0, { timeoutMs: 240_000, everyMs: 2000 });
+    };
+
+    await c.step('1. A level 14 hero in Larkmeadow, the service on: Scrapers come in', async ({ shot }) => {
+      await start('scrapers-calm', NO_LOOK_S);
+      await aria();
       const rows = await untilTrue(
         'four Scrapers, one of them under level 14',
         async () => {
@@ -547,6 +580,7 @@ export default {
     });
 
     await c.step('7 (first half). Sister Orla: the first quest is taken and her lesson heard', async ({ shot }) => {
+      await ready({ hunting: false });
       await c.debug.op(a.id, 'god', { on: true });
       await story.talk('orla_umber', 'scrapers_first_look');
       await untilTrue('the quest taken', () => quest(a, 'scrapers_first_look'), { timeoutMs: 8000 });
@@ -569,6 +603,7 @@ export default {
     await c.step(
       '2. A calm one beside the hero: no attack for 30 s; Attack, Tab and Cleave leave it',
       async ({ shot }) => {
+        await ready({ hunting: false });
         await quietGround(a);
         const row = playing().sort((x, y) => x.level - y.level)[0];
         await c.debug.op(row.id, 'heal', {});
@@ -676,6 +711,7 @@ export default {
       '3. A weaker one hunts: warning first, 7 s without a blow, then it strikes; the hero wins',
       async ({ shot }) => {
         await start('scrapers-hunting', LOOK_S);
+        if (!a) await aria();
         await quietGround(a);
         await c.debug.op(a.id, 'giveItem', { base: 'sword', ilvl: HERO_LEVEL, rarity: 2, equip: true, upgrade: 5 });
         await untilTrue('a Scraper under level 14 back in', async () => playing().some((r) => r.level < HERO_LEVEL), {
@@ -770,6 +806,7 @@ export default {
     await c.step(
       '4. The hero clicks a calm one of a higher level: it fights back at once; walking away ends it',
       async ({ shot }) => {
+        await ready();
         await quietGround(a);
         const { row, note } = await higher(HERO_LEVEL + 2);
         await c.debug.op(row.id, 'heal', {});
@@ -816,6 +853,7 @@ export default {
     );
 
     await c.step('5. The hero falls to one: the cost of a monster’s kill, no xp lost', async ({ shot }) => {
+      await ready();
       await quietGround(a);
       const { row, note } = await higher(19);
       await c.debug.op(row.id, 'heal', {});
@@ -870,22 +908,11 @@ export default {
       return `fell to ${row.name} (level ${row.level}${note}, provoked by ${how}): ${1000 - left} of 1000 gold left on the ground, the same as to monsters (${1000 - byMonster}); no xp lost; PK points 0`;
     });
 
-    let b;
     await c.step(
       '6. In the safe ring of the waystone nobody is hunted (a Vietnamese hero on a phone)',
       async ({ shot }) => {
-        b = await c.newPlayer({
-          name: 'Bich',
-          locale: 'vi',
-          screen: { width: 390, height: 844, dpr: 2, touch: true },
-          query: '&touch=1',
-        });
-        await c.debug.op(b.id, 'setLevel', { level: HERO_LEVEL });
-        await c.debug.op(b.id, 'zone', { zx: ZONE.zx, zz: ZONE.zz });
-        await b.waitFor(`s.zone.key === '${ZONE.key}' && s.probe && s.probe.tick > 0`, 60_000);
-        await b.skipCutscene(3000);
-        await c.debug.op(b.id, 'teleportArea', { area: 'larkmeadow_waystone' });
-        await sleep(1500);
+        await ready({ hero: false });
+        await bich();
         const seenHunts = hunts().length;
         const t0 = Date.now();
         let carried = 0;
@@ -1010,13 +1037,15 @@ export default {
     };
 
     await c.step('8. Vietnamese on a phone: the warning, the blip and a Scraper’s name', async ({ shot }) => {
-      c.assert(b, 'step 6 made no phone hero');
+      await ready({ hero: false });
+      if (!b) await bich();
       return (await huntedInVietnamese(b, shot, 'vi-phone')).detail;
     });
 
     await c.step(
       '9. Vietnamese on a desktop with the taunts hidden: their lines go, the warning stays',
       async ({ shot }) => {
+        await ready({ hero: false });
         const d = await c.newPlayer({ name: 'Cuc', locale: 'vi' });
         await c.debug.op(d.id, 'setLevel', { level: HERO_LEVEL });
         await c.debug.op(d.id, 'zone', { zx: ZONE.zx, zz: ZONE.zz });
