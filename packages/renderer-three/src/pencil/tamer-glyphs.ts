@@ -1,4 +1,4 @@
-// Every shape of the Tamer's branches, in the order they register (docs/content/skill-effects.md §4.11).
+// Every shape of the Tamer's branches, in the order they register (docs/content/skill-effects.md §4.12).
 import { TAMER_BEAST_FX } from './tamer-beast-glyphs';
 import { TAMER_LASH_FX } from './tamer-lash-glyphs';
 import { TAMER_PACK_FX } from './tamer-pack-glyphs';

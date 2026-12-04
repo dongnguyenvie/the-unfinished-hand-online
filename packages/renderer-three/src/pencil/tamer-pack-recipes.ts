@@ -1,4 +1,4 @@
-// The Pack's casts (docs/content/skill-effects.md §4.11): its branch skills' recipes, which take their place in
+// The Pack's casts (docs/content/skill-effects.md §4.12): its branch skills' recipes, which take their place in
 // skill-vfx.ts's table. Warm grass green, many small paw prints and loose quick strokes. What Fan Out's whistle does to
 // the pack is drawn from the stance the sim tells (tamer-pack.ts), as the Lash and a dry Rapport change it too.
 import { FX_COLORS } from './pencil-fx';

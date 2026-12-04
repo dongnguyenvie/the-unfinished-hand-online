@@ -1,4 +1,4 @@
-// The Great Beast's own shapes (docs/content/skill-effects.md §4.11), on the effect page `tamer` (§6.5): one heavy hand
+// The Great Beast's own shapes (docs/content/skill-effects.md §4.12), on the effect page `tamer` (§6.5): one heavy hand
 // with thick charcoal, dark brown and amber. A ram's skid mark, the ink splash under what it knocks down (and what the
 // beast bursts into when it falls in its Tamer's place), the half-ring on each end of Back to Back, the pale line that
 // runs from the fallen beast into the hero, and the mark under a hero whose beast is gone.

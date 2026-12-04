@@ -1,4 +1,4 @@
-// What the three Tamer branches' marks share (docs/content/skill-effects.md §4.11): the host the zone gives them, whose
+// What the three Tamer branches' marks share (docs/content/skill-effects.md §4.12): the host the zone gives them, whose
 // a mark is, which branch each avatar is seen to be, the companions in view, who is Pointed, the pack's stance, and one
 // record of particle options. Everything is made once: a frame or an event allocates nothing.
 import { content, story } from '@repo/contract';

@@ -1,4 +1,4 @@
-// Every icon of the Tamer's branches, a file a branch (docs/content/skill-effects.md §4.11).
+// Every icon of the Tamer's branches, a file a branch (docs/content/skill-effects.md §4.12).
 import { BEAST_ICONS } from './tamer-beast-icons';
 import { LASH_ICONS } from './tamer-lash-icons';
 import { PACK_ICONS } from './tamer-pack-icons';

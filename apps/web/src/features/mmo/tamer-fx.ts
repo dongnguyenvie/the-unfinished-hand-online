@@ -1,4 +1,4 @@
-// The marks of the Tamer's branches that a cast recipe cannot draw (docs/content/skill-effects.md §4.11): here what all
+// The marks of the Tamer's branches that a cast recipe cannot draw (docs/content/skill-effects.md §4.12): here what all
 // three share, who is Pointed, a Tandem blow landing and an enemy Tamer's blow; a file a branch for the rest
 // (tamer-pack.ts, tamer-beast.ts, tamer-lash.ts). The zone hands everything to this one. The Pointed foe, a Tandem blow,
 // a turned foe, a beast that falls in its owner's place and the pack's stance come in the sim's `PackSign` event.

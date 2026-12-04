@@ -1,4 +1,4 @@
-// The Lead-Lash's casts (docs/content/skill-effects.md §4.11): its branch skills' recipes, which take their place in
+// The Lead-Lash's casts (docs/content/skill-effects.md §4.12): its branch skills' recipes, which take their place in
 // skill-vfx.ts's table. Pewter and rust, a whip, hooks and taut lead-grey lines. What stands on a held foe or runs
 // along a lead (the knot, the turned eyes, the ring of whip strokes, the cords of The Whole String, the dust where a
 // reel lands) is tamer-lash.ts's, which knows the lines.

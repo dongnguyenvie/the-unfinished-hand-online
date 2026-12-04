@@ -1,4 +1,4 @@
-// The Great Beast's casts (docs/content/skill-effects.md §4.11): its branch skills' recipes, which take their place in
+// The Great Beast's casts (docs/content/skill-effects.md §4.12): its branch skills' recipes, which take their place in
 // skill-vfx.ts's table. Dark brown and amber, one heavy hand with thick charcoal. The ram's skid marks and splashes, Back
 // to Back's half-rings and the beast that falls in its Tamer's place are not casts' own: apps/web tamer-beast.ts.
 import { FX_COLORS } from './pencil-fx';

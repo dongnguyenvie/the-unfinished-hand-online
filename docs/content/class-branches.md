@@ -292,8 +292,7 @@ The texts above are the design. `content/` and the skill panel have the numbers;
   Resonance, Grounded Nib.
 - **Balance** moved several first guesses, Flame Wreath's coefficient most (1.1 to 0.4): see [balance.md](balance.md).
 - **Old saves:** the Emberwright's tree version is 7, as the Warden's.
-- **Not drawn yet:** nibs and Frost Rules are drawn as the fire lines of the branch layer; the new skills use existing icons,
-  effects and sounds.
+- **Drawn:** nibs, cold lines, the Kiln's door, icons and sounds are in [skill-effects.md §4.11](skill-effects.md).
 
 ## Strider — Du Hiệp (Breath / Hơi Sức)
 
@@ -532,7 +531,7 @@ The texts above are the design. `content/` and the skill panel have the numbers;
   the Great Beast does let the other animals go, as the one beast fills the roster.
 - **Wanderers and bots** of the class start with the Lash and the Mastiff, both trunk, and need nothing new.
 
-**Drawn and heard** as below ([skill-effects.md §4.11](skill-effects.md) has what is drawn for each, and what the client
+**Drawn and heard** as below ([skill-effects.md §4.12](skill-effects.md) has what is drawn for each, and what the client
 guesses). The tether lines, the ram's lane, the stance badge and the pack's one life bar were drawn before.
 
 | Skill | Look | Sound |

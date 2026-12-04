@@ -1,4 +1,4 @@
-// The three colour families of the Tamer's branches (docs/content/skill-effects.md §4.11), apart from the shapes so that
+// The three colour families of the Tamer's branches (docs/content/skill-effects.md §4.12), apart from the shapes so that
 // both the shapes and the recipes can name them. The Pack is warm grass green, the Great Beast dark brown and amber, the
 // Lead-Lash pewter and rust. An enemy's is always the same dark red.
 import type { Vec3 } from './pencil-types';

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use rb_sim_content::ContentDb;
-use rb_sim_content::combat::Effect;
+use rb_sim_content::combat::{Effect, ResourceRule};
 use rb_sim_content::ids::{ClassId, QuestId};
 use rb_sim_content::quests::{
     Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
@@ -148,12 +148,22 @@ export interface StoryTreeNode {
 }
 /** A class branch (`content/branches.json`): its class row, its basic attack and the skill open with it before the
  *  choice (skill rows). `resource` is set when the branch has its own resource rules: the bar's line and the overflow
- *  status, as in `CLASS_RESOURCE`. */
+ *  status, as in `CLASS_RESOURCE`, and what the HUD works out from them: the share of life a cast burns while
+ *  overflowing and its growth a cast, the share of life a held overflow ends at (0: it is not held), and the damage a
+ *  vented point adds to the next cast of another element, up to `ventMax`. */
 export interface StoryBranch {
   cls: number;
   basic: number;
   first: number;
-  resource: { mark: number; overflow: number } | null;
+  resource: {
+    mark: number;
+    overflow: number;
+    burn: number;
+    burnStep: number;
+    holdAt: number;
+    ventPer: number;
+    ventMax: number;
+  } | null;
 }
 /** When branches open, and how many skills of the second one the bar holds. */
 export interface StoryBranchRules {
@@ -953,7 +963,32 @@ pub fn emit(db: &ContentDb) -> String {
         .map(|b| {
             let resource = b.resource_rules.as_deref().map(|rules| {
                 let (mark, overflow) = crate::ts::resource_marks(rules);
-                json!({ "mark": mark, "overflow": overflow })
+                let (mut burn, mut step, mut hold, mut per, mut max) = (0.0, 0.0, 0.0, 0.0, 0.0);
+                for rule in rules {
+                    match *rule {
+                        ResourceRule::Overflow { burn: of, .. } => burn = of,
+                        ResourceRule::OverheatHold {
+                            end_at_hp,
+                            burn_step,
+                            ..
+                        } => (hold, step) = (end_at_hp, burn_step),
+                        ResourceRule::VentBoost {
+                            per_point,
+                            max: most,
+                        } => (per, max) = (per_point, most),
+                        _ => {}
+                    }
+                }
+                let round = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
+                json!({
+                    "mark": mark,
+                    "overflow": overflow,
+                    "burn": round(burn),
+                    "burnStep": round(step),
+                    "holdAt": round(hold),
+                    "ventPer": round(per),
+                    "ventMax": round(max),
+                })
             });
             json!({
                 "cls": b.class.0,

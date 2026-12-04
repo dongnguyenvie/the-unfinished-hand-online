@@ -2,7 +2,7 @@
 
 ## Class branches, the Tamer's effects (2026-12-04)
 
-Part of issue 403 ([skill-effects.md §4.11](content/skill-effects.md#411-the-tamers-branches)).
+Part of issue 403 ([skill-effects.md §4.12](content/skill-effects.md#412-the-tamers-branches)).
 
 - **One new zone event, 53 `PackSign`** ([mmo.md](specs/mmo.md) §15.17), not client guesses. Who is Pointed, a Tandem
   blow, a turned foe, a beast that falls in its Tamer's place and the pack's stance must be read in a fight, and nothing
@@ -12,6 +12,20 @@ Part of issue 403 ([skill-effects.md §4.11](content/skill-effects.md#411-the-ta
   `skill-vfx.ts`, where the trunk's stay.
 - **The Pointed mark, the Tandem blow and an enemy's ring are one layer for all three**, in the branch's colour: they mean
   the same whoever draws them.
+## Class branches, the Emberwright as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the Storm-Nib
+([skill-effects.md §4.11](content/skill-effects.md)).
+
+- **The resource switches go to their owner** (6 bytes in `PURSUIT`, [mmo.md §15.14](specs/mmo.md)) instead of a client copy of
+  the rules: a count kept from casts alone drifts on a beat across a Frost Rule, on an interrupted cast and on a reconnect.
+- **The branch's burn, floor and vent numbers reach the web** through the content generator (`BRANCHES[].resource`), so the plate
+  never repeats them by hand.
+- **What no event tells is read from the picture, and may miss:** a foe crossing a Frost Rule (it deals no damage), the Chill or
+  Freeze Hammer-Tap eats, and a charge cut short (the caster's pose). Another player's Overheat and Temper are not shown.
+- **One glyph file** (`ember-glyphs.ts`), on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): 24 shapes
+  are more than a page holds. A branch stays whole on one: the Kiln and the Storm-Nib on `emberwright`, Frost-Ink on
+  `emberwright-2`.
 
 ## Class branches, the Tamer (2026-12-04)
 

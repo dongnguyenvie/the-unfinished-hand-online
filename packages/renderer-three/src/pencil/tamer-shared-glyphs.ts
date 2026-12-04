@@ -1,4 +1,4 @@
-// The marks every Tamer branch shares (docs/content/skill-effects.md §4.11): who is Pointed, a Tandem blow landing, and
+// The marks every Tamer branch shares (docs/content/skill-effects.md §4.12): who is Pointed, a Tandem blow landing, and
 // the ring of an enemy Tamer's blow. All on the effect page `tamer` (vendor/gfx/passes/fx.js, skill-effects.md §6.5).
 //
 // A held quad (`put`) carries what its shape needs in `vParams.y`; a particle's shape reads `life`.

@@ -1,4 +1,4 @@
-// The Great Beast's marks (docs/content/skill-effects.md §4.11). The host and what the branches share: tamer-kit.ts.
+// The Great Beast's marks (docs/content/skill-effects.md §4.12). The host and what the branches share: tamer-kit.ts.
 // What a cast recipe cannot draw: the skid marks a ram leaves as the beast charges and the ink splash under each foe it
 // knocks down, the half-ring on both ends of Back to Back and its flash when a blow is split, the beast that bursts into
 // ink in its Tamer's place with a pale line running back into the hero, and the mark under a hero whose beast is gone.

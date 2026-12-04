@@ -1,4 +1,4 @@
-// The Lead-Lash's marks as icons (docs/content/skill-effects.md §4.11), by content key: they take their place among
+// The Lead-Lash's marks as icons (docs/content/skill-effects.md §4.12), by content key: they take their place among
 // skill-icons.ts's own. Drawn in a 40 by 40 box, in the same pen frame; `c` is the pencil of the row's element. Pewter
 // and rust with brown ink: a slip knot, scribbled eyes, chevrons on a cord, five cords from one knot, a hand in a loop.
 const PEWTER = '#70788a';

@@ -1,4 +1,4 @@
-// The Lead-Lash's own shapes (docs/content/skill-effects.md §4.11), on the effect page `tamer` (§6.5): the knot a lead
+// The Lead-Lash's own shapes (docs/content/skill-effects.md §4.12), on the effect page `tamer` (§6.5): the knot a lead
 // ends in, the chevrons along a cord, the scribbled eyes of a turned foe, the jagged stroke to the one it goes for and
 // the ring of whip strokes. The cords themselves are tether-lines.ts's. Rope, hooks and hard points, so they are told
 // apart without colour.

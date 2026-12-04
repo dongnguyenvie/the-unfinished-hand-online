@@ -1,4 +1,4 @@
-// The Pack's own shapes (docs/content/skill-effects.md §4.11), on the effect page `tamer` (§6.5): a paw print, the marks
+// The Pack's own shapes (docs/content/skill-effects.md §4.12), on the effect page `tamer` (§6.5): a paw print, the marks
 // of the pack's stance on the ground and the ink arrows of its whistle. Out is loose and open, with paws that point away;
 // in is tight and closed, with all that points inward: the two are told apart by shape, not by colour.
 //

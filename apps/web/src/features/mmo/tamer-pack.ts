@@ -1,4 +1,4 @@
-// The Pack's marks (docs/content/skill-effects.md §4.11), above all the pack out or in: the ink arrows of the whistle
+// The Pack's marks (docs/content/skill-effects.md §4.12), above all the pack out or in: the ink arrows of the whistle
 // (from the Tamer to each companion as it runs out, or from each companion onto the Pointed foe as it folds in), the
 // mark under each companion while a stance holds, the ring of paws round the prey of a closed pack, its flicker as the
 // own Rapport runs dry, the paws scattered when a shared life bar empties, and Fan Out's glow when there is enough to

@@ -1,4 +1,4 @@
-// The Lead-Lash's marks (docs/content/skill-effects.md §4.11). The host and what the branches share: tamer-kit.ts. The
+// The Lead-Lash's marks (docs/content/skill-effects.md §4.12). The host and what the branches share: tamer-kit.ts. The
 // cords are drawn already (tether-lines.ts); here is what a player reads off them: the knot at the far end and at a full
 // hand, an enemy's barbs, the creak near the break, when a lead can be reeled in, who was set on whom, and what the
 // whip, the reel and The Whole String draw along or round them. The eyes and the stroke come from the sim's `PackSign`

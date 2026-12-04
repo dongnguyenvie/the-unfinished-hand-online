@@ -1,4 +1,4 @@
-// The Tamer's branch mechanics as a player sees them (docs/content/skill-effects.md §4.11, issue #403): who is Pointed,
+// The Tamer's branch mechanics as a player sees them (docs/content/skill-effects.md §4.12, issue #403): who is Pointed,
 // the pack out and in and falling together; the ram, Back to Back's split blows, a Tandem blow and the beast falling in
 // its Tamer's place (played as the sim's events: a blow that takes a whole life is not to be had on demand); The Lead, Set Them On, Whipcrack and Reel In along it and The Whole String; another Tamer's marks,
 // as a stranger's and as an enemy's; and the skill panel of each branch. Frames of each as JPEG, and the step's report
