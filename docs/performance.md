@@ -75,6 +75,28 @@ drawing four frames a second, so **they load the GPU and CPU of the measured pag
   was not measured.
 - **Not measured:** this fight at phone size, on a phone, or on a weaker GPU than the M4's.
 
+## Shorter cold loading on Windows (issue 429, 2026-12-04)
+
+**Machine and method** as the section below (production bundle under `vite preview`, headed Chrome on the Radeon 780M,
+1600 × 900, shaders made new for cold visits). Base `816a36c4` (the fenced loading screen) against step 1, which makes
+no raymarched program for a figure whose meshes replace it (client.md §12.3). Five pairs each, in turn, on a machine
+quiet at the start; another agent's run started near the end of each set. Seconds, median (range).
+
+| Cold first visit | Loading screen gone, and playable | Longest frame after it | Longest frame under it |
+| --- | --- | --- | --- |
+| base | 55.8 (50.2–60.1) | none over 0.5, 5 of 5 | 4.6 (4.2–5.8) |
+| step 1 | **36.2** (30.8–42.4) | none over 0.5 in 4, one of 0.6 | 3.5 (2.9–4.8) |
+
+| Return visit (profile closed and opened again) | Loading screen gone | Longest frame after it |
+| --- | --- | --- |
+| base | 42.3 (41.8–43.7) | none |
+| step 1 | **26.3** (19.8–27.5) | none |
+
+A traced cold visit of step 1 made raymarched programs for the story's objects and marks, `cragling`, `blot_thief` and
+`draftsword` (their meshes are left out, `RAYMARCHED_ONLY`) and `shellsnap` (its meshes did not hold a raised guard);
+every other figure of the start zone was drawn by its meshes only. With `?meshfigs=0` every figure's program was made,
+as before.
+
 ## The frozen frame after the loading screen (issue 429, 2026-12-04)
 
 **Machine:** GEEKOM A8 MAX, Ryzen 9 8945HS, Radeon 780M, Windows 11 Pro 26200, Chrome on ANGLE D3D11, headed. The

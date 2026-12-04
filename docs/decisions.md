@@ -1,5 +1,15 @@
 # Decisions
 
+## Windows makes no raymarched program where meshes replace it (issue 429, 2026-12-04)
+
+A cold first visit still held a loading screen of about 55 s, much of it first draws of raymarched figure programs
+that the figure meshes replace ([performance](performance.md#shorter-cold-loading-on-windows-issue-429-2026-12-04)).
+
+- **Only on ANGLE D3D11 with the figures as meshes.** Phones, the Macs and `?meshfigs=0` are as they were.
+- **A figure waits for its meshes, left out, rather than be raymarched meanwhile.** The title's hero is behind the
+  loading screen then. The wait ends in the raymarched figure only if the meshes fail or their files take over 30 s.
+- **Raymarched programs stay for figures without meshes**, and for states no model holds, made when first needed.
+
 ## Class branches, the Strider as the player sees it (2026-12-04)
 
 Part of issue 403: the effects, icons and sounds of the Needle, the Wind-Bow and the Bramble, and legs that follow the way
