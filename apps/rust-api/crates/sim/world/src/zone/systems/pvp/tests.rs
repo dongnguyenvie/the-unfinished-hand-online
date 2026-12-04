@@ -443,3 +443,62 @@ fn killing_a_wanderer_costs_points_and_pays_nothing() {
     assert!(!w.avatars.life[b].dead);
     assert!(!can_damage(&w, p, b));
 }
+
+#[test]
+fn a_wanderer_takes_a_duel_and_never_asks_for_one() {
+    let (mut w, s) = arena(3);
+    let (p, b, b2) = (s[0], s[1], s[2]);
+    bot(&mut w, b);
+    bot(&mut w, b2);
+    // Below the level of open PvP too, and with the player in Peace.
+    for a in [p, b] {
+        w.avatars.sheet[a].level = 5;
+    }
+    for asked in [p, b2] {
+        invite(&mut w, b, asked);
+        assert_eq!(w.pvp.per[b].duel.phase, DuelPhase::None);
+    }
+    invite(&mut w, p, b);
+    assert!(!can_damage(&w, p, b));
+    answer(&mut w, b, p, true);
+    assert_eq!(w.pvp.per[b].duel.phase, DuelPhase::Countdown);
+    for _ in 0..(DUEL_COUNTDOWN_S / w.dt) as usize + 2 {
+        w.tick();
+    }
+    assert!(can_damage(&w, p, b) && can_damage(&w, b, p));
+    assert!(!can_damage(&w, b2, p) && !can_damage(&w, p, b2));
+    for _ in 0..200 {
+        hit_avatar(&mut w, p, b, 1.0e6, Element::Physical, &[], 1.0, 0.0);
+        if w.pvp.per[b].duel.phase == DuelPhase::None {
+            break;
+        }
+    }
+    assert!(!w.avatars.life[b].dead && w.avatars.life[b].hp == 1.0);
+    assert_eq!((points(&w, p), w.pvp.per[p].aggressor), (0, 0.0));
+    assert!(w.pvp.kills.is_empty() && w.drops.list.is_empty());
+    // Over: it has nobody to hit back at.
+    assert!(!can_damage(&w, p, b) && !can_damage(&w, b, p));
+}
+
+#[test]
+fn a_duel_with_a_wanderer_ends_when_the_player_leaves_and_a_scraper_takes_none() {
+    let (mut w, s) = arena(3);
+    let (p, b, c) = (s[0], s[1], s[2]);
+    bot(&mut w, b);
+    let scraper = PvpRestore {
+        key: 900,
+        wanderer: true,
+        scraper: true,
+        ..PvpRestore::default()
+    };
+    w.set_pvp(c as u16, &scraper);
+    invite(&mut w, p, c);
+    answer(&mut w, c, p, true);
+    assert_eq!(w.pvp.per[c].duel.phase, DuelPhase::None);
+    answer(&mut w, c, p, false);
+    invite(&mut w, p, b);
+    answer(&mut w, b, p, true);
+    assert_eq!(w.pvp.per[b].duel.phase, DuelPhase::Countdown);
+    w.leave(p as u16);
+    assert_eq!(w.pvp.per[b].duel.phase, DuelPhase::None);
+}

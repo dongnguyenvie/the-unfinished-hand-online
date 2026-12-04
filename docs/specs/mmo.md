@@ -1419,8 +1419,7 @@ no wanderer code path beyond the rules below.
   and a bye at logoff. A whisper, or a Say line that names it, gets a short reply 3 to 10 s later 70 % of the time,
   at most one answer per 45 s and never to the same player twice in a row.
 - **Out of the economy and the rankings.** The sim refuses a wanderer the market and stash clerk, opening a trade,
-  and duels and vendettas either way (`pvp::wanderer`). A duel invite to a wanderer is
-  declined after a few seconds, sometimes with a line; a trade request gets a line 40 % of the time and no table. It
+  asking for a duel, and vendettas either way (`pvp::wanderer`); a trade request gets a line 40 % of the time and no table. It
   never answers a party invite. Ladders, season standings and the house cup leave `wanderer` characters out.
 - **Open PK** (the owner, 2026-12-05). A player in **Free-kill** may hurt a wanderer as a player in Peace: both at level
   20, the area's policy, respawn protection and the party count. No other mode, vendetta, war or arena reaches one. The
@@ -1430,6 +1429,13 @@ no wanderer code path beyond the rules below.
   (`pvp::STRIKE_BACK_S`), under the same checks; the service lets go when that player is down, in a safe area, out of
   sight or 25 m away (`rivals`). What it makes a red name drop is public at once. It stands up as any hero does and goes
   on.
+- **Duels** (the owner, 2026-12-05). A wanderer never asks, and takes about half of the duels it is asked to, at any
+  level and place where players may duel (§15). The service rolls once per invite (`rivals`) and answers 2 to 6 s later;
+  the same player gets the same answer for 10 min. It ends a fight with a monster first (25 s at most; one it only walks to it leaves) and walks up
+  to the one who asked. It turns a duel down under 60 % life or while a player fights it, does not answer while it logs
+  off, and lets a quarter of those it would not take run out. It stands through the countdown and fights with bar slots
+  0 and 1, with no tonic. Every rule of a duel holds (the ring, 1 hp, a partner who leaves), and a duel pays nobody, as
+  between players. A Scraper turns every duel down.
 - **Reset.** When a slot's oldest character is older than `WANDERERS_RESET_S` (3 days), the next session first calls
   `POST /v1/internal/wanderers/reset`, which purges every character of that account and all they own (refused while
   one is online), and makes a new one with a new name from `content/wanderers/names.json`.

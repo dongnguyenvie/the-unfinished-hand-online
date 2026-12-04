@@ -1262,7 +1262,7 @@ pub(crate) fn place_refusal(w: &ZoneWorld, a: usize) -> u8 {
 }
 
 fn invite(w: &mut ZoneWorld, a: usize, b: usize) {
-    // A wanderer never asks; asking one goes through and is never accepted (issue 116).
+    // A wanderer never asks; asking one goes through (§11.7), and a Scraper never accepts.
     if a == b || wanderer(w, a) || !available(w, b) || !in_reach(w, a, b, DUEL_RANGE) {
         return refuse(w, a, refused::TARGET);
     }
@@ -1291,7 +1291,7 @@ fn answer(w: &mut ZoneWorld, b: usize, a: usize, accept: bool) {
     let invited = available(w, a)
         && w.pvp.per[a].duel.phase == DuelPhase::Invited
         && w.pvp.per[a].duel.with == b as u16;
-    if !invited || accept && (wanderer(w, a) || wanderer(w, b)) {
+    if !invited || accept && (wanderer(w, a) || scrapers::is(w, b)) {
         return refuse(w, b, refused::TARGET);
     }
     if !accept {

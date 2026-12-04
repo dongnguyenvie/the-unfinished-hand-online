@@ -160,7 +160,7 @@ real players are (`GET /v1/internal/wanderers/demand`), and keeps `WANDERERS_PER
 overworld zone that has one, near their level and place, `WANDERERS_MAX` in all; with nobody online, none
 play. Each one is an account of its own (the reserved username `wanderer.<slot>`, which no player can take, and
 `characters.wanderer`, never sent to a client), signs in, enters and plays through the same API and socket as the web client. They never trade,
-list, mail, duel or flag for PvP (a player in Free-kill may hurt one, and it hits back), and they are left out of every ladder and standing (mmo.md §11.7).
+list, mail, ask for a duel (they take some) or flag for PvP (a player in Free-kill may hurt one, and it hits back), and they are left out of every ladder and standing (mmo.md §11.7).
 
 | Variable | Default | Meaning |
 |---|---|---|

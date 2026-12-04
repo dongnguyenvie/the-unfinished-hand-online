@@ -17,6 +17,10 @@ loses it as designed, in every class. Four other things looked like the bug:
   back 6 s after the last hit. Nothing but the small "Absorbed" numbers said so. The numbers stay (the owner's to
   change); the target frame tells. The flag is the bit of `SAFE`, which only avatars set, so the wire layout is the same
   and an older web client ignores it.
+- **Wanderers take duels**, about half of the invites (the owner, the same day). The die is the service's: the sim only
+  lets a plain wanderer accept, so every other duel rule is the players'. The answer is remembered by the player's name
+  for 10 min, or asking again would be a second roll. It fights as it hits back, by the place the other stands on, as the
+  web client does, and drinks no tonic in a duel so that an equal player can win.
 
 ## The new strokes are on every figure (2026-12-05)
 
@@ -4436,7 +4440,7 @@ docs/deploy.md (Wanderers).
   `WANDERERS_KEY` and answer 404 without it. `characters.wanderer` (an additive migration) is read only on the
   server: no DTO the web client sees carries it, so a player cannot tell from the wire.
 - **Kept out of the economy and the rankings in the rules, not only in the bot.** The sim refuses a wanderer the
-  market and stash clerk, trades, duels, vendettas and PvP damage either way (since 2026-12-05 Free-kill hurts one); ladders, season standings, the house
+  market and stash clerk, trades, duels, vendettas and PvP damage either way (since 2026-12-05 Free-kill hurts one, and it takes some duels); ladders, season standings, the house
   cup and the demand read leave the flag out. The bot itself never mails, lists or invites. A request to it gets a
   short decline from the pool, or no answer, as a busy player would.
 - **Chat is data, rare, and turn-based per zone.** The lines are `content/wanderers/<lang>.json` (Vietnamese

@@ -3,13 +3,13 @@
 //! their level, then the full `ZoneClient` over a real WebSocket as `rb_bin_loadbot` drives it,
 //! with a brain that plays like a quiet player: hunts the monsters around, picks up its own
 //! loot, rests, walks between spots, talks to the NPCs it passes (takes and hands in bounties),
-//! says a line now and then and answers a whisper or turns down a duel the way a person would.
+//! says a line now and then and answers a whisper or a duel invite the way a person would.
 //! A Scraper (mmo.md §11.9) is the same session and calm loop with a [`Hunter`] on top, and says
 //! none of those lines but its own.
 //!
-//! A player in Free-kill may hurt it, and it hits back ([`crate::rivals`]).
+//! A player in Free-kill may hurt it, and it hits back; it takes some duels ([`crate::rivals`]).
 //!
-//! It never trades, lists, mails, duels or turns PK; the zone sim refuses those for a wanderer
+//! It never trades, lists, mails, asks for a duel or turns PK; the zone sim refuses those for a wanderer
 //! anyway (`PvpSlot::wanderer`). Party and guild invites are REST and simply run out.
 
 use std::sync::Arc;
@@ -17,12 +17,12 @@ use std::sync::Arc;
 use bytes::Bytes;
 use futures_util::SinkExt;
 use rb_sim_netcode::zone::{
-    ActionOp, PvpAction, ZKind, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneWelcome,
+    ActionOp, ZKind, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneWelcome,
 };
 use rb_sim_netcode::{Chat, ChatChannel, InputFrame, MsgTag, decode_control, peek_tag};
+use rb_sim_world::zone::ZoneEventKind;
 use rb_sim_world::zone::systems::pvp::duel_code;
 use rb_sim_world::zone::systems::trade::trade_event;
-use rb_sim_world::zone::{ZoneEventKind, event_flags};
 use tokio::sync::watch;
 use tokio::time::{Duration, Instant};
 use tokio_tungstenite::connect_async_with_config;
@@ -37,7 +37,7 @@ use crate::director::{Shared, Target};
 use crate::hunter::{self, Hunter};
 use crate::levels::{Held, Plan};
 use crate::pool::{Kind, Lang};
-use crate::rivals::{self, Rivals};
+use crate::rivals::{self, Blow, Rivals};
 use crate::rng::Rng;
 use crate::ws::{CONNECT_TIMEOUT, Ws, next_binary};
 
@@ -136,7 +136,7 @@ pub enum Mode {
 enum Later {
     Whisper { to: [u8; 16] },
     SayReply,
-    DeclineDuel { from: u16, say: bool },
+    DeclineDuel { from: u16 },
     DeclineTrade,
 }
 
@@ -163,6 +163,8 @@ pub struct Mind {
     next_visit_us: u64,
     pub target: Option<(u16, u8)>,
     next_cast_us: u64,
+    /// The last blow between it and a monster.
+    pub blow_us: u64,
     next_second_us: u64,
     next_potion_us: u64,
     drops: [u32; OWN_DROPS],
@@ -257,6 +259,7 @@ impl Mind {
             next_visit_us,
             target: None,
             next_cast_us: 0,
+            blow_us: 0,
             next_second_us: 0,
             next_potion_us: 0,
             drops: [0; OWN_DROPS],
@@ -282,6 +285,13 @@ impl Mind {
     /// In a fight with a player: it does not log off of its own.
     fn engaged(&self) -> bool {
         self.rivals.engaged() || self.hunter.as_ref().is_some_and(Hunter::engaged)
+    }
+
+    /// A line that turns something down, near by (Say).
+    pub fn say_decline(&mut self, cast: &Cast, client: &mut ZoneClient) {
+        if let Some(l) = self.line(cast, Kind::Decline) {
+            send_line(client, &self.name, ChatChannel::Say, None, l);
+        }
     }
 
     /// The next blow comes a moment from now.
@@ -950,12 +960,12 @@ fn read_events(client: &mut ZoneClient, mind: &mut Mind, now: u64) {
         let Some(&e) = client.events().get(i) else {
             break;
         };
-        if e.kind == ZoneEventKind::Damage as u8
-            && e.other == own
-            && e.actor != own
-            && e.flags & event_flags::FROM_AVATAR != 0
-        {
-            rivals::struck(mind, e.actor, now);
+        if e.kind == ZoneEventKind::Damage as u8 {
+            match rivals::blow(e.flags, e.actor, e.other, own) {
+                Some(Blow::Player(foe)) => rivals::struck(mind, foe, now),
+                Some(Blow::Monster) => mind.blow_us = now,
+                None => {}
+            }
         } else if e.kind == ZoneEventKind::Kill as u8 && e.actor == own {
             mind.kills = mind.kills.saturating_add(1);
             let at = client.predictor().drawn();
@@ -976,11 +986,17 @@ fn read_events(client: &mut ZoneClient, mind: &mut Mind, now: u64) {
         } else if e.kind == ZoneEventKind::Duel as u8
             && e.value == duel_code::INVITED
             && e.other == own
+            && mind.hunter.is_none()
+        {
+            rivals::invited(client, mind, e.actor, now);
+        } else if e.kind == ZoneEventKind::Duel as u8
+            && e.value == duel_code::INVITED
+            && e.other == own
             && mind.later.is_none()
         {
-            let say = mind.rng.chance(0.5);
+            // A Scraper turns it down.
             mind.later = Some((
-                Later::DeclineDuel { from: e.actor, say },
+                Later::DeclineDuel { from: e.actor },
                 now + mind.rng.between(2_000_000, 6_000_000),
             ));
         } else if e.kind == ZoneEventKind::Hunt as u8 && e.other == own {
@@ -1059,12 +1075,18 @@ fn think(sh: &Shared, cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now
     if mind.hunter.is_none() {
         chat(cast, client, mind, own, me, now);
     }
-    // A drink when the fight goes badly.
-    if health < POTION_AT && now >= mind.next_potion_us && client.owner().potions > 0 {
+    // A drink when the fight goes badly, and never in a duel.
+    if health < POTION_AT
+        && !mind.rivals.duelling()
+        && now >= mind.next_potion_us
+        && client.owner().potions > 0
+    {
         mind.next_potion_us = now + POTION_EVERY_US;
         client.send_action(ActionOp::Potion { tonic: 0 });
     }
-    if hunter::think(sh, cast, client, mind, me, now) || rivals::think(sh, client, mind, me, now) {
+    if hunter::think(sh, cast, client, mind, me, now)
+        || rivals::think(sh, cast, client, mind, me, now)
+    {
         return;
     }
     match mind.mode {
@@ -1152,20 +1174,8 @@ fn answer(cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
                 send_line(client, &mind.name, ChatChannel::Say, None, l);
             }
         }
-        Later::DeclineDuel { from, say } => {
-            client.send_action(ActionOp::Pvp(PvpAction::DuelAnswer {
-                from,
-                accept: false,
-            }));
-            if say && let Some(l) = mind.line(cast, Kind::Decline) {
-                send_line(client, &mind.name, ChatChannel::Say, None, l);
-            }
-        }
-        Later::DeclineTrade => {
-            if let Some(l) = mind.line(cast, Kind::Decline) {
-                send_line(client, &mind.name, ChatChannel::Say, None, l);
-            }
-        }
+        Later::DeclineDuel { from } => rivals::decline(cast, client, mind, from),
+        Later::DeclineTrade => mind.say_decline(cast, client),
     }
 }
 
@@ -1259,6 +1269,8 @@ fn fight(
     });
     let target = match current {
         Some(t) => Some(t),
+        // It is about to take a duel.
+        None if mind.rivals.accepting().is_some() => None,
         None => {
             let pick = client
                 .replica()
