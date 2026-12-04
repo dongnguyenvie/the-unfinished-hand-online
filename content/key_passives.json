@@ -2,20 +2,25 @@
   {
     "id": "unbroken",
     "class": "warden",
+    "branch": "wall",
     "icon": "shield",
     "effects": [
       {
         "stat": {
-          "stat": "holdDecay",
-          "value": 1,
-          "when": "barrier"
+          "stat": "barrierAdds",
+          "value": 0.4
         }
       },
       {
         "stat": {
-          "stat": "tauntedLess",
-          "value": 0.2,
-          "when": "barrier"
+          "stat": "barrierPvp",
+          "value": 0.2
+        }
+      },
+      {
+        "stat": {
+          "stat": "healLess",
+          "value": 0.5
         }
       }
     ]
@@ -23,91 +28,75 @@
   {
     "id": "bloodrage",
     "class": "warden",
+    "branch": "debt_ledger",
     "icon": "drop",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "spread": {
-                "status": "bleed",
-                "count": 3,
-                "radius": 5
-              }
-            }
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "id": "wrath",
-    "class": "warden",
-    "icon": "flame",
-    "effects": [
-      {
         "param": {
-          "skill": "cleave",
-          "key": "consume",
+          "tag": "basic",
+          "key": "generate",
           "op": "set",
-          "value": 999
-        }
-      },
-      {
-        "param": {
-          "skill": "cleave",
-          "key": "perUnit",
-          "op": "set",
-          "value": 0.01
+          "value": 0
         }
       },
       {
         "param": {
           "skill": "reaping",
-          "key": "consume",
+          "key": "cashGen",
           "op": "set",
-          "value": 999
+          "value": 6
         }
       },
       {
         "param": {
           "skill": "reaping",
-          "key": "perUnit",
+          "key": "cashGenMax",
           "op": "set",
-          "value": 0.01
+          "value": 60
         }
       },
       {
         "param": {
-          "skill": "pyreline",
-          "key": "consume",
+          "skill": "call_in",
+          "key": "cashGen",
           "op": "set",
-          "value": 999
+          "value": 6
         }
       },
       {
         "param": {
-          "skill": "pyreline",
-          "key": "perUnit",
+          "skill": "call_in",
+          "key": "cashGenMax",
           "op": "set",
-          "value": 0.01
+          "value": 60
         }
       },
       {
         "param": {
-          "skill": "whirl",
-          "key": "duration",
+          "skill": "page_ripper",
+          "key": "cashGen",
           "op": "set",
-          "value": 30
+          "value": 6
         }
       },
       {
         "param": {
-          "skill": "whirl",
-          "key": "perUnit",
+          "skill": "page_ripper",
+          "key": "cashGenMax",
           "op": "set",
-          "value": 0.01
+          "value": 60
+        }
+      },
+      {
+        "stat": {
+          "stat": "tallyHold",
+          "value": 15
+        }
+      },
+      {
+        "stat": {
+          "stat": "tallyMove",
+          "value": 6
         }
       }
     ]
@@ -115,45 +104,63 @@
   {
     "id": "conflagration",
     "class": "emberwright",
+    "branch": "kiln",
     "icon": "flame",
     "effects": [
       {
-        "stat": {
-          "stat": "overflowSeconds",
-          "value": 2
+        "param": {
+          "skill": "cinderling",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "overflowBurnLess",
-          "value": 0.5
+        "param": {
+          "skill": "flamewreath",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "dmgFire",
-          "value": 0.25,
-          "more": true,
-          "when": "resource_full"
-        }
-      }
-    ]
-  },
-  {
-    "id": "overflow",
-    "class": "emberwright",
-    "icon": "orb",
-    "effects": [
-      {
-        "stat": {
-          "stat": "ventAtFull",
-          "value": 50
+        "param": {
+          "skill": "emberstep",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "stat": {
-          "stat": "ventNova",
-          "value": 2
+        "param": {
+          "skill": "inkfall",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "vent",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "crackle_glaze",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "firestorm",
+          "key": "hotTick",
+          "op": "set",
+          "value": 1
         }
       }
     ]
@@ -161,25 +168,37 @@
   {
     "id": "shatter",
     "class": "emberwright",
+    "branch": "frost_ink",
     "icon": "snow",
     "effects": [
       {
         "stat": {
-          "stat": "ventFreezeAt",
-          "value": 40
-        }
-      },
-      {
-        "stat": {
-          "stat": "ventFreeze",
+          "stat": "neverOverheat",
           "value": 1
         }
       },
       {
         "stat": {
-          "stat": "dmgVsFrozen",
-          "value": 0.25,
-          "more": true
+          "stat": "alternateWindow",
+          "value": 4
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateTarget",
+          "value": 3
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateFreeze",
+          "value": 2
+        }
+      },
+      {
+        "stat": {
+          "stat": "alternateIcd",
+          "value": 6
         }
       }
     ]
@@ -187,18 +206,45 @@
   {
     "id": "precision",
     "class": "strider",
+    "branch": "wind_bow",
     "icon": "eye",
     "effects": [
       {
-        "stat": {
-          "stat": "steadyCritMore",
-          "value": 0.4
+        "param": {
+          "skill": "arrowfan",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "piercingshot",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "folded_arrow",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
+        }
+      },
+      {
+        "param": {
+          "skill": "longdraw",
+          "key": "loadRun",
+          "op": "set",
+          "value": 14
         }
       },
       {
         "stat": {
-          "stat": "steadyAt",
-          "value": 0.7
+          "stat": "steadyCritMore",
+          "value": 0.4
         }
       }
     ]
@@ -206,26 +252,47 @@
   {
     "id": "venomous",
     "class": "strider",
+    "branch": "bramble",
     "icon": "drop",
     "effects": [
       {
-        "stat": {
-          "stat": "poisonStacks",
-          "value": 5
+        "param": {
+          "skill": "thornshot",
+          "key": "poison",
+          "op": "set",
+          "value": 0
         }
       },
       {
-        "trigger": {
-          "on": "kill",
-          "actions": [
-            {
-              "spread": {
-                "status": "poison",
-                "count": 3,
-                "radius": 5
-              }
-            }
-          ]
+        "param": {
+          "skill": "thornshot",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "trip_cord",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "rainofarrows",
+          "key": "coefStep",
+          "op": "set",
+          "value": 0.32
+        }
+      },
+      {
+        "param": {
+          "skill": "venomburst",
+          "key": "cashMul",
+          "op": "set",
+          "value": 1.6
         }
       }
     ]
@@ -285,6 +352,7 @@
   {
     "id": "pack_leader",
     "class": "tamer",
+    "branch": "pack",
     "icon": "fan",
     "effects": [
       {
@@ -295,15 +363,8 @@
       },
       {
         "stat": {
-          "stat": "petHaste",
-          "value": 0.1,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "commandThrift",
-          "value": 0.25
+          "stat": "sharedLife",
+          "value": 12
         }
       }
     ]
@@ -311,32 +372,17 @@
   {
     "id": "great_beast",
     "class": "tamer",
+    "branch": "great_beast",
     "icon": "shield",
     "effects": [
-      {
-        "stat": {
-          "stat": "petSolo",
-          "value": 0.6
-        }
-      },
-      {
-        "stat": {
-          "stat": "petLife",
-          "value": 0.3,
-          "more": true
-        }
-      },
-      {
-        "stat": {
-          "stat": "soloPoint",
-          "value": 1
-        }
-      }
+      { "stat": { "stat": "beastInstead", "value": 45 } },
+      { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }
     ]
   },
   {
     "id": "bonded_hand",
     "class": "tamer",
+    "branch": "lead_lash",
     "icon": "fist",
     "effects": [
       {
@@ -344,21 +390,101 @@
           "stat": "tandem",
           "value": 0.5
         }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherAlly",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplash",
+          "op": "set",
+          "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplashRange",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "the_lead",
+          "key": "tetherSplashFoes",
+          "op": "set",
+          "value": 4
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherAlly",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplash",
+          "op": "set",
+          "value": 0.5
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplashRange",
+          "op": "set",
+          "value": 3
+        }
+      },
+      {
+        "param": {
+          "skill": "the_string",
+          "key": "tetherSplashFoes",
+          "op": "set",
+          "value": 4
+        }
       }
     ]
   },
   {
     "id": "cinderoath",
     "class": "warden",
+    "branch": "cinder_oath",
     "icon": "brandblade",
     "effects": [
       {
-        "on_hit": {
-          "tag": "melee",
-          "status": "burn",
-          "chance": 0.3,
-          "duration": 3,
-          "potency": 0.4
+        "param": {
+          "skill": "pyreline",
+          "key": "lineHold",
+          "op": "set",
+          "value": 10
+        }
+      },
+      {
+        "param": {
+          "skill": "pyreline",
+          "key": "lineMax",
+          "op": "add",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "cinderstroke",
+          "key": "generate",
+          "op": "set",
+          "value": 0
         }
       }
     ]
@@ -366,25 +492,21 @@
   {
     "id": "livingstorm",
     "class": "emberwright",
+    "branch": "storm_nib",
     "icon": "stormcrown",
     "effects": [
       {
         "stat": {
-          "stat": "pointCrit",
-          "value": 0.002
+          "stat": "ventAtFull",
+          "value": 50
         }
       },
       {
-        "trigger": {
-          "on": "crit",
-          "tag": "storm",
-          "actions": [
-            {
-              "resource": {
-                "amount": -3
-              }
-            }
-          ]
+        "param": {
+          "skill": "set_nib",
+          "key": "coefTriangle",
+          "op": "set",
+          "value": 2
         }
       }
     ]
@@ -392,60 +514,21 @@
   {
     "id": "nightwalker",
     "class": "strider",
+    "branch": "needle",
     "icon": "nightfall",
     "effects": [
       {
-        "stat": {
-          "stat": "dmgShadow",
-          "value": 0.2,
-          "more": true
+        "param": {
+          "key": "openOnly",
+          "op": "set",
+          "value": 1
         }
       },
       {
-        "trigger": {
-          "on": "evade",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 4,
-                "potency": 0.6,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "tumble",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "trigger": {
-          "on": "cast",
-          "skill": "smokepouch",
-          "actions": [
-            {
-              "status": {
-                "status": "ambush",
-                "duration": 6,
-                "stacks": 3,
-                "to": "self"
-              }
-            }
-          ]
+        "param": {
+          "key": "openCritDamage",
+          "op": "set",
+          "value": 1
         }
       }
     ]
@@ -453,31 +536,65 @@
   {
     "id": "scholiast",
     "class": "glossator",
+    "branch": "blank_page",
     "icon": "ring",
-    "effects": [{ "param": { "skill": "read_aloud", "key": "markedInk", "op": "set", "value": 0.5 } }]
+    "effects": [
+      {
+        "stat": {
+          "stat": "fullWords",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "readReach",
+          "value": 10
+        }
+      }
+    ]
   },
   {
     "id": "overwrite",
     "class": "glossator",
+    "branch": "red_pen",
     "icon": "secondpass",
     "effects": [
-      { "param": { "skill": "strikethrough", "key": "dittoAt", "op": "set", "value": 100 } },
-      { "param": { "skill": "strikethrough", "key": "leaveInk", "op": "set", "value": 20 } },
-      { "param": { "skill": "read_aloud", "key": "leaveInk", "op": "set", "value": 20 } },
-      { "param": { "skill": "draft_sword", "key": "leaveInk", "op": "set", "value": 20 } },
-      { "param": { "skill": "draft_archer", "key": "leaveInk", "op": "set", "value": 20 } }
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "kindTwice",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "kindKeep",
+          "op": "set",
+          "value": 1
+        }
+      },
+      {
+        "param": {
+          "skill": "strikethrough",
+          "key": "kindMul1",
+          "op": "set",
+          "value": 0.5
+        }
+      }
     ]
   },
   {
     "id": "pentimento",
     "class": "glossator",
+    "branch": "sketch_guard",
     "icon": "palimpsest",
     "effects": [
       {
-        "trigger": {
-          "on": "kill",
-          "icd": 0.5,
-          "actions": [{ "sketch": { "pet": "draftsword", "count": 1, "cap": 2, "power": 1, "duration": 6, "near": 6 } }]
+        "stat": {
+          "stat": "soldiersHold",
+          "value": 1
         }
       }
     ]

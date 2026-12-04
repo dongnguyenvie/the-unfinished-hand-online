@@ -1740,7 +1740,8 @@ change.
     what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
     swaps the two slots when the skill is on the bar already).
   - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
-    one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
+    one segmented row with the unspent points as a small badge (and the sage's refund button). A class with branches
+    has three tabs, so its badge sits beside the title on the first row instead, whole on a 375 px phone. The tree fills the
     width on top in a tighter grid (56 px skills, 44 px upgrades, passives and keys); the chosen node's card sits under
     it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
     buttons on one line, and the six bar slots as two rows of three small buttons showing the slot's skill icon and name.
@@ -2134,8 +2135,8 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
   bag, the character sheet and market and mail rows show a weapon from +5 with a CSS glow on its icon (`glow-1`,
   `glow-2`; the strong one shimmers in steps unless reduced motion is asked for).
-- **Cost.** No new shader program (issue 168): the beam is a case of the effect shader, which compiles after the first
-  frame and draws from then on (motes, dust), the glow a branch of the gear shader (renderer.js `warmExtra`), and the
+- **Cost.** No shader program of its own (issue 168): the beam is a case of the effect pass
+  ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
 
 - **Monster rank (issue 246).** A common monster is drawn as before. An elite or a boss (`PencilEntity.rank` 1 or 2,
@@ -2184,6 +2185,24 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   are the server's ([mmo.md §8.3](mmo.md) step 7).
 - **No auto pick-up setting.** The server already takes gold, materials and tonics when their owner comes within
   4 m (`MAGNET`, issue 218; [mmo.md §8.3](mmo.md) step 7); the settings say so.
+
+### 10.5 Tether lines (class branches, issue 403)
+
+- **The lines held** (`features/mmo/tethers.ts`): every `Tether` event ([mmo.md §15.14](mmo.md)), ours and other
+  players', in 64 fixed rows keyed by the holder and the line's number. A row goes when the server cuts it, when its
+  ticks are up, when it was not told again for 4.5 s (two renewals), when either end dies, falls or its slot moves to
+  another figure, and when an end is out of sight for 0.5 s (a renewal brings it back). One cut more than 0.3 s before
+  its time, with both ends alive and in view, **snaps**.
+- **Drawn** (`pencil/tether-lines.ts`): from chest to chest. Under 0.66 of its breaking length a line sags (0.9 m at
+  most, kept over the ground) and lies in a shallow S to the sides, which shows from the high camera where the sag
+  alone does not; past that it is straight and thins to under half at the break, and past 0.86 it
+  trembles. A snapped one whips back to both ends in 0.42 s. A line that holds a foe is the **lash** (a rust twisted
+  cord), one to a companion the **braid** (two green strands); another player's is paler and thinner.
+- **Cost.** No program of its own: each straight piece is one axis quad of the effect pass, on its page `tamer`
+  ([skill-effects.md §6.5](../content/skill-effects.md)) (as a drop
+  beam, §10.3), 1 for a straight line, 7 for a hanging one, 4 on **Graphics Low** (which also leaves the tremble out).
+  At most 64 lines within 48 m of the camera's focus and 16 flicks. A frame allocates nothing (§0.2). The line book's
+  tests: `pnpm --filter web test:tethers`.
 
 ## 11. HUD (`apps/web/src/features/hud`)
 
@@ -2385,8 +2404,11 @@ that paper too, so no blank colour shows before or after it.
   (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the
   screen; `view.warmProgress()` is the share): the links 10 %, the first frame 15 %, the warm-ups 75 %. The first time
   on a browser the hint line under the % says so at once (`boot.hint.windows`, then `mmo.gfxWarmed` is kept). The title
-  draws one warm-up a frame while each stalls the page (over 60 ms), and doubles them up to 8 a frame while the frames
-  stay quick (a warm visit: the browser kept the shaders). Each zone's entry warms its own set before the zone starts
+  sends them behind a fence (`view.gpuFence()`): none while the GPU has not run the last ones, one at a time while it
+  takes over 60 ms over them, doubling up to 8 while it runs them at once (a warm visit: the browser kept the shaders).
+  The screen goes only once the GPU has run the last (a fence waited for at most 60 s). A draw's compile happens when
+  the GPU gets to it, long after the page sent it: sent unfenced, warm-ups counted as done compiled after the screen
+  had gone, with the page frozen for 15 to 28 s (issue 429). Each zone's entry warms its own set before the zone starts
   (`launchTicket`: behind the hero list, or a zone change's overlay, below; a transfer starts the compiles as the zone
   fades out) and waits for the GPU to have run those draws (a fence, `view.gpuFence()`). An instance warms what it can
   hold: a dungeon or raid its theme's roster, boss and what they summon (`DELVE_MONSTERS`), a rift both themes' (its key

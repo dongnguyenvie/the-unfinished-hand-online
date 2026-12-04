@@ -24,9 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Eleven files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+- Twelve files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
-  `rifts.json`, `nemesis.json`, `ink_flood.json`.
+  `rifts.json`, `nemesis.json`, `ink_flood.json`, `pvp.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -106,7 +106,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 
 | Group      | Tables                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `statuses`, `boons`, `clusters`                                                                                                    |
+| Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `branches`, `statuses`, `boons`, `clusters`, `pvp`                                                                                 |
 | Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names)                                                       |
 | Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                                          |
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
@@ -114,9 +114,38 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
 | Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
 
-A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`
-or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
+A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`,
+`pets_gone`, `beside_beast` (within 4 m of the great beast) or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
 `element { skill, element }` (format 33) makes a skill deal another element: its hits, marks and element tag.
+
+### Class branches
+
+`branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
+rows there works without any of this; every class but the Cyborg has them.
+
+```json
+{
+  "id": "cinder",
+  "class": "warden",
+  "basic": "cinderstroke",
+  "first": "pyreline",
+  "resource_rules": [{ "on_hurt": { "per_pct": 0.6 } }]
+}
+```
+
+- `basic`: the branch's basic attack, free with the main branch; a skill of the branch or of the trunk.
+- `first`: the branch's skill that is open with its basic before the choice.
+- `resource_rules` (optional): the whole rule list of the class's resource while this is the main branch, in the form of
+  `classes.json` `resource.rules`. Without it the class's own rules hold.
+- `"branch": "<id>"` on a row of `skills`, `passives` or `key_passives` puts it in a branch. Without it the row is trunk.
+- `effects` (optional, format 46): effects that hold for a character of this main branch, as a key passive's do.
+- `pvp` (optional, format 47): `{ dealt, taken }`, how the branch is tuned against players without touching monsters.
+  `dealt` (0.25 to 2, default 1) scales what its heroes land on a player, before the cap on one blow; `taken` (0.5 to 1,
+  default 1) what they take from a player, after it.
+- Text: `branch.<id>.name`, `branch.<id>.line` (the choice screen), and `branch.<id>.rule` when it has `resource_rules`.
+- `progression.json` `branches`: `choose_level`, `ultimate_level`, `key_level` and `second_slots`.
+- Raise the class's own number in `tree_version` (`crates/game/ticket/src/mmo.rs`) in the same change, so its characters get
+  their points back once.
 
 Effects (skills, passives, aspects, uniques, boons) are `stat`, `param`, `ranks`, `on_hit`, `element` or `trigger` (on `cast`,
 `hit`, `crit`, `kill`, `hurt`, `evade`, with `status`, `resource`, `heal`, `refund`, `explode`, `cooldowns`, `barrier`,
@@ -127,7 +156,7 @@ that fell within that many metres of one of the owner's soldiers, where it fell,
 (format 34, only `on: cast`) casts `skill` free, aimed where the triggering cast aimed: no cost, cooldown or cast
 triggers, and never a skill whose own status casts for free. A status may carry `effects` (format 34): they hold while
 the status does, gathered into the build like a passive's, a `Num` reading the status's potency. A skill's behaviour is
-one of 19 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap` and `inscribe`) with data
+one of 22 coded behaviours (`melee` … `beam`, the tamer's `summon`, `command`, `rally`, `swap`, `inscribe`, `brace`, `place` and `tether`) with data
 parameters. A `swap` skill trades places with a partner
 within `range`: `with` 0 takes only a companion of the caster, 1 a sketch soldier too, 2 a monster too; around where the
 partner arrives (`radius`) foes get `knock` and `coef`, a creature then Taunts them (`taunt`), and a swapped monster is
@@ -139,8 +168,10 @@ is `{ max, kind: pool | fill, start_full, rules: [...], color }`. A `pool` is sp
 starts at 0, casts add to it and some skills empty it. `rules` is a closed list, each one object with its data
 parameters: `regen { per_s }`, `on_hurt { per_pct }` (per % of life a hit takes), `decay { after, per_s, idle: calm |
 cast }` (`calm`, the default: seconds without damage, a cast caps them at 2; `cast`: seconds since the last cast),
-`unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `hurt_loss { amount }` (per hit taken, not per DoT
-tick), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
+`unhurt { after, mul }` (regen × `mul` after `after` s unhurt), `basic_run { share }` (the basic attacks are cast keeping
+`share` of the run speed and give no resource), `hurt_loss { amount }` (per hit taken, not per DoT
+tick), `on_soak { per_pct }` (format 42: per % of max life a Barrier soaks of a blow), `run { per_m, max_per_s }` and
+`on_opening { amount }` (format 45, [openings](#footwork-and-openings)), `on_pet_hit { amount, icd }`, `on_spend { barrier, duration }` (Barrier per point spent, a share of max life),
 `overflow { status, seconds, burn }` (at the max: the status for `seconds`, nothing gained or decaying, each cast
 burns `burn` of max life, then the fill is 0; a vent or consume ends it early), `throttle { below, slow }` (casts
 take `1 + slow` longer under `below` of the max), `point_crit { element, per_point }` (a cast of that element gets
@@ -193,7 +224,8 @@ the dead foe's `status` to the foes nearest it. The stats `holdDecay` (the resou
 **Written Words** (the Glossator, #264, [classes.md §8](../docs/content/classes.md#8-glossator--chú-giải-sư); format
 34). An `inscribe` skill writes `count` glyphs, one at the aim (under the caster for a `self` skill), the rest on a ring
 of `scatter`. `word` names the ink (1 Night, 2 Fire, 3 Iron, 4 Binding); without it a glyph takes the ink of the
-caster's last basic attack, by its element, and each further one the next ink. A writer keeps `glyphs` of them (at most
+caster's last basic attack, by its element, and each further one the next ink. A `barrier` with `coefWord` writes one
+Word under the person it shields, with the same `word`. A writer keeps `glyphs` of them (at most
 8; past that the oldest goes) for `glyphLife` s; with `step` 1 a foe walking in sets one off once `arm` s have passed.
 A Word that goes off hits for `coefWord` in its element within `radius`, with its ink's numbers: Night `nightSlow`
 (`slowDur`) and `nightVuln`, Fire `fireBurn` (`burnDur`), Iron `ironStun`; Binding keeps the row's `root` and `vuln`.
@@ -223,6 +255,316 @@ rule's line (to that share; by that share, 0.2 at most), `steadyCritMore` makes 
 harder, and `poisonStacks` raises how high the avatar's Poison stacks. A `spread` copies a status's stacks too, and a
 foe that has the status keeps the stronger of the two.
 
+**On players** (format 40, [mmo.md §15.13](../docs/specs/mmo.md)): a skill is damage only on another player, until its
+row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
+`consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
+`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, buffs, companions but for a ram); a `beam` reaches one only with `lineDur`, and a `barrier` only with its burst (`coefBreak`).
+`pvp.json` is `{ dot, payout, halve_healing, pet, reach }`: the share of damage over time and of payouts a player takes (above
+0, at most 1), whether healing is halved in a fight with players, the share of a companion's hit a player takes, and (format 47)
+how many paces wider than usual a player's missile finds another player (0 to 4). A branch's own shares are `pvp` of
+`branches.json`.
+
+**Class branch mechanics** (format 43, [mmo.md §15.14](../docs/specs/mmo.md)). The Warden's rows use them. A share is 0 to 1,
+times are seconds, and every `coef…` is raised by ranks. Any of them may be changed by a `param` effect of a fork, passive or key.
+
+| Mechanic                                                      | Parameter                                     | Meaning                                                                                                                                                                  |
+| ------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tally, on a skill that writes                                 | `tally`                                       | points a blow writes on its foe                                                                                                                                          |
+|                                                               | `tallyMax`, `tallyLife`                       | **needed on each writer**: the cap of an entry (1 to 127), the time it lasts without a blow of the writer                                                                |
+|                                                               | `tallyGrow`                                   | +1 each time this long passes with a blow in it; 0 or absent: never                                                                                                      |
+|                                                               | `tallyKind`                                   | 1 to 3: sets that kind bit, with or without points                                                                                                                       |
+|                                                               | `tallyEvery`                                  | on a `zone`: only every that many ticks writes                                                                                                                           |
+|                                                               | `tallyNew`                                    | points on a foe that had nothing                                                                                                                                         |
+|                                                               | `tallySpill`                                  | the last cut of a `melee` writes its `tally` on the nearest other foe within this too                                                                                    |
+|                                                               | `tallyBack`                                   | points written after collecting, on a foe that lived                                                                                                                     |
+|                                                               | `tallyCopy`, `tallyRange`                     | a `melee` copies what it wrote on the first foe it struck to that many foes near                                                                                         |
+|                                                               | `writeMul`, `writeDur`                        | after a `melee`: what the caster writes counts this many times, for that long                                                                                            |
+| Tally, on a skill that collects                               | `cash`                                        | the share it takes of the entry of each foe it hits, rounded up (a `dash` too)                                                                                           |
+|                                                               | `coefCash`, `cashMul`                         | weapon damage a point, and what multiplies the payout                                                                                                                    |
+|                                                               | `cashGen`, `cashGenMax`                       | resource a point, the most a cast gives                                                                                                                                  |
+|                                                               | `cashBack`, `cashBackShare`, `cashBackEvery`  | collecting that many from one foe gives this share (1) of the skill's `cooldown` back, once in that long a foe                                                           |
+|                                                               | `cashHaste`, `cashHasteDur`                   | the `haste` status for collecting                                                                                                                                        |
+| Corrections: kind bits (`tally`)                              | `kindGen`, `kindGenMax`                       | resource for each kind new on a foe, the most a cast gives                                                                                                               |
+|                                                               | `kindMissing`                                 | 1: writes the first kind the foe lacks (needs `tallyMax`, `tallyLife`)                                                                                                   |
+|                                                               | `kindClear`, `kindAt`, `kindMul1`…`3`         | 1: a finisher, on a foe with `kindAt` kinds (1) or more: times the blow by how many, then they are spent                                                                 |
+|                                                               | `kindTwice`, `kindKeep`                       | 1: a full set is struck twice; the kind written last stays                                                                                                               |
+|                                                               | `kindStay`, `kindStays`                       | on a writer, seconds its kind outlasts one wipe; 1 on a finisher that honours it                                                                                         |
+|                                                               | `tallyCopy`, `tallyPull`, `tallyShed`         | also on a `blast` with `targets` 1: copy to that many, draw from that many onto the foe, take its own                                                                    |
+|                                                               | `pullNone`                                    | more damage when there was nothing to draw                                                                                                                               |
+|                                                               | `kindReady`, `kindTrim`                       | seconds a foe between a full set giving the cooldown back; taken off the other writers on a foe with two                                                                 |
+|                                                               | `setHaste`, `setHasteDur`                     | haste for completing a set                                                                                                                                               |
+|                                                               | `kindFirstLess`, `strokeJump`                 | less damage on a foe without kinds; metres the second cut of a `melee` jumps to a foe without its kind                                                                   |
+|                                                               | `finals`, `finalReach`, `coefFinal`           | on a `melee`: after the sweep that many marked foes within reach are each struck as a finisher                                                                           |
+|                                                               | `finalOne`, `finalHeal`                       | 1: all the last strikes on the most marked foe; share of max life healed a foe struck                                                                                    |
+| Other                                                         | `targets`, `selfRing`                         | on a `dash` the most it strikes, on a `blast` 1 strikes one foe; 1: a `blast` rings the caster too                                                                       |
+|                                                               | `lineStand`                                   | 1 on a mark: who stands on it as it is laid is burst too. A `melee` with `lineDur` lays a point mark                                                                     |
+| Marks, on a `beam` (one for each of its `heads`) or a `place` | `lineDur`                                     | the time it lies; needed on a `place`                                                                                                                                    |
+|                                                               | `lineMax`                                     | how many the caster has down (1 to 4); the oldest goes                                                                                                                   |
+|                                                               | `lineWidth`                                   | **half** its width (0.5), in metres                                                                                                                                      |
+|                                                               | `coefCross`, `crossEvery`                     | weapon damage for a foe that steps in or passes, once in that long (1) a foe and mark; it leaves the skill's statuses                                                    |
+|                                                               | `crossGen`, `crossGenMax`                     | resource a burst, the most in any second from all marks                                                                                                                  |
+|                                                               | `lineHold`                                    | it does not burn down while the caster is this near                                                                                                                      |
+|                                                               | `length`, `across`                            | of a `place`: its length (none: a point; 16 at most), 1 lays it across the aim at the aim's point                                                                        |
+| On other skills                                               | `pickUp`                                      | 1 on a `dash`: the caster's marks within its `width` go out, and each loads a wave                                                                                       |
+|                                                               | `onLines`                                     | 1 on a `blast`: its circles fall along the caster's marks, if there are any                                                                                              |
+|                                                               | `haul`                                        | on a `blast`: what it hits is dragged this far toward the caster at once; every mark on the way counts                                                                   |
+|                                                               | `column`                                      | on a `blast`: a lane that long from the caster in place of the circle (`width` to each side)                                                                             |
+| Waves, on the `melee` that throws them                        | `wave`, `waveWidth`, `coefWave`               | length, half width, weapon damage; only while armed                                                                                                                      |
+|                                                               | `waveReach`, `waveStun`                       | of a loaded wave: metres more, and a Stun on Burning foes                                                                                                                |
+|                                                               | `waveVsBurning`                               | more damage to Burning foes                                                                                                                                              |
+| Waves, on what arms them                                      | `waveOn`                                      | 1 on a `buff`: each swing throws one for its `duration`                                                                                                                  |
+|                                                               | `waveSize`, `waveKeep`                        | with `pickUp`: a loaded wave is this many times as long and wide (2), and is kept this long (10)                                                                         |
+| Brace (`targeting: direction`)                                | `duration`, `less`                            | needed: how long, and the share a blow from the front loses                                                                                                              |
+|                                                               | `arc`                                         | the cosine of the half angle that is "front" (0: the front half)                                                                                                         |
+|                                                               | `drain`                                       | resource a **second** (a `zone`'s is a tick)                                                                                                                             |
+|                                                               | `free`, `freeGen`, `heavyAt`                  | a heavy blow in the first `free` s gives back what the brace cost, and this much; a monster's telegraphed blow is heavy, and so is any blow of `heavyAt` of max life     |
+|                                                               | `radius`, `coef`, `knock`, `stun`…            | its shove in front, with the skill's statuses                                                                                                                            |
+|                                                               | `soakBack`, `soakMax`                         | the share of what was soaked the shove adds on monsters, at most that share of max life                                                                                  |
+|                                                               | `guardHeal`                                   | heals this share of max life for a blow it took, once a second                                                                                                           |
+|                                                               | `shelter` 1, `allies`                         | allies behind within `allies` have `sheltered` while it holds                                                                                                            |
+| Any attack                                                    | `soakMore`, `soakWindow`, `soakMax`           | this much more for each tenth of max life soaked in that time (3), counting at most `soakMax` of it                                                                      |
+|                                                               | `barrierLeft`                                 | beside `spendBarrier`: the share of the Barrier that stays                                                                                                               |
+|                                                               | `slowEvery`                                   | only every that many casts slow                                                                                                                                          |
+|                                                               | `zoneDur`, `zoneSlow`                         | now also on a `melee`: the ground it reached slows                                                                                                                       |
+| Resource switches (P9, format 43)                             | `laid`                                        | 1 on a `zone`: counts as a laid trap for `reserve_trap`                                                                                                                  |
+|                                                               | `perHotCast`, `hotCastMax`, `hotCastMin`      | damage share gained per cast made while Overheated (at most `hotCastMax`; 0 below `hotCastMin`)                                                                          |
+|                                                               | `openHot`, `openLeft`                         | `openHot` 1 opens Overheat without `vent` or `consume`; `openLeft` leaves that much resource after opening                                                               |
+|                                                               | `noBeat`, `sameElementLess`, `altCd`          | `noBeat` 1 skips alternating-element; `sameElementLess` reduces damage after the same element; `altCd` takes seconds off the previous element's non-ultimate bar skills  |
+| Ally effects (P10, format 43)                                 | `wordMend`, `wordStrike`                      | on an `inscribe`: mends party members on the Word when read (`coefWord * wordMend`, at most 2 Words per reading per person), and strikes foes at `wordStrike` (1)        |
+|                                                               | `wordCycle`                                   | `1` on an `inscribe` without a fixed `word`: writes Night, Fire and Iron in turn                                                                                         |
+|                                                               | `leastLife`                                   | metres on a `self` `barrier`, `heal`, `buff` or `inscribe`: targets the living party member within this reach with the least life share, or the caster if alone          |
+|                                                               | `deepenReach`, `deepenMore`, `deepenMax`      | writing within `deepenReach` of an own Word deepens it by `deepenMore` (up to `deepenMax` times) and resets its life instead of adding one                               |
+|                                                               | `warmRead`                                    | on an `inscribe`: immediately reads each newly written Word once at this share, leaving it on the page                                                                   |
+|                                                               | `mendPerFoe`, `mendPerFoeMax`, `mendReach`    | heals the caster this share of max life per foe struck by a read Word (capped at `mendPerFoeMax` per reading) while within `mendReach`                                   |
+|                                                               | `echoReach`, `echoShare`                      | on a `barrier` or `heal`: immediately fires own Words within `echoReach` at `echoShare` (1), leaving them on the page                                                    |
+|                                                               | `noWrite`, `readReach`, `readStep`            | `noWrite` 1 skips writing (`only_reads` requires a Word in reach); `readReach` caps reading reach; `readStep` scales each pass (`1 + readStep * pass`)                   |
+|                                                               | `wordCleanse`                                 | `1` on a read Word: removes 1 harmful effect (slow, chill, root, burn, bleed, poison) per Word from each party member on it, up to 2 per reading                         |
+| Soldier formations (`command`, P8)                            | `formation`                                   | 1: toggles between Wall (melee soldiers stand in a line between caster and target) and Volley (ranged soldiers fire together)                                            |
+|                                                               | `wallTough`, `wallAnchor`, `wallBreak`        | extra life share (0.3) for melee soldiers in Wall; 1 keeps the Wall on the ground where formed; distance in metres at which an anchored Wall breaks up (14)              |
+|                                                               | `wallTaunt`, `wallTauntDur`, `wallTauntEvery` | radius (3), duration (1.5) and cooldown (8) of the Taunt when a Wall forms                                                                                               |
+|                                                               | `volleyEvery`, `volleyFocus`                  | seconds (2) between Volley shots; 1 aims all shots at the foe the caster struck last                                                                                     |
+|                                                               | `volleyCost`, `volleyMin`                     | share of max life each Volley shot costs an archer (0.08), never below `volleyMin` (0.1)                                                                                 |
+|                                                               | `erase`, `eraseGen`, `eraseHeal`              | 1: erases the weakest soldier, grants `eraseGen` resource scaled by its remaining life, bursts (`radius`, `coef`), or with `eraseHeal` shares its life within that reach |
+|                                                               | `eraseSketch`, `eraseSketchCap`               | max soldiers drafted per cast from burst kills (1), at most `eraseSketchCap` (2) at once, yielding no ink if erased                                                      |
+|                                                               | `formationHaste`                              | soldiers walk this share faster to their place in the Wall                                                                                                               |
+
+The stat `openLonger` keeps timed openings open that many seconds longer to its holder. The stats `barrierAdds` (Barriers add up to this share of max life and do not time out), `barrierPvp` (that cap in a fight with
+players), `healLess` (life regeneration, life on hit and healing tonics heal this share less), `tallyHold` (entries on foes this near
+do not lapse), `tallyMove` (the entry of a foe that dies moves to the nearest within this), `fullWords` (every Word mends and strikes at
+full value), `readReach` (reading Words reaches only within this many metres), `wordCycle` (`inscribe` Words cycle Night, Fire and
+Iron), `drySoak` (drying ink grows the oldest Word that share faster), `soldiersHold` (sketch soldiers do not fade with time while above 0), `neverOverheat`, `alternateWindow`, `alternateTarget`, `alternateFreeze` and `alternateIcd` are for passives
+and keys. The resource rule `dry_soak` (`{ per_point, max }`) soaks drying ink into the oldest Word up to `max`; branch `rules` also
+accept `reserve_trap`, `reserve_soldier`, `overheat_hold`, `never_overheat` and `vent_boost`.
+
+**The Emberwright's hooks** (issue #403, [mmo.md §15.15](../docs/specs/mmo.md)).
+
+| On                    | Parameter                                      | Meaning                                                                                                                      |
+| --------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| any hit               | `consumeChill`, `consumeFreeze`                | it takes the Chill and Freeze off its foe, and is that much harder on a Chilled, or Frozen, one                              |
+|                       | `moreVsSlowed`                                 | damage more on a Slowed or Chilled foe, read before anything is eaten                                                        |
+|                       | `healPerEat`, `thawReady`                      | share of max life healed for a foe eaten; on a Freeze eaten the fire core skills on the bar are ready, once in `thawReady` s |
+| a missile             | `frozenSplit`                                  | 1: passing through a Frozen foe it sends two more to the sides                                                               |
+| a `blast`             | `atFeet`, `hotAround`                          | 1: under the caster; while Overheated the circles stand this far around the caster                                           |
+|                       | `onAim`, `repeatMult`                          | with `onFoes`: the foes nearest the aim, within `scatter` of it; a circle past their number is this share                    |
+| a `barrier`           | `barrierPerHeld`, `barrierAt`, `barrierAtMore` | more share for each point of resource held; holding `barrierAt`, that much more                                              |
+| a bursting Barrier    | `breakExpire`, `breakRefundAt`, `breakRefund`  | 1: it bursts when it runs out too; a burst that finds that many foes gives that share of the cooldown back                   |
+| beside `spendBarrier` | `spendBarrierMax`                              | the most it adds                                                                                                             |
+| a rod's `place`       | `rodCrit`, `rodCritReach`                      | crit chance while the caster stands that near the rod                                                                        |
+| any cast              | `heatAt`, `heatMore`                           | damage more for a cast made holding that much resource                                                                       |
+| a cooldown            | `hotTick`                                      | while Overheated it runs that many ticks more a tick                                                                         |
+
+The stat `decayWait` makes a `decay` rule wait longer. A beam of a `players` row strikes players (a `beam` that only lays
+lines reaches them by its lines). A dash with fire across an own Frost line (`ownCross`) counts as one change of element.
+
+**Casting while running** (format 43): `cast_run`, a field of the row and not a parameter. A cast slows the stick walk to 20 % until
+just after its hit point; with `cast_run` the hero keeps that share of its run speed instead (above 0.2, at most 1, whole percents),
+and faces its aim. On a skill it is a number: `"cast_run": 0.85`. On a status it is `"cast_run": { "share": 1, "tag": "ranged" }`: whoever
+holds it casts every skill with `tag` (any skill without one) at that share. The highest share counts, read when the cast starts.
+
+A status may also pay by the metre (format 43): `"stride": { "every": 8, "max": 4, "cast": "quickshot" }` looses a free shot of that
+`projectile` skill at the nearest foe within its range each 8 m the holder runs, 4 times at most (a stretch with no foe in range is
+not counted); `"stride": { "every": 5, "max": 5, "gives": { "status": "…", "duration": 10 } }` gives a stack of that status. Dashes
+and riding are no metres, and the status applied again starts a new count. A `cast_bonus` may be for one `skill`, and with `"stacks": true` its
+`more` is for each stack and the cast that consumes takes them all. A fork gives such a status with a `trigger` `on: cast` of its skill.
+
+**Tethers** (format 45, [mmo.md §15.14](../docs/specs/mmo.md)): the `tether` behaviour ties a line from the caster, and other
+skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when stretched past this), and `duration` or `drain`
+(resource a **second**), or both. Shares are 0 to 1, times seconds. The Tamer's rows use them.
+
+| On                               | Parameter                                               | Meaning                                                                                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A `tether` skill                 | `tether`                                                | 1 share (`targeting: self`: to the caster's nearest roster companion), 2 drag a foe the caster or party fights (with `players` also a player, slowed), 3 slow (players only)                                 |
+|                                  | `tetherCount`, `tetherReach`                            | foes held at once (1, at most 5); metres more than the row's `range` it hooks                                                                                                                                |
+| Drag                             | `tetherSlack`, `tetherPull`                             | the line is as long as the foe was away, this at least (3); the speed it is pulled at (8, at most 16; 0 drags nothing; elites at half)                                                                       |
+|                                  | `tetherLess`                                            | a held boss or Stonehide foe, which is never moved, deals this much less to the holder                                                                                                                       |
+| Slow                             | `tetherPvpBreak`, `tetherSlow`                          | the stretch that frees a player (`tetherBreak`); the slow (0.3, the cap)                                                                                                                                     |
+| Share                            | `tetherNear`, `tetherShare`, `tetherOneWay`             | every blow on either end within this (4) gives this share (0.5) to the other; 1: only blows on the caster do                                                                                                 |
+| A `tether` without `tether`      | `setOn`, `setOnEvery`, `setOnBlow`                      | needs a held monster: it attacks its neighbour this long (`miraged`), once in this (10) a foe; a boss with nobody within 6 m takes one Tandem blow of this share of the weapon, or the `tandem` stat if more |
+|                                  | `setOnPack`, `setOnPackRange`                           | the other way round: this many fought foes within this (5) of the held one attack it                                                                                                                         |
+|                                  | `setOnSnap`, `setOnBlowMul`                             | 1: the line snaps when the turn ends; the lone boss's blow counts this many times                                                                                                                            |
+| A `leap`                         | `tetherLeap`                                            | 1: it goes along a line to the held foe, and is not cast without one                                                                                                                                         |
+|                                  | `tetherOver`, `tetherPass`                              | it lands this far behind the foe; on landing the line passes to another fought monster within this, elites first                                                                                             |
+| `melee`, `nova`, `blast`, `zone` | `onTether`                                              | 1: aimed at and centred on the held foe, if any (a `melee` strikes all round it, within `radius` or `reach`; a `blast` or `zone` needs `targeting` other than `self`)                                        |
+| Any cast                         | `tetherGather`, `tetherGatherMax`                       | before it lands, the monsters within this of the held foe are pulled to it (5 at most)                                                                                                                       |
+| A `melee`                        | `tetherKeepTurn`                                        | a monster the caster turned is not hurt, and its turn lasts this much longer, once                                                                                                                           |
+| Set on the line's skill          | `tetherAlly`                                            | 1: the held foe's blows count as a companion's for Tandem                                                                                                                                                    |
+|                                  | `tetherSplash`, `tetherSplashRange`, `tetherSplashFoes` | this share of the caster's blows on a held monster also strikes this many (4) others within this (3)                                                                                                         |
+|                                  | `tetherHit`, `tetherHitMax`                             | weapon damage for a foe the dragged one is pulled into, once a second each, this many (5) a second                                                                                                           |
+|                                  | `tetherTangle`                                          | when its `duration` ends the held monsters are thrown together and each foe takes this, times the number held                                                                                                |
+|                                  | `tetherTurn`                                            | the held monsters fight each other this long from the start, which counts as their `setOn` (a lone boss: `setOnBlow`)                                                                                        |
+
+The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster, and
+that skill's `tetherGen` adds to it. `heldMore` on any skill: that share more damage on a held monster. No rule
+here moves or turns a player.
+
+**Rods, cords, laid again, waiting doses, the bursting Barrier** (format 44, [mmo.md §15.15](../docs/specs/mmo.md)). No shipped
+row uses them, and their names are not in `params.json` yet: declare each there with the first row that uses it. A skill holds 32
+parameters at most. A value in brackets is the one without the parameter.
+
+| On                            | Parameter                                                                    | Meaning                                                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| the `place` of a rod          | `rod`                                                                        | 1 on a point (no `length`): the mark is a rod. `charges`, `lineDur`, `lineMax` as for any skill and mark                                                     |
+|                               | `atTarget`, `atFeet`                                                         | it goes down on the foe aimed at, within the skill's range, else at the feet; `atFeet` 1: always at the feet                                                 |
+|                               | `coefTriangle`, `triangleWidth` (0.8)                                        | when the caster's resource fills up: once along the triangle of the caster and its two newest rods, to all on a side (half width)                            |
+|                               | `rodLink`, `coefLink`                                                        | set within that of the other rod: once along the line between them                                                                                           |
+| a `chain`                     | `rodJump`                                                                    | 1: it jumps through each own rod once a cast, and a rod renews its falloff                                                                                   |
+|                               | `rodUses` (1), `rodRestrike`, `bareJumps`                                    | times through each rod; 1: through a rod it may strike a foe a second time; its jumps while it has gone through none                                         |
+|                               | `rodBounce`, `bounceMult` (0.8), `bounceMax` (3)                             | it leaps on to nobody: back and forth between the target and the rods within that of it, `bounceMax` hits in all                                             |
+| a `dash`                      | `toRod`, `distance`                                                          | 1: it flies to the farther rod within `distance`, which is pulled up; without one it is not cast                                                             |
+|                               | `rodSwap`                                                                    | with `toRod`: the rod is set where the dash started, with the time it had left                                                                               |
+|                               | `rodBring`                                                                   | 1 (no `toRod`): it goes `distance` away from the aim, and the farther rod is moved to where it lands                                                         |
+| a `zone`                      | `rodSnap`                                                                    | cast within that of a rod, it stays on the rod                                                                                                               |
+|                               | `eachRod` or `eachLaid`, `eachRadius`, `eachMax` (4)                         | in its place, one of `eachRadius` on each rod, or own trap and cord, within that; with none it goes down as ever                                             |
+|                               | `asTrap`                                                                     | 1: it does not tick; it lies as a trap of its whole circle for `duration` and goes off once with `coef` and its statuses; one of the skill at a time         |
+|                               | `laid`                                                                       | 1: stepping into it lands the caster's waiting doses                                                                                                         |
+| a `blast`                     | `rodStrikes`                                                                 | that many of its circles fall on the rods                                                                                                                    |
+|                               | `springs`                                                                    | it springs at once up to that many own traps and cords it touches                                                                                            |
+|                               | `springHeld`                                                                 | with `springs`: what it springs gives back only what it held, not what a sprung trap gives                                                                   |
+|                               | `splash`, `splashAt` (3), `splashTo` (2), `splashRange` (4), `splashMax` (6) | a foe it popped `splashAt` or more from passes `splash` points to `splashTo` foes within range that its circle does not reach; needs `tallyMax`, `tallyLife` |
+| a `beam`                      | `rodFork`, `forkMult` (0.8)                                                  | touching a rod, each tick forks once from it to the other rod within that                                                                                    |
+| a `projectile`                | `asBeam`                                                                     | 1: it is a beam (`length`, `width`), and with `lineDur` leaves a line                                                                                        |
+| a `melee`                     | `strikeLines`, `strikeReach` (1.5), `targets`                                | with an own line within `strikeLines`, it strikes up to `targets` foes within `strikeReach` of a line wherever they are, and those lines go out              |
+| a line (`place`)              | `ownCross`                                                                   | 1: its caster dashing across is noted (the hook `rods::own_crossed`, for the Kiln and Frost-Ink rules)                                                       |
+|                               | `crossbar`                                                                   | with `length`: two crossed in an X, which count and go out as one; they take two of the 4 slots                                                              |
+|                               | `snapFreeze`, `snapRadius` (2)                                               | it does nothing until a foe crosses it or its caster dashes across (`ownCross`): all within that Freeze this long (players: a capped stun), and it is gone   |
+| a cord (`place`)              | `cord`                                                                       | 1: from the foe or point aimed at to the caster's feet                                                                                                       |
+|                               | `crossMax`                                                                   | it is spent after that many foes, each of which it bursts once                                                                                               |
+|                               | `crossStay`                                                                  | 1: after `crossMax` it stays and bursts nobody more                                                                                                          |
+|                               | `crossBack`                                                                  | with `crossStay`: at its first crossing the cord gives back what it held, as one that sprang (`reserve_trap`)                                                |
+|                               | `snagPull`                                                                   | monsters within that of who it caught are pulled to them, springing armed own traps on the way; players are never moved                                      |
+| a `buff`                      | `layAgain`, `layAgainMax` (6)                                                | for that long, a trap that springs and a cord that is spent are laid again, that many times in all                                                           |
+|                               | `layUnder`                                                                   | under the nearest monster within that which it did not catch, armed after 0.6 s                                                                              |
+|                               | `layDoses`, `layDoseRange` (3)                                               | each thing that springs in that time writes that many points on every foe within range; needs `tallyMax`, `tallyLife`                                        |
+| a skill that writes           | `coefStep`                                                                   | its points do not tick: all on a foe land, this much weapon damage each, when it steps into a trap, mark or `laid` zone of the writer                        |
+|                               | `tallyHeld`                                                                  | 1: it writes only on a foe its caster has written on                                                                                                         |
+|                               | `tallySplit`, `tallySplitMax` (2)                                            | the points go to that many of the nearest other foes within that, and to the one hit only with none                                                          |
+|                               | `heldCut`                                                                    | a hit on a Slowed, Rooted or Stunned foe takes that many seconds off the cooldowns of the traps, `place` skills and `laid` zones on the bar                  |
+| a skill that raises a Barrier | `coefBreak`, `breakRadius` (`radius`, 3)                                     | broken by damage (not spent, not run out), the Barrier bursts                                                                                                |
+
+The tally holds 6 foes a writer, so `crossStay` and `splash` write on no seventh. Effects on players need `players` in the row.
+
+Example rows (`behavior`, `targeting`: `params`):
+
+```jsonc
+// Set the Nib (place, enemy)
+{ "rod": 1, "atTarget": 1, "lineDur": 14, "lineMax": 2, "charges": 2, "cooldown": 8, "castTime": 0.3 }
+// Back to the Nib (dash, direction)
+{ "toRod": 1, "distance": 14, "speed": 30 }
+// Frost Rule (place, ground)
+{ "length": 8, "across": 1, "lineDur": 8, "lineMax": 2, "chill": 0.22, "slow": 0.3, "ownCross": 1 }
+// Trip Cord (place, enemy)
+{ "cord": 1, "lineDur": 12, "crossMax": 4, "stun": 0.5, "tally": 1, "tallyMax": 10, "tallyLife": 30, "tallyKind": 1 }
+// Dead End (buff, self)
+{ "layAgain": 8, "layAgainMax": 6 }
+// Added to other rows: a writer of doses; a zone that lands them; a rain that adds to the dosed; a burst that pops them
+{ "tally": 1, "tallyMax": 10, "tallyLife": 30, "coefStep": 0.5 }
+{ "laid": 1 }
+{ "tally": 1, "tallyMax": 10, "tallyLife": 30, "tallyHeld": 1 }
+{ "cash": 1, "coefCash": 0.3 }
+// Added to a chain, a zone, a blast; a Barrier that bursts
+{ "rodJump": 1 }
+{ "rodSnap": 3 }
+{ "rodStrikes": 2 }
+{ "barrierPct": 0.2, "barrierDur": 5, "coefBreak": 2, "breakRadius": 4 }
+```
+
+<a id="footwork-and-openings"></a>**Footwork and openings** (format 45, [mmo.md §15.16](../docs/specs/mmo.md)). No shipped
+row uses them; a name is added to `params.json` with the first row that does. The resource rule `run` gives `per_m` for each
+metre walked (not dashed, leapt or ridden), at most `max_per_s` a second; `on_opening` gives `amount` for each opening taken.
+
+| Mechanic          | Parameter                                     | Meaning                                                                                                                                      |
+| ----------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Standing          | `stillFor`, `stillMore`, `stillLess`          | a cast after that long without moving deals `stillMore` more, any other `stillLess` less                                                     |
+|                   | `stillRod`                                    | with `stillFor`: within that of an own rod the cast counts as standing still                                                                 |
+| Loaded shot       | `loadRun`                                     | metres walked without being hit that load a shot; it waits until a skill with the param fires it, Steady. Steady's resource line is then off |
+| Returning missile | `returnAfter`                                 | a `projectile` goes through all, waits at its far end, and that long after it left flies to where the caster is                              |
+|                   | `returns`                                     | it does so that many times, `returnAfter` apart                                                                                              |
+|                   | `returnStill`, `returnPerS`, `returnMax`      | it also comes once the caster stood that long, with that much more a second it waited, at most `returnMax`                                   |
+| Reading openings  | `openGen`                                     | resource for an opening taken                                                                                                                |
+|                   | `openOnly`, `openCritDamage`                  | 1: crits in an opening and never outside one; that share of the crit chance becomes crit damage                                              |
+|                   | `coefOpen`                                    | weapon damage in `coef`'s place on an opening (ranks raise it)                                                                               |
+|                   | `openMore`                                    | this share more damage on a blow struck in an opening                                                                                        |
+|                   | `openFocus`                                   | 1 on a `melee`: all cuts of a swing go to a foe open to it                                                                                   |
+|                   | `focusCuts`, `focusNext`                      | beside it: that many cuts there, the rest on the nearest other foe within `focusNext`                                                        |
+| Making openings   | `veilDur`                                     | ground of `radius` for that long that holds foes in it open                                                                                  |
+|                   | `openNext`                                    | for that long, the next opening needs nothing from the foe                                                                                   |
+|                   | `openLeave`                                   | 1: the cast takes no opening; it leaves them to the next                                                                                     |
+| The way in        | `through`                                     | a `dash` or `leap` at a monster in range ends that many metres past it                                                                       |
+|                   | `slip`                                        | seconds untouchable; the target's swing on the way misses, and a foe whose blow misses then is open                                          |
+|                   | `slipFoes`                                    | swings of up to that many on the way miss, and a `dash` strikes no more                                                                      |
+|                   | `slipReady`, `slipOpen`                       | a missed slip is ready at once, once a foe in `slipReady` s; that opening lasts `slipOpen`                                                   |
+|                   | `slipIdle`                                    | a slip nothing missed adds that to its cooldown                                                                                              |
+| After a `leap`    | `openReady`, `openReadyEvery`, `openReadyMax` | an opening within that of landing readies it: once a foe in `openReadyEvery`, `openReadyMax` in a row                                        |
+|                   | `openBack`, `openBackSafe`                    | the first opening within that of landing pulls the caster back to the start, untouchable for `openBackSafe`                                  |
+
+A monster is **open** for 1.3 s after an attack or special of it ends, while stunned, frozen or winded, and to an attacker
+within 60° of its back; a player for 1.3 s after an evade. Only a cast that reads openings (`openGen`, `openFocus`,
+`openOnly`, `coefOpen`, or the `on_opening` rule) uses one; its blows on that foe share it, and the attacker's next on that
+foe is 1.5 s away (16 foes at once). On players only for skills with `players`.
+
+**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). The Tamer's rows use them. Names are in
+`params.json` and `stats.json`; `order`, `radius`, `taunt`, `drain`, `length`, `width`, `speed`, `petStrike` and `stun`
+are the old ones.
+
+| On                                                                                          | Parameter                                      | Meaning                                                                                                                                            |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a `command`, `order` 4 (fan out / close in; the skill stays on the bar)                     | `radius` (13), `taunt`                         | fanned out, each companion takes a different foe this near the caster and Taunts it that long                                                      |
+|                                                                                             | `closeMore`, `drain`                           | closed in, all go on the Pointed foe, hit this much harder and the resource drains this much a second; casts, hits and companions generate nothing |
+|                                                                                             | `fanFoes`, `fanRadius`, `fanLess`              | taking a foe Taunts that many in all, those within that of it; fanned out they hit this share less                                                 |
+|                                                                                             | `chaseRadius`, `chaseFree`                     | the death of the foe they closed in on Points the nearest other within that, and nothing drains that long                                          |
+| a `melee` with `point`                                                                      | `callIn`                                       | its Point closes a fanned-out pack in once this much is held                                                                                       |
+| a `command`, `order` 3 (ram; `targeting: enemy`, or `direction` to charge without a target) | `length` (10), `width` (1, half), `speed` (20) | the first companion charges this lane from where it stands                                                                                         |
+|                                                                                             | `petStrike` (1), `stun`                        | each foe in it takes that share of its hit once and is knocked down this long, if it can be knocked back                                           |
+|                                                                                             | `stopFirst`                                    | 1: it stops at the first foe, the caster leaps to its side, and the hit is a Tandem blow                                                           |
+|                                                                                             | `readySwap`                                    | 1: if it hit anything the caster's `swap` skills are ready, once a ram                                                                             |
+| a `summon` of a `pet` kind                                                                  | `sketchButton`                                 | 1: the skill shares the one Sketch slot of the bar, and its cast draws the chosen roster (none chosen: its own kind)                               |
+|                                                                                             | `greatSize`                                    | the kind may be a great beast, and is this share wider as one                                                                                      |
+
+The stats: `sharedLife` (above 0 the roster shares one life bar, and at zero all fall for that many seconds), `greatBeast`
+(above 0 the roster is one companion, of a kind with `greatSize`) and `beastInstead` (a blow that would kill the avatar
+fells the first companion instead, gone that many seconds) and `petMost` (above 0 the roster holds at most that many; the
+rest wait on the bench). A stat's `when` may be `pets_gone` (the pack is down, or the
+beast fell that way). A resource rule `on_tandem { amount }` gives `amount` a Tandem blow, and with it casts, hits and
+companions generate nothing else. A branch row may carry `effects`, held by its main-branch characters. `pvp.json` `pet`
+(0.17) is the share of a companion's or soldier's hit a player takes.
+
+One row of each:
+
+```jsonc
+// skills.json: the toggle (forks: fanFoes 3 + fanRadius 2.5 + fanLess 0.3 · chaseRadius 10 + chaseFree 3 + drain set 8)
+"behavior": "command", "targeting": "self", "params": { "order": 4, "castTime": 0.3, "cooldown": 1, "radius": 10, "taunt": 2, "closeMore": 0.25, "drain": 6 }
+// skills.json: the ram (forks: stopFirst 1 · stun set 0 + readySwap 1)
+"behavior": "command", "targeting": "enemy", "range": 13, "params": { "order": 3, "cooldown": 8, "castTime": 0.35, "length": 10, "width": 1, "petStrike": 1.5, "stun": 1.5 }
+// skills.json: sketch_mastiff (the other three take `sketchButton` alone)
+"params": { "cooldown": 2, "castTime": 0.6, "count": 1, "pounceStun": 1, "sketchButton": 1, "greatSize": 0.5 }
+// branches.json: the Great Beast, and the Pack's Lash
+{ "id": "great_beast", "resource_rules": [{ "on_tandem": { "amount": 30 } }], "effects": [{ "stat": { "stat": "greatBeast", "value": 1 } }] }
+{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 40 } }] }
+// key_passives.json
+{ "id": "pack_leader", "effects": [{ "stat": { "stat": "petSlots", "value": 1 } }, { "stat": { "stat": "sharedLife", "value": 12 } }] }
+{ "id": "great_beast", "effects": [{ "stat": { "stat": "beastInstead", "value": 45 } }, { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }] }
+```
+
 A **companion** (`pets.json`, the Tamer, [variety.md](../docs/content/variety.md)) is `{ id, attack: melee | ranged |
 mend, element, life: [base, per level], damage: [base, per level], armor: [base, per level], speed, range, radius,
 attack_time, cooldown, taunt, resummon, cap, pencils, scale, perk?, pool?, fade?, weapon_share? }` (text
@@ -232,7 +574,8 @@ positive `resummon` and no `fade`) or `sketch` (a **sketch soldier**: a positive
 `perk`, not `mend`; its `cap` counts apart from the roster). `weapon_share` (default 1) is the share its hits take of the
 minion weapon share.
 
-A `summon` skill names its `pet` (and only a `summon` skill has one); `count` sketches that many. A summon of a `sketch`
+A `summon` skill names its `pet` (and only a `summon` skill, or a `command` with `eraseSketch`, has one: the soldier
+it draws over a kill); `count` sketches that many. A summon of a `sketch`
 pet may also name an `escort` (a second `sketch` pet; `escorts` is how many) and read `duration` (instead of the kind's
 `fade`), `outside` (outside the caps), `toughness` (more life), `threat`, `petRange` (reach multiplier), `slow` and
 `slowDur` (its hits slow) and `inkBurst` (it bursts as it fades or falls, for this share of its damage). A `command`
@@ -580,6 +923,9 @@ reset_on_fail?, bell_s?}`; `solution` is `{"fixed": [indices]}` or `{"seeded": {
   checks under [Languages](#languages). A file or folder no
   table reads (`quest.json` for `quests`) is an error; `gen/` and `*.md` are allowed.
 - Classes: start and bar skills belong to the class. Passives: `max` ≥ 1.
+- Branches: a class has none or exactly three, and is not a class with a `start_level`; `basic` is a basic skill of the branch
+  or the trunk; `first` is the branch's own, neither basic nor ultimate; start and bar skills are trunk; every ultimate and
+  key passive of such a class names a branch; a row's branch is of its own class.
 - Quests: a `quest.<quest>.hint.<stage>` key names an existing quest and one of its stages; 1–16 stages of 1–4 objectives; every stage is reachable from the first and can reach `done`; `by_choice`
   choices are distinct; `reach`, `survive`, `hold` and `carry` name an area; an escort has a `fail_if`; a `signal`
   objective has a `signal` action somewhere; a `contribute` objective names its own event; no prerequisite cycles

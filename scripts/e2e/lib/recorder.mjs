@@ -1,8 +1,9 @@
-// Records clips of a page for the intro video (flows/intro-video.mjs): the picture through CDP `Page.startScreencast`
-// (each JPEG with its timestamp, so ffmpeg can lay the frames out in real time), and the game's own sound through a
-// tap on WebAudio (every node connected to the speakers is also connected to a MediaStream, which a MediaRecorder
-// keeps). Also the overlays the video draws over the game: a title card, a chapter label and the mouse hints of the
-// camera section. All of it is added by the flow to its own browser page; nothing of it is in the web app.
+// Records clips of a page for the videos (flows/intro-video.mjs, flows/class-video.mjs): the picture through CDP
+// `Page.startScreencast` (each JPEG with its timestamp, so ffmpeg can lay the frames out in real time), and the game's
+// own sound through a tap on WebAudio (every node connected to the speakers is also connected to a MediaStream, which
+// a MediaRecorder keeps). Also the overlays the intro video draws over the game: a title card, a chapter label and the
+// mouse hints of the camera section. All of it is added by a flow to its own browser page; nothing of it is in the web
+// app.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -70,8 +71,10 @@ export function audioTapScript() {
 
 /** One clip at a time per page: `start(name)`, then `stop()`; `mark(name)` notes a moment in seconds from the start. */
 export class Recorder {
-  constructor(dir) {
+  /** `cast`: the screencast's largest size, JPEG quality and which frames it sends (every second one of 60: 30 fps). */
+  constructor(dir, cast = {}) {
     this.dir = dir;
+    this.cast = { quality: 90, maxWidth: 1280, maxHeight: 720, everyNthFrame: 2, ...cast };
     /** name -> {frames: [{file, t}], audio: {file, t0} | null, marks: {name: seconds}, t0} */
     this.clips = new Map();
     mkdirSync(dir, { recursive: true });
@@ -90,13 +93,7 @@ export class Recorder {
       clip.pending.push(writeFile(file, Buffer.from(data, 'base64')));
     });
     const audioT0 = await p.page.evaluate(() => globalThis.__introRec?.start() ?? 0).catch(() => 0);
-    await cdp.send('Page.startScreencast', {
-      format: 'jpeg',
-      quality: 90,
-      maxWidth: 1280,
-      maxHeight: 720,
-      everyNthFrame: 2,
-    });
+    await cdp.send('Page.startScreencast', { format: 'jpeg', ...this.cast });
     clip.t0 = Date.now();
     clip.audioT0 = audioT0;
     this.active = { p, cdp, clip };

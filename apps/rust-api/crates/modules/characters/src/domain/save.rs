@@ -195,6 +195,9 @@ pub fn validate_save(save: &CharacterSaveDto) -> Result<(), SaveError> {
         s.journey.pets.as_ref().is_none_or(|p| {
             p.roster.len() <= PET_ROSTER_MAX
                 && p.order <= 1
+                && p.picks.len() <= PET_ROSTER_MAX
+                && p.picks.iter().all(|k| k.len() <= 64)
+                && (0.0..=600.0).contains(&p.gone_s)
                 && p.bonds.len() <= PET_KINDS_MAX
                 && p.bonds
                     .values()

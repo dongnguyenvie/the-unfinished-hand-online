@@ -164,7 +164,7 @@ const HEARTBEAT = 1.6;
 /** Seconds between two breaths of a meditating hero. */
 const BREATH = 6;
 /** `zaction::ATTACK`, a companion's attack in the frame. */
-const ZACTION_ATTACK = 1;
+export const ZACTION_ATTACK = 1;
 /** Roster entries of the owner message (`pets::PET_SLOTS`). */
 const PET_ENTRIES = 3;
 /** Milliseconds between two "not enough" sounds of a held key, and between two level up fanfares. */
@@ -970,6 +970,19 @@ export class ZoneAudio {
     if (m) pitch = m.rank === RANK_BOSS ? bossPitch(m.archetype) : 1 / Math.sqrt(Math.max(0.5, m.scale));
     this.p.pitch = pitch;
     return this.p;
+  }
+
+  /** A mark of a class branch (branch-fx.ts): the hero's own is full and centred. */
+  branch(name: string, x: number, z: number, mine: boolean, weight: number): void {
+    this.reset();
+    if (!mine) {
+      this.at.x = x;
+      this.at.z = z;
+      this.p.at = this.at;
+      this.p.gain = OTHERS;
+    }
+    this.p.weight = weight;
+    gameAudio.play(name, this.p);
   }
 
   private play(name: string, gain = 1, delay = 0): void {

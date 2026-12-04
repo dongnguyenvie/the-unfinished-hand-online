@@ -12,7 +12,7 @@ use crate::zone::delta::{Z_MIN_UPSERT_BITS, ZDeltaWriter};
 use crate::zone::entity::{
     POS_SCALE, ZEntity, ZKind, ZONE_MAX_IDS, ZoneFrame, avatar_wire, zflags,
 };
-use crate::zone::events::{NO_WIRE, Scope, WireEvent, ZoneEventsWriter, event_scope};
+use crate::zone::events::{NEAR_RANGE, NO_WIRE, Scope, WireEvent, ZoneEventsWriter, event_scope};
 use crate::zone::info::EntityInfoWriter;
 use rb_sim_world::zone::world::MAX_AVATARS;
 
@@ -448,10 +448,17 @@ impl ZoneEncoder {
     ) -> Option<usize> {
         let own = avatar_wire(slot);
         let sees = |id: u16| id != NO_WIRE && (id == own || client.holds(id).is_some());
+        let at = client
+            .holds(own)
+            .map(|e| (e.x as f32 / POS_SCALE, e.y as f32 / POS_SCALE));
+        let near = |x: f32, z: f32| {
+            at.is_some_and(|(ox, oz)| rb_sim_math::len2(x - ox, z - oz) <= NEAR_RANGE * NEAR_RANGE)
+        };
         let mut wr = ZoneEventsWriter::new(out, self.tick);
         for (e, scope) in &self.events {
             let send = match *scope {
                 Scope::Interest(a, b) => sees(a) || sees(b),
+                Scope::Near(x, z) => near(x, z),
                 Scope::Owner(s) => s == slot,
                 Scope::Pair(a, b) => a == slot || b == slot,
                 Scope::Global => true,

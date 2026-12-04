@@ -215,6 +215,9 @@ export function activeBigSlot(big: BigButtonChoice, count: SkillButtonCount): nu
 /** Attack (or a chosen bar slot, with Attack moved to its small button), next target, evade, and Talk / Use (client.md §9.5). */
 export function TouchButtons({ zone, q, act }: { zone: Zone; q: Quests | null; act: HudActions }) {
   const prompt = q?.prompt.value ?? null;
+  // Loaded waves (branch-fx.ts) are thrown by Attack.
+  const loads = hud.count[0]?.value ?? -1;
+  const attack = loads > 0 ? `${ICONS.attack}<span class="count">${loads}</span>` : ICONS.attack;
   const { skillButtons, bigButton } = touchSettings.value;
   const bigSlot = activeBigSlot(bigButton, skillButtons);
   return (
@@ -226,7 +229,7 @@ export function TouchButtons({ zone, q, act }: { zone: Zone; q: Quests | null; a
             cls={`slot s${bigSlot}`}
             label={TEXT.attack}
             id="touch-attack"
-            svg={ICONS.attack}
+            svg={attack}
             when="down"
             run={() => zone()?.attack()}
           />
@@ -236,7 +239,7 @@ export function TouchButtons({ zone, q, act }: { zone: Zone; q: Quests | null; a
           cls="slot act"
           label={TEXT.attack}
           id="touch-attack"
-          svg={ICONS.attack}
+          svg={attack}
           when="down"
           run={() => zone()?.attack()}
         />

@@ -11,7 +11,9 @@
 use rb_sim_content::common::{Attr, BaseSlot};
 use rb_sim_content::endgame::TIERS;
 use rb_sim_content::events::INK_CHESTS_MAX;
-use rb_sim_content::ids::{AspectId, GemId, MasteryNodeId, QuestId, RecipeId, SkillId};
+use rb_sim_content::ids::{
+    AspectId, BranchId, GemId, MasteryNodeId, PetId, QuestId, RecipeId, SkillId,
+};
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_world::rpg::inventory::EquipSlot;
 use rb_sim_world::rpg::tree::NodeIndex;
@@ -19,7 +21,7 @@ use rb_sim_world::zone::systems::crafting::CraftOp;
 use rb_sim_world::zone::systems::endgame::{EndgameOp, NO_KEY};
 use rb_sim_world::zone::systems::mail::MailOp;
 use rb_sim_world::zone::systems::market::MarketOp;
-use rb_sim_world::zone::systems::pets::PetOrder;
+use rb_sim_world::zone::systems::pets::{PET_SLOTS, PetOrder};
 use rb_sim_world::zone::systems::pvp::{PkMode, PvpOp};
 use rb_sim_world::zone::systems::quests::{KEY_SLOTS, QuestOp};
 use rb_sim_world::zone::systems::rift::{OPEN_KEYSTONE, OPEN_NORMAL, OPEN_WEEKLY};
@@ -376,21 +378,59 @@ pub enum TradeAction {
     Cancel,
 }
 
+/// An empty entry of `ProgressAction::SetRoster`.
+pub const NO_KIND: u8 = 0xFF;
+
 /// `ProgressOp` on the wire: `npc` is the sage's wire id, `attr` an `Attr` index, `skill` and
 /// `node` (mastery) content indices, `node` (tree) a `NodeIndex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ProgressAction {
-    LearnSkill { node: u8 },
-    SpendStat { attr: u8, points: u16 },
-    SetBar { slot: u8, skill: Option<u16> },
-    SpendMastery { node: u16 },
-    RefundSkill { npc: u16, node: u8 },
-    RespecSkills { npc: u16 },
-    RespecStats { npc: u16 },
-    RespecMastery { npc: u16 },
-    SaveLoadout { slot: u8 },
-    SwitchLoadout { slot: u8 },
-    Meditate { on: bool },
+    LearnSkill {
+        node: u8,
+    },
+    SpendStat {
+        attr: u8,
+        points: u16,
+    },
+    SetBar {
+        slot: u8,
+        skill: Option<u16>,
+    },
+    SpendMastery {
+        node: u16,
+    },
+    RefundSkill {
+        npc: u16,
+        node: u8,
+    },
+    RespecSkills {
+        npc: u16,
+    },
+    RespecStats {
+        npc: u16,
+    },
+    RespecMastery {
+        npc: u16,
+    },
+    SaveLoadout {
+        slot: u8,
+    },
+    SwitchLoadout {
+        slot: u8,
+    },
+    Meditate {
+        on: bool,
+    },
+    /// Branch rows; `npc` `0xFFFF`: away from a sage (a first choice).
+    ChooseBranch {
+        npc: u16,
+        main: u16,
+        second: Option<u16>,
+    },
+    /// The companions the Sketch button draws: `content/pets.json` rows, `0xFF` none.
+    SetRoster {
+        roster: [u8; PET_SLOTS],
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -647,6 +687,14 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
                 ProgressAction::SaveLoadout { slot } => ProgressOp::SaveLoadout { slot },
                 ProgressAction::SwitchLoadout { slot } => ProgressOp::SwitchLoadout { slot },
                 ProgressAction::Meditate { on } => ProgressOp::Meditate { on },
+                ProgressAction::ChooseBranch { npc, main, second } => ProgressOp::ChooseBranch {
+                    npc: sage(npc)?,
+                    main: BranchId(main),
+                    second: second.map(BranchId),
+                },
+                ProgressAction::SetRoster { roster } => ProgressOp::SetRoster {
+                    roster: roster.map(|k| (k != NO_KIND).then_some(PetId(u16::from(k)))),
+                },
             })
         }
         ActionOp::Craft(c) => {

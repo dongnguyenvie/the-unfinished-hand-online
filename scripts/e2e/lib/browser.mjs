@@ -8,7 +8,7 @@ import { ROOT, sleep } from './stack.mjs';
 
 const require = createRequire(join(ROOT, 'apps/web/package.json'));
 
-export async function launchBrowser({ headed = false } = {}) {
+export async function launchBrowser({ headed = false, args: more = [] } = {}) {
   // E2E_PLAYWRIGHT: another Playwright's folder, for the older WebKit it ships (1.45 has Safari 17.4's).
   const { chromium, webkit } = require(process.env.E2E_PLAYWRIGHT || '@playwright/test');
   // E2E_BROWSER=webkit: Playwright's WebKit (`npx playwright install webkit`), for a flow that needs nothing of Chrome's.
@@ -25,7 +25,7 @@ export async function launchBrowser({ headed = false } = {}) {
   return chromium.launch({
     channel: process.env.E2E_CHANNEL ?? 'chrome',
     headless: !headed,
-    args: [...args, ...extra],
+    args: [...args, ...more, ...extra],
   });
 }
 
@@ -48,9 +48,16 @@ export class Player {
   }
 
   async open() {
+    // `screen.window`: no emulated viewport, the browser's own window and scale (flows/class-video.mjs: a screencast of an
+    // emulated viewport comes out in CSS pixels).
+    const size = this.screen?.window
+      ? { viewport: null }
+      : {
+          viewport: { width: this.screen?.width ?? 1280, height: this.screen?.height ?? 720 },
+          deviceScaleFactor: this.screen?.dpr ?? 1,
+        };
     this.context = await this.browser.newContext({
-      viewport: { width: this.screen?.width ?? 1280, height: this.screen?.height ?? 720 },
-      deviceScaleFactor: this.screen?.dpr ?? 1,
+      ...size,
       hasTouch: !!this.screen?.touch,
       isMobile: !!this.screen?.touch,
       locale: this.locale === 'vi' ? 'vi-VN' : 'en-US',
@@ -84,8 +91,11 @@ export class Player {
     return this;
   }
 
-  /** Realm card, hero card, then the zone running (`probe().tick` moving). */
-  async enterGame(timeoutMs = 60_000) {
+  /**
+   * Realm card, hero card, then the zone running (`probe().tick` moving). `E2E_ENTER_MS` raises the wait for each of
+   * them on a machine where a headless page takes long to draw its first frame.
+   */
+  async enterGame(timeoutMs = Number(process.env.E2E_ENTER_MS) || 60_000) {
     const { page } = this;
     await page.goto(this.stack.pageUrl(this.query ?? ''), { waitUntil: 'domcontentloaded' });
     await page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: timeoutMs });
@@ -112,7 +122,7 @@ export class Player {
   /** `expr` uses `s`, the snapshot; resolves with it. */
   waitFor = (expr, timeoutMs = 10_000) => this.dbg((d, a) => d.waitFor(a.expr, a.t), { expr, t: timeoutMs });
   moveTo = (x, z) => this.dbg((d, a) => d.moveTo(a.x, a.z), { x, z });
-  target = (who) => this.dbg((d, w) => d.target(w), who);
+  target = (who, pursue = true) => this.dbg((d, [w, go]) => d.target(w, go), [who, pursue]);
   cast = (skill) => this.dbg((d, s) => d.cast(s), skill);
   talk = (npc) => this.dbg((d, n) => d.talk(n), npc);
   choose = (o) => this.dbg((d, x) => d.choose(x), o);

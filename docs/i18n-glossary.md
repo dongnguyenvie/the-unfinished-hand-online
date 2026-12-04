@@ -47,6 +47,8 @@ Names of places that are ordinary words are translated (see the world table).
 
 Throttle (the Compute rule): Hạ Xung.
 
+Branch (class branch): nhánh. Trunk: thân. The Warden's: Bức Tường (The Wall), Sổ Nợ (Debt Ledger), Lời Thề Lửa Tàn (Cinder Oath). The Glossator's: Lính Phác Thảo (Sketch-Guard), Bút Đỏ (Red-Pen), Trang Trắng (Blank Page). A correction: lỗi sửa (Cut: Cắt, Red: Đỏ, Ring: Khoanh).
+
 Class: hệ (hệ nhân vật where the sentence needs a noun: "Sáu hệ nhân vật", "Mọi hệ"). Not "lớp", which reads as
 a school class, and not "nghề" or "phái": nghề is also a craft ("Nghề Phấn"), and môn phái is the house. A class
 teacher: người thầy cùng hệ.
@@ -92,11 +94,21 @@ Capitalize a status name where a line means the status.
 | Chill, Chilled          | Nhiễm Lạnh                          |
 | Burn / Bleed / Poison   | Thiêu Đốt / Chảy Máu / Trúng Độc    |
 | Vulnerable              | Sơ Hở                               |
+| Opening (the Needle's)  | Lộ Điểm Yếu                         |
 | Barrier                 | lá chắn                             |
 | Ambush                  | Phục Kích                           |
 | Haste                   | Thần Tốc                            |
 | Unstoppable             | Không Thể Cản                       |
 | Taunt, Taunted          | Khiêu Khích, bị Khiêu Khích         |
+| Debt (the Warden's count) | Nợ, viết hoa: "ghi 1 Nợ", "thu hết Nợ" |
+| debtor                  | con nợ, kẻ đang mang Nợ             |
+| Dose (the Strider's Poison count) | liều Độc, viết thường: "ghi 1 liều Độc", "kích nổ mọi liều" |
+| cord (Trip Cord)        | dây, viết thường (Dây Vấp là tên kỹ năng) |
+| Bramble (the Strider's branch) | Bụi Gai                        |
+| Opening (a foe open to the Strider, Needle) | Lộ Điểm Yếu (not Sơ Hở, which is Vulnerable) |
+| brace (Keep the Door)   | thủ thế                             |
+| fire line               | đường lửa                           |
+| wave (of a fire swing)  | sóng lửa                            |
 | Called to Arms          | Hào Khí                             |
 | War Drum                | Trống Trận                          |
 | Free respec             | hoàn điểm miễn phí                  |
@@ -128,6 +140,14 @@ Capitalize a status name where a line means the status.
 | Pointed                 | Bị Chỉ Điểm                         |
 | Blinded                 | Bị Lóa Mắt                          |
 | Tandem                  | Hợp Kích                            |
+| Sketch (the one button) | Phác Họa                            |
+| Fan Out (the skill)     | Tản Ra                              |
+| fanned out / closed in  | tản ra (đang tản) / dồn mục tiêu (đang dồn) |
+| the pack's one life     | chung một mạng                      |
+| Great Beast             | Đại Thú                             |
+
+Class branches ([design](content/class-branches.md)): Nhánh (branch), Thân chung (trunk), nhánh chính / nhánh phụ (main /
+second branch). A skill group is "nhóm", never "nhánh". The branches' names are in that page.
 
 Skill groups: Cơ Bản (Basic), Cốt Lõi (Core), Phòng Thủ (Defensive), Cơ Động (Mobility), Tinh Thông (Mastery),
 Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, lửa, băng, sét, độc, bóng tối.

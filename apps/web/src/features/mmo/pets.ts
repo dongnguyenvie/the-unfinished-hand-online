@@ -13,6 +13,13 @@ export const PET_ORDER = { attack: 0, guard: 1, heel: 2, town: 3 } as const;
 export const PET_ENTRIES = 3;
 const NONE = 0xffff;
 
+/** The pack's stance (`orders::Stance`). */
+export const PET_STANCE = { free: 0, fan: 1, close: 2 } as const;
+/** `rb_sim_netcode::zone::pet_bits`, above the order and the stance in the order byte. */
+const SHARED = 1 << 4;
+const GREAT = 1 << 5;
+const GONE = 1 << 6;
+
 export interface PetFrame {
   /** `PET_KEYS` row, or -1 for an empty entry. */
   pet: Signal<number>;
@@ -28,6 +35,15 @@ export class Pets {
   /** Entries the build opens (0: not a tamer). */
   readonly slots = signal(0);
   readonly order = signal<number>(PET_ORDER.attack);
+  /** `PET_STANCE`. */
+  readonly stance = signal<number>(PET_STANCE.free);
+  /** The roster shares one life bar; it is one great beast; nothing may be drawn (the pack is down, or the beast
+   *  fell in its owner's place). */
+  readonly shared = signal(false);
+  readonly great = signal(false);
+  readonly gone = signal(false);
+  /** Closed in: about how many seconds the resource still pays for it, 0 when not known. */
+  readonly hold = signal(0);
   readonly frames: readonly PetFrame[];
   private send: (a: ZoneAction) => void = () => {};
   private readonly text: ContentText;
@@ -54,7 +70,11 @@ export class Pets {
   onOwner(w: Uint32Array, tick: number, tickHz: number): void {
     const head = w[ZONE_OWNER.PETS] ?? 0;
     batch(() => {
-      this.order.value = head & 0xff;
+      this.order.value = head & 3;
+      this.stance.value = (head >>> 2) & 3;
+      this.shared.value = (head & SHARED) !== 0;
+      this.great.value = (head & GREAT) !== 0;
+      this.gone.value = (head & GONE) !== 0;
       this.slots.value = (head >>> 8) & 0xff;
       for (let i = 0; i < PET_ENTRIES; i++) {
         const f = this.frames[i] as PetFrame;

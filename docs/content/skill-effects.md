@@ -12,10 +12,11 @@ Code this builds on, as it is on `main`:
     900 slots.
   - The THIN types (`mote`, `leaf`, `spark`, `puff`, `bit`, `streak`) are thinned by the Graphics `fx` density:
     High 1, Medium 0.7, Low 0.45, and half of that beyond 30 m. Every other type is always drawn.
-- `vendor/gfx/passes/fx.js` is one effect shader program. `registerFx(id, glsl)` adds a `fx_<id>` case to its switch.
-  - The program is built once, at first draw, and compiled in the background. The zone warm-up (#168) compiles it
-    under the loading screen.
-  - A shape registered on import is therefore part of the one program. It is never a new program at first use.
+- `vendor/gfx/passes/fx.js` is the effect pass. `registerFx(id, glsl, page)` adds a `fx_<id>` case to the switch of the
+  programs that hold `page` (**§6.5: where a new shape goes**).
+  - The programs are asked for together after the first frame and compile in the background; an effect is left out
+    until its program is linked.
+  - A shape registered on import is therefore part of them. No program is made at first use.
 - `packages/renderer-three/src/pencil/skill-vfx.ts` holds `castSkillFx`, `SKILL_FX` (recipes by content id) and
   `BEHAVIOR` (defaults per behaviour).
   - A recipe is a list of stamps plus one scatter, all spawned at cast time.
@@ -96,8 +97,8 @@ per impact that already has one today, plus crits and kills.
 
 The primitives below are the only shapes a recipe uses. Most map to a shape the pool already has. Nine are new shape
 cases. They all go in a new `packages/renderer-three/src/pencil/skill-glyphs.ts`, imported by `pencil-glyphs.ts`.
-Because they register on import, they are compiled into the one effect program that the zone warm-up already compiles
-under the loading screen. **No new shader program exists and nothing compiles at first use.**
+Because they register on import, they are compiled into the effect programs (§6.5) that are asked for after the first
+frame. **Nothing compiles at first use.**
 
 The cost of nine more cases is a longer first compile of that program. Their source is 8.4 KB, and the fragment
 shader grew from 31.8 to 40.6 KB (+28 %). With a cold shader cache on a Mac mini M4 (ANGLE Metal) its background
@@ -281,7 +282,7 @@ the stamps of a lasting skill (§3.1).
 | Key                            | Wind-up (0 → R)                               | Release (R)                                                                     | Impact / on hit / pulse                                                              |
 | ------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `strike`                       | `slash@self 0.6/R ASH`                        | `slash@self 2.0/250 WHITE`                                                      | `mark@aim 0.6/500 ASH` · `hit: ×4 puff 0.12/350 WHITE`                               |
-| `strike:a` (Gash)              | as `strike`                                   | `slash@self 2.0/250 WHITE` · `strike→ 0.1 L2.2/300 RED`                         | `hit: ×4 mote 0.1/400 RED g9`                                                        |
+| `strike:a` (Pommel Check)     | as `strike`                                   | `slash@self 1.6/250 WHITE` · `strike→ 0.16 L2/300 ASH`                           | `hit: ripple 0.9/350 ASH` · `hit: ×3 puff 0.12/350 WHITE`                             |
 | `strike:b` (Sweep)             | as `strike`                                   | `slash@self 2.8/250 WHITE`                                                      | `hit: ×3 puff 0.12/350 WHITE`                                                        |
 | `bash`                         | `hex^1.0~ 0.45/R WHITE`                       | `lane→ 0.9 L2.4/220 WHITE` · `ripple@self 1.6/400 ASH`                          | `hit: bang^2.4 0.35/900 WHITE`                                                       |
 | `bash:a` (Ring the Shield)     | as `bash`                                     | `shock@self 2.0/400 WHITE`                                                      | `hit: bang^2.4 0.35/900 WHITE`                                                       |
@@ -294,10 +295,15 @@ the stamps of a lasting skill (§3.1).
 | `whirl`                        | `vortex@self~ 0.8/R WHITE`                    | `vortex@self~ R/held 2 s WHITE spin 9` · `ring@self~ R·1.3/held ASH`            | `pulse: ×2 puff 0.1/300 WHITE`                                                       |
 | `whirl:a` (Undertow)           | as `whirl`                                    | as `whirl`, `spin -9`                                                           | `pulse: streak 0.12/250 WHITE` (toward the hero)                                     |
 | `whirl:b` (Long Spin)          | as `whirl`                                    | as `whirl`, held 6 s (a full bar of Rage at its drain)                          | as `whirl`                                                                           |
-| `reaping`                      | `arc@self 1.6/R RED`                          | `slash@self 2.8/320 RED` · `+40 slash@self 2.5/280 WHITE`                       | `hit: ×4 mote 0.1/600 RED g6`                                                        |
-| `pyreline`                     | `dots→ 0.3 L7/R FLAME`                        | `lane→ 0.5 L7/700 FLAME` · `flames` ×4 along it at `+0/+80/+160/+240`, 0.6/600  | `inkblot→ 0.4 L7/1500 CHAR` alpha 0.5 (scorch)                                       |
-| `pyreline:a` (Three Pyres)     | `dots` ×3 at -20°, 0°, 20°                    | `lane` ×3 · `flames` ×1 per line                                                | one scorch (the middle line)                                                         |
-| `pyreline:b` (Firebreak)       | as `pyreline`                                 | `lane` · `flames^0.7` ×4/held 3 s                                               | as `pyreline`                                                                        |
+| `reaping`                      | `arc@self 1.6/R RED`                          | `slash@self 2.8/320 RED` · `+40 slash@self 2.5/280 WHITE`                       | `hit: ×4 mote 0.1/600 RED g6`; the tally and what is collected: §4.9                 |
+| `reaping:b` (Broad Scythe)     | as `reaping`                                  | `shock@self 2.8/360 RED` · `slash@self 2.8/300 WHITE`                           | as `reaping`                                                                         |
+| `debt_cut`                     | `dots→ 0.07 L1.8/R RED`                       | `strike→ 0.11 L1.9/300 RED` ×2, crossed (`+90`)                                 | `hit: strike^1.2 0.08 tall 4/300 RED`                                                |
+| `call_in`                      | `underline→ 0.5 L3/300 RED`                   | `lane→ 0.75 L8/400 RED` · `+60 strike→ 0.13 L8/550 RED` · `×6 bit 0.12/600 WHITE` | §4.9                                                                              |
+| `page_ripper`                  | `tornpage@self 3/500 RED` alpha 0.5           | `tornpage@self 9/1000 RED` · light · `sheet` ×3 · `×8 bit 0.14/900 WHITE`       | shake 0.18 · §4.9                                                                    |
+| `pyreline`                     | `dots→ 0.3 L7/R FLAME`                        | `lane→ 0.5 L7/400 FLAME`                                                        | the line itself: §4.9                                                                |
+| `pyreline:a` (Three Pyres)     | `dots→ 0.25 L5` ×3 at -15°, 0°, 15°           | `lane→ 0.4 L5/400` ×3                                                           | as `pyreline`                                                                        |
+| `take_fire`                    | —                                             | `lane→ 0.6 L8/450 FLAME` · `ring@self 1.6/450 FLAME grow -1.6` · `×5 bit ASH`   | §4.9                                                                                 |
+| `keep_door`                    | —                                             | `×5 puff 0.18/500 DUST`                                                         | the boards and the shove: §4.9                                                       |
 | `rally`                        | `caret^1.4~ 0.5/R WHITE`                      | `ring@self 2.5/600 WHITE grow 1` · `+120 ring@self 2.5/600 MUSTARD` · `×5 spark 0.14/500 GOLD` | —                                                                     |
 | `ironhide`                     | `hex^0.9~ 1.0/R ASH`                          | `hex^0.9~ 1.25/900 WHITE` (the Barrier ring is the resource effect, §5)         | —                                                                                    |
 | `ironhide:a` (Spiked)          | as `ironhide`                                 | as `ironhide` · `spikes^0.9~ 1.3/600 WHITE`                                     | —                                                                                    |
@@ -307,14 +313,13 @@ the stamps of a lasting skill (§3.1).
 | `charge`                       | `underline→ 0.6 L2/400 ASH` ×2 (skid)         | `lane→ 0.8 L9/450 WHITE` · `×5 puff 0.18/500 DUST`                              | `hit: bang^2.4 0.35/900 WHITE`                                                       |
 | `charge:b` (Battering Ram)     | as `charge`                                   | `lane→ 1.3 L9/500 WHITE` · `×5 puff`                                            | `hit: bang` · `hit: streak 0.15 L0.8/300 ASH`                                        |
 | `earthsplitter`                | `ring^1.8~ 1.0/R WHITE` (Barrier lifted)      | `slash@self 1.8/250 WHITE`                                                      | (+450) `crack→ 0.8 Ld/1100 WHITE` · `shock@aim R/400 ASH` · light · `×8 bit 0.12/700 ASH r3` |
-| `earthsplitter:a` (Fault Line) | as `earthsplitter`                            | as `earthsplitter`                                                              | as `earthsplitter`; the `crack` is held 4 s, `ASH`                                   |
-| `earthsplitter:b` (Aftershock) | as `earthsplitter`                            | as `earthsplitter`                                                              | as `earthsplitter` · `+850 shock@aim R·0.7/380 WHITE`                                |
+| `earthsplitter:a` (Fault Line) | as `earthsplitter`                            | as `earthsplitter`                                                              | `crack→ 0.8 L6/1300 WHITE` from the feet                                             |
+| `earthsplitter:b` (Chalk Counter) | as `earthsplitter`                         | as `earthsplitter`                                                              | as `earthsplitter` · `+450 doorfoot@aim R·0.9/500 WHITE`                             |
 | `brand`                        | `sigil^1.0~ 0.3/R FLAME`                      | `flames^1.0~ 0.6/held 8 s FLAME`                                                | `pulse: ×2 spark 0.12/300 FLAME`                                                     |
 | `laststand`                    | `beam^0~ 0.6/R WHITE` (a pillar)              | `ring@self~ 1.4/held 10 s WHITE` · `sigil^2.6~ 0.8/held WHITE` (banner) · light | (+10 s) `×6 heal 0.16/900 LEAFY` where the hero is then                              |
 | `laststand:a` (Lasting)        | as `laststand`                                | held 15 s                                                                       | (+15 s)                                                                              |
-| `avalanche`                    | `dashring→` ×5 at 2.2 m steps, 0.9/700 ASH    | `slash@self 1.8/250 WHITE` · shake 0.15                                         | `shock→` ×5, 1.6/380 ASH, and `crack→` ×5, 0.8/900 ASH, at `+600` and every 220 ms · `+900 ×6 bit` along the line |
-| `hauling`                      | `dashring@aim R/R WHITE`                      | `ring@aim R·1.3/held 2 s WHITE grow -0.6` (pulsing in)                          | `pulse: streak 0.12/250 WHITE` (toward the aim)                                      |
-| `hauling:a` (Close Ranks)      | as `hauling`                                  | as `hauling`                                                                    | as `hauling` · `+2000 shock@aim R·0.6/350 WHITE grow -1`                             |
+| `avalanche`                    | `spikes^1.6~ 1.1/R FLAME`                     | `slash@self 1.8/250 WHITE` · shake 0.15                                         | at each Blast of it: `shock R·0.9/380 ASH` · `crack 1.2/900 CHAR` · `flames^0.9 1.1/600 FLAME` · light · `×4 bit` |
+| `hauling`                      | `dashring@aim R/R WHITE`                      | `links→ 0.16 Ld/350 WHITE`                                                      | `ring@aim R/350 WHITE` · `+60 streak→ 0.3 Ld/300 WHITE` · `hit: links 0.12 L2.2/400 WHITE` |
 
 ### 3.4 Emberwright (crayon `FLAME`, hatching `FROST`, graphite `INK`/`SKY`)
 
@@ -366,46 +371,19 @@ Built in PR D. The ids are those of `content/skills.json`; a fork without a row 
 by the Strider kit: it is `shadowfang:a`). `pulse:` marks the stamps of a lasting skill, `sprung:` those of a trap that
 goes off (§3.1).
 
+The table is the trunk's. The skills of the three branches are drawn in their own shapes and pencils (their rows in
+`skill-vfx.ts`); what each shows is in [§4.13](#413-the-striders-branches).
+
 | Key                          | Wind-up                                      | Release                                                              | Impact / on hit / pulse                                             |
 | ---------------------------- | -------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `quickshot`                  | `caret^1.3 0.2/R INK`                        | `streak→ 0.12/fly INK`                                               | `hit: burst^1 0.3/150 INK`                                          |
 | `quickshot:a` (Split)        | as `quickshot`                               | ×2, 0.3 m apart                                                      | as `quickshot`                                                      |
-| `twincut`                    | `strike^1.1~ 0.1 L0.5/R INK` ×2 crossed      | `slash@self 1.6/200 INK` · `+60 slash@self 1.6/200 INK rot 90°`      | `hit: asterisk 0.35/450 INK`                                        |
-| `twincut:a` (Viper Cuts)     | as `twincut`                                 | as `twincut`, `POISON`                                               | `hit: ×3 mote 0.08/500 POISON g6`                                   |
-| `twincut:b` (Lunge)          | as `twincut`                                 | `dots→ 0.12 L3/150 INK` · as `twincut`                               | as `twincut`                                                        |
-| `thornshot`                  | `spikes^1.3 0.2/R POISON`                    | `streak→ 0.14/fly POISON`                                            | `hit: ×4 mote 0.08/600 POISON g4`                                   |
-| `thornshot:a` (Thorn Spray)  | as `thornshot`                               | ×3 at -12°, 0°, 12°                                                  | as `thornshot`                                                      |
-| `thornshot:b` (Burst Pod)    | as `thornshot`                               | as `thornshot`                                                       | `inkblot@aim 0.7/900 POISON` · as `thornshot`                       |
 | `arrowfan`                   | `dots→` ×5 at -18° to 18°, 0.08 L6/R INK     | `streak→` ×5, 0.12/fly INK                                           | `hit: burst^1 0.3/150 INK`                                          |
 | `arrowfan:b` (Hobble)        | as `arrowfan`                                | as `arrowfan`                                                        | `hit: links 0.3/700 ASH`                                            |
-| `piercingshot`               | `dots→ 0.1 L12/R INK`                        | `laser→ 0.12 L12/300 INK`                                            | `strike→ 0.1 L12/900 ASH` (groove) · `hit: burst^1 0.35/160 INK`    |
-| `piercingshot:a` (Exposing)  | as `piercingshot`                            | as `piercingshot`                                                    | groove · `hit: caret^2.4 0.3/1500 RED`                              |
-| `piercingshot:b` (Twin Draw) | as `piercingshot`                            | as `piercingshot` · `+250 laser→ 0.12 L12/250 ASH`                   | as `piercingshot`                                                   |
-| `shadowfang`                 | `arc^1~ 0.7/R VIOLET`                        | `slash@self 1.8/180 INK` ×3 at `+0/+90/+180`, rot 0°/120°/240°       | `hit: inkblot^1 0.3/400 VIOLET`                                     |
-| `shadowfang:a` (Flurry)      | as `shadowfang`                              | ×6 at 90 ms steps (the sim's), `INK` and `RED` alternating           | `hit: ×2 mote 0.1/400 RED g8`                                       |
-| `smokepouch`                 | —                                            | `cloud@self R/1400 ASH alpha 0.6` · `×6 puff 0.3/900 ASH`            | `hit: loop^2.2 0.3/900 ASH` (dizzy)                                 |
-| `snaretrap`                  | —                                            | `loop@aim 0.8/held 12 s INK` (the trap)                              | `sprung: links@aim 0.6/900 INK` · `asterisk@aim^2.4 0.3/2000 INK` (crosshair) |
-| `snaretrap:a` (Noose Line)   | —                                            | `loop` ×3 across the aim, 2.4 m apart                                | as `snaretrap`, each trap on its own                                |
-| `caltrops`                   | —                                            | `spikes@self R/held 5 s ASH` · `×6 bit 0.1/400 ASH`                  | `pulse: ×2 spark 0.1/250 ASH` every 500 ms                          |
-| `caltrops:b` (Scatter)       | —                                            | as `caltrops`, `@aim`                                                | as `caltrops`                                                       |
 | `tumble`                     | —                                            | `arc@self 0.6/200 INK` · `lane→ 0.4 L5.5/350 WHITE` · `×3 puff 0.15/500 WHITE` (mist) · own hero: `dots→ 0.08 L6/600 INK` | — |
 | `tumble:b` (Caltrop Roll)    | —                                            | as `tumble` · `spikes→` ×3 at 1, 2.75, 4.5 m, 0.5/held 3 s ASH       | —                                                                   |
-| `grapple`                    | —                                            | `links→ 0.1 Ld/300 INK`                                              | (+350, the landing) `×4 puff 0.15/500 WHITE`                        |
-| `grapple:a` (Reel In)        | —                                            | as `grapple`                                                         | as `grapple` · `hit: streak 0.15 L1/300 INK` back toward the hero   |
-| `grapple:b` (Hooked)         | —                                            | as `grapple`                                                         | as `grapple` · `hit: asterisk^2.4 0.3/900 WHITE` (stun)             |
-| `rainofarrows`               | `dashring@aim R/R INK`                       | `streak@aim` ×10 falling 4.9 m, 0.14/350 INK, at 40 ms steps         | (+400) `×6 bit 0.12/600 INK` (stuck shafts)                         |
-| `rainofarrows:b` (Fire Arrows) | as `rainofarrows`, `FLAME`                 | 8 falling, `FLAME`                                                   | (+400) `×6 bit FLAME` · `flames@aim 0.5/400` ×2                     |
 | `huntersmark`                | `caret@aim` ×4 around it, 0.2/R INK          | `asterisk@target^2.6 0.35/held 8 s INK spin 1` · `ring@aim 0.9/600 INK` | —                                                                |
 | `huntersmark:a` (Pack Hunt)  | as `huntersmark`                             | as `huntersmark`, the ring 4 m                                       | —                                                                   |
-| `longdraw`                   | `dots→ 0.12 L14/830 WHITE` · `×2 puff WHITE` | (+200) `laser→ 0.2 L14/260 INK` · `ripple@self 1.4/300 WHITE` · light | `hit: burst^1 0.6/200 INK`; on crit, §4.1                          |
-| `longdraw:b` (Pinning)       | as `longdraw`                                | as `longdraw`                                                        | `hit: pin 0.35/900 INK`                                             |
-| `hundredarrows`              | `ring@self~ 1.0/R INK`                       | `zone@self~ R/held 3 s INK alpha 0.2`                                | `pulse: streak 0.14/350 INK` falling on the foe, every 150 ms       |
-| `hawkseye`                   | `caret^1.8~ 0.3/R GOLD`                      | `ripple@self 2.0/400 GOLD` · `caret^2.6~ 0.25/held 8 s GOLD`         | —                                                                   |
-| `venomburst`                 | `dashring@aim R/R POISON`                    | `burst→^1 0.25/fly POISON` (flask)                                   | (+350) `inkblot@aim R/1100 POISON` · `×6 mote 0.1/500 POISON g6`    |
-| `venomburst:a` (Three Vials) | as `venomburst`                              | ×3 flasks at -12°, 0°, 12°                                           | as `venomburst` at R·0.75: the first; the Blast events ring the others |
-| `venomburst:b` (Lingering)   | as `venomburst`                              | as `venomburst`                                                      | as `venomburst` · `cloud@aim R/held 6 s POISON alpha 0.5`           |
-| `nightfall`                  | `ring@self R/R INK grow -0.5` (shading in)   | `zone@self R/1600 VIOLET alpha 0.6` · `×5 bit 0.1/800 WHITE` (stars) | `hit: asterisk^2.4 0.3/1200 WHITE`                                  |
-| `nightfall:b` (Dusk Echo)    | as `nightfall`                               | as `nightfall`                                                       | (+350, the sim's echo) `shock@self R/400 VIOLET`                    |
 
 Where the first draft was wrong, and what is built:
 
@@ -491,10 +469,10 @@ primed in is not seen.
 | `inkflick`                      | `mote^1.3 0.12/R INDIGO` (bead)      | `mote→^1 0.18/fly INDIGO`                                                | `inkblot@aim 0.6/600 INDIGO` · `×3 mote 0.08/400 INDIGO g8`          |
 | `inkflick:a` (Spatter)          | as `inkflick`                        | ×3 at -10°, 0°, 10°, 0.12                                                | `inkblot@aim 0.6` at -10° and 10°                                    |
 | `inkflick:b` (Wet Spot)         | as `inkflick`                        | as `inkflick`                                                            | `inkblot@aim 0.7/2000 INDIGO alpha 0.6` · `×3 mote`                  |
-| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 ASH` · `+70` the same turned 70°                     | `hit: strike^1.1 0.08/400 ASH`                                       |
+| `nibstroke`                     | `strike^1.1 0.06 L0.6/R ASH` ×2      | `slash@self 1.7/200 RED` · `+70` the same turned 70° (the two slashes of the cut) | `hit: strike^1.1 0.08/400 ASH`; the correction: §4.10             |
 | `nibstroke:a` (Cross-Hatch)     | as `nibstroke`                       | as `nibstroke`                                                           | `hit: asterisk^1.1 0.3/500 RED`                                      |
-| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 ASH` ×2                                              | as `nibstroke`                                                       |
-| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `burst@aim^1 0.6/180 RED` · `hit: ×3 spark 0.1/300 FLAME`            |
+| `nibstroke:b` (Wide Hand)       | as `nibstroke`                       | `slash@self 2.6/240 RED` ×2                                              | as `nibstroke`                                                       |
+| `rubric`                        | `mote^1.3 0.12/R RED`                | `streak→^1 0.18/fly RED`                                                 | `inkblot@aim 0.6/600 RED` · `×3 mote RED` · `hit: ×3 spark 0.1/300 FLAME` |
 | `rubric:b` (Red Spill)          | as `rubric`                          | as `rubric`                                                              | `inkblot@aim 0.9/700 RED` · `×4 mote RED`                            |
 | `strikethrough`                 | `strike^1.6~ 0.6 INDIGO` (the pen)   | `strike→ 0.35 L9/700 INDIGO`                                             | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
 | `strikethrough:a` (Second Pass) | as `strikethrough`                   | as `strikethrough` · `+250 strike→ 0.3 L9/600 INDIGO` (0.5 m across)     | as `strikethrough`                                                   |
@@ -513,13 +491,18 @@ primed in is not seen.
 | `transpose`                     | —                                    | `loop→ 0.4 Ld RED` · `streak^1 0.2/250` and `caret^2.2 0.3/700 RED` at both ends | —                                                            |
 | `circle`                        | `caret@aim^2 0.2/R RED`              | `loop@aim R/held 9 s RED`                                                | —                                                                    |
 | `circle:a` (Ring Twice)         | as `circle`                          | as `circle` · `+150 loop@aim 5/held 9 s RED`                             | —                                                                    |
-| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`                                        |
-| `read_aloud`                    | own: the Words swell (×1.2, alpha 1) | `ripple@self 6/450 INDIGO` · own: each Word bursts at its Blast with ×3 `spark` of its ink | —                                                  |
-| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R ASH`              | `×4 bit 0.1/500 ASH` (shavings)                                          | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
-| `first_draft`                   | `scrawl@self 2.2/R ASH`              | `shock@self 2.5/400 ASH` · `×10 bit 0.12/700 ASH`                        | —                                                                    |
+| `redline`                       | `caret@aim^2.2 0.2/R RED`            | `underline@aim 0.8/500 RED` · `chain: strike 0.06/250 RED`               | `hit: caret^2.2 0.25/700 RED`; copies and pulls: §4.10               |
+| `read_aloud`                    | own: the Words swell (alpha 1)       | `ripple@self 6/450 INDIGO` · `sheet@self^1 0.8/500 WHITE` · own: each Word bursts at its Blast with ×3 `spark` of its ink | a Word that mends: §4.10 |
+| `draft_sword`, `draft_archer`   | `scrawl@self 0.8/R GRAPHITE`         | `dashring@self 1.6/800 BLUEPRINT` · `×4 bit 0.1/500 GRAPHITE` (shavings) | `falls: inkblot 0.9/1200 INDIGO` (the Blot at 80+ ink)               |
+| `first_draft`                   | `scrawl@self 2.2/R GRAPHITE`         | `dashring@self 2.5/900 BLUEPRINT` · `×10 bit 0.12/700 GRAPHITE`          | —                                                                    |
 | `palimpsest`                    | `word@self 2.0/R ASH alpha 0.3`      | own: the Words, read twice · others: `word` ×3 on a ring of 2 m, 0.7/600 | `+600 shock@self R/400 INDIGO` · light · `+1100 shock@self R/400 RED` |
 | `palimpsest:a` (Overwritten)    | as `palimpsest`                      | as `palimpsest`                                                          | the shocks `FROST` · `hit: hex 0.6/1200 FROST`                       |
 | `redpen`                        | `strike^1.2~ 0.4/R RED` (the pen)    | `ring@self~ 1.0/held 8 s RED alpha 0.6` · `chain:` as `redline`, held 8 s | —                                                                   |
+| `hand_back`                     | `dots→ 0.1 L7/R RED`                 | `strike→ 0.2 L7/600 RED`                                                 | `burst@aim 0.6/200 RED`; the stamp: §4.10                            |
+| `form_up`                       | `dots→ 0.08 L6/R BLUEPRINT`          | `laser→ 0.12 L10/300 BLUEPRINT`                                          | the formation: §4.10                                                 |
+| `rub_out`                       | —                                    | `×5 bit 0.1/600 GRAPHITE`                                                | the eraser: §4.10                                                    |
+| `word_mending`                  | `mark@aim 0.6/R GREEN`               | `ripple@aim 2.4/500 GREEN`                                               | the Word: §4.10                                                      |
+| `stet_other`                    | `dots→ 0.1 L1.4/R GREEN`             | `ring@self~ 1.0/500 GREEN grow -0.4` · `×4 bit 0.1/500 WHITE`            | the shielded: §4.10                                                  |
 
 The sketch soldiers draw `×4 bit ASH` shavings on PetSummoned and `×3 bit ASH` on PetFell.
 
@@ -811,6 +794,242 @@ The blow of a clip is at its middle: the wind-up plays up to there, however long
   (`StrikeMoves.drawsCloud`). A player who comes in view after the telegraph sees the sim's mark instead.
 - **Their deaths take 0.8 s.** The sim frees a body after 0.4 s, so `mmo-zone.ts` keeps up to 8 of them for the rest, as figures in no slot.
 
+### 4.9 The Warden's branches
+
+`apps/web/src/features/mmo/branch-fx.ts` (`BranchFx`) draws what lasts or has a number in it, from the owner message, event 50 `Placed`, casts
+and blasts ([mmo.md](../specs/mmo.md) §15.14). It keys on the content's params (`cash`, `wave`, `pickUp`, `free`, ...), never on a skill's
+number. The seven shapes are in `branch-glyphs.ts`, on the effect page `warden` (§6.5).
+
+**Each branch has a shape, so colour is never needed:** boards and bricks are the Wall, ruled lines and tally strokes the Ledger, tongues of flame the Oath.
+The icons follow the same rule.
+
+| What | Drawn as |
+| --- | --- |
+| Debt on a foe (own) | `tally` beside its head, on the side away from the hero: red strokes in fives. At 5 they stand on a slip of paper, at 10 in a red ring of rays (and 1.15 and 1.35 times as large). At least 38 CSS pixels high. Each stroke pops it. Past 10 it stays full. |
+| About to lapse | the strokes shake and break up, the last seconds before the sim drops them |
+| Collected | the number over the foe ("Collected 7") and strokes that fly to the hero, more and larger with the number; `redRule` through the foe when somebody else collects |
+| Debt on you | the same tally reversed (pale on dark red, with a point down) over the **writer**, and `#debts` under the own frame: the count, the writer's name, the most first, four at most. Strokes too on a desktop; a phone has room for number and name. |
+| Call It In is back | its slot glows as for a proc, with a sound |
+| A fire line | `fireline` on the ground and up to 6 `pyre` along it, for as long as the sim says; drawn on in 0.25 s, burning down in the last 1.6 s |
+| Whose it is | own: two drawn edges with ticks of flame. A stranger's: thin and pale. An enemy's: heavy dark edges and crosses all along, as danger tape. An enemy is who the hero duels or may be hurt by (PK state, a red or orange name), or who struck the hero in the last 30 s. |
+| Somebody is dragged across | `pyre` ×3 and a ring where the line was crossed |
+| Taken up | the lines go out, sparks run to the hero, and a flame for each large wave loaded circles its head; the number is also on the Attack slot |
+| A wave | `wavecrest`, as wide as the sim's wave: the large one from the load, the small one of the brand's swings |
+| Keep the Door | `doorfoot`, an arc of chalk bricks, and five standing `doorboard` ahead. Gold with rays for the free time of the row (0.9 s), then white. They crack and darken by what was soaked. |
+| A blow caught in the free time | a gold flash on the boards and a ring |
+| The shove | `shockfan` ahead, its reach, dust and shake by what was soaked |
+
+- **Never thinned:** the own lines, an enemy's lines, tallies and barriers. Beyond 150 tongues in view, a stranger's line keeps one.
+- **Kept:** 128 lines (the farthest that is not the hero's goes first), 8 barriers of others, 12 waves; drawn to 48 m. All arrays are made once and nothing is
+  allocated per frame. The HUD list is a new array only when a number in it changes.
+- `pnpm e2e warden-fx` plays all of it on the real server and films it.
+
+### 4.10 The Glossator's branches
+
+`apps/web/src/features/mmo/gloss-fx.ts` hands what the zone knows to one file a branch (`gloss-red.ts`,
+`gloss-guard.ts`, `gloss-blank.ts`, the shared pieces in `gloss-kit.ts`); the shapes are in `gloss-glyphs.ts`, on the
+effect page `glossator` (§6.5), the HUD list of corrections in `gloss-ui.tsx`, icons in `gloss-icons.ts`, sounds in
+`gloss-sounds.ts`. As §4.9, it keys on the content's params and skill keys.
+
+**Each branch has shapes and a colour family of its own:** round signs and heavy strokes in bright red (Red-Pen), ruled
+lines, drafting brackets and an eraser in graphite and blueprint blue (Sketch-Guard), torn paper with handwriting in
+green-ochre (Blank Page).
+
+| What | Drawn as |
+| --- | --- |
+| Corrections on a foe (own) | `corrections` beside its head, on the side away from the hero: three round slots in a fixed order, **cut** (two slanted slashes), **red** (a solid drop), **ring** (a hollow circle with an overshooting end). Held: a solid red disc, the sign in paper white. Missing: a dashed graphite rim with the sign faint inside. Not Debt: that is strokes in fives on a square slip. |
+| All three | a paper plate behind and a pulsing red loop round the row, a flash on the foe, a two-bell sound, and the Strikethrough slot glows while its ink suffices |
+| A new correction | its slot pops; `corstamp`, the sign alone, lands on the foe, larger after Hand It Back |
+| About to lapse; lapsed | the row shakes and flickers; crumbs and a falling note |
+| A finisher | `redverdict`: as many heavy red strokes as corrections spent, drawn one after another, with three also a grade circle, a ring and a shake; the multiplier rises ("×2.6") |
+| The Red Pen's last strikes | `redverdict`'s cross in a circle at each Blast; several on one foe stand beside each other |
+| Redline's copy and pull | red bars from the foe to the one that gained, or from the one that lost to the target |
+| The Blotch (event 50) | `redpool`: a wet red puddle with the drop in it. Own: a bright edge; a stranger's: pale; an enemy's: heavy and dark with tape. It dries in cells in its last second. |
+| Corrections on you | the mark reversed (a dark plate with a point down) beside the **writer**, and `#marks` under the own frame: the three signs and the writer's name |
+| Own soldiers | `soldierfoot`, four blue drafting corners under each |
+| Wall | `ruleline`, a ruled line with ticks through the swordsmen and past them; it flashes as they snap to |
+| Volley | `volleymark`, a bracket with three arrows over each own archer; all flash as they fire, with one twang |
+| Which soldier Rub Out takes | `erasetag` over the weakest own soldier, once one is under half its life and Rub Out is on the bar |
+| Rub Out | `rubbed`, an eraser sweeping over the spot, graphite crumbs and a pool; with Share the Ink, over the soldier that went, with blue strokes to the others |
+| Ink held by soldiers | the right end of the Wet Ink bar is hatched blue by what the standing soldiers took from the maximum |
+| Wet Ink drying | the bar's fill turns pale and broken; a Blank Page also gets a dotted line to its oldest Word, which grows |
+| A Word that mends | `pageword`: a small torn patch with handwriting, and a double ring **at the radius that mends**. Another of the party: the same, quieter; a stranger's: thin and pale; any Word of an enemy's: a red broken ring with crosses. |
+| It is read | a ring, and green crosses and bars rising from every one of the party standing in it |
+| Stand By You | `stetring` under the shielded one: four stet dots close in, then a ringed barrier for its time |
+
+What the client has to guess:
+
+- **Whom Stand By You shields:** no event says it. The client takes the one with the least life of the caster and its party
+  in reach, as the sim does, from the life it last saw. A stranger's stet marks nobody.
+- **Corrections** are told to their writer and to who wears them. Nobody else sees them.
+- **Formations** are told to their owner only: another hero's Form Up is a ruled line that flashes once through its swordsmen.
+- **Which soldier is weakest** is worked out from the drawn life share, a swordsman counting 1.4 of an archer.
+- **Other heroes' Words** are kept from their casts, without Palimpsest's and without a hidden fork of somebody out of view.
+
+- **Kept:** 8 stamps, 12 verdicts, 32 puddles, 32 Words of others, 4 stet rings, 24 own and 48 other soldiers. All records
+  are made once; a frame or an event allocates nothing but a rising number and the HUD list when it changes.
+- `pnpm e2e glossator-fx` plays it on the real server with the level 60 builds and films it.
+
+### 4.11 The Emberwright's branches
+
+`apps/web/src/features/mmo/ember-fx.ts` (`EmberFx`) draws what lasts or has to be read, from the owner message's resource switches
+([mmo.md](../specs/mmo.md) §15.14), event 50 `Placed`, casts, blasts, chains and blows. It keys on content (the params of a row, the keys of
+the six new skills), and has one part per branch (`nib-*.ts`, `frost-*.ts`, `kiln-*.ts`) over a shared kit (`ember-kit.ts`) and a pool of
+marks (`ember-marks.ts`). All the shapes are in `ember-glyphs.ts`, on the effect pages `emberwright` (the Kiln and the Storm-Nib) and
+`emberwright-2` (Frost-Ink; §6.5). Nibs and cold lines are event 50 as the Warden's fire lines are; the Emberwright takes the ones its own skills laid, so they are no longer drawn as fire.
+
+**Each branch has a shape and one colour family:** the Storm-Nib iron pen nibs and violet lightning, Frost-Ink pale blue chalk and thin
+ice, the Kiln orange and terracotta clay with cracked glaze. The icons follow the same rule.
+
+**The plate** (`#ember`, under the own frame; `ember-ui.tsx`) has the words and numbers: the Kiln's shut door (casts burned, what the next
+one takes, what a Vent now adds, the life the door gives at), the Temper's count and its window, vented Heat that waits, and the nibs (time
+left, joined or too far, Ruled Bolt's standing bonus, the triangle). It is written when a visible value changes, never in a frame. A slot
+glows when it has something ready, carries a number (hot casts on Vent) or is dimmed (Back to the Nib with no nib in reach).
+
+| Storm-Nib | Drawn as | Heard |
+| --- | --- | --- |
+| A nib | `nibpin` driven into the ground over `nibfoot`, a ring that drains with its 14 s | a stab and a metal tick |
+| A joined pair (12 m) | `nibwire` between them, crackling as the second goes down; too far apart: two broken stubs | a crackle |
+| Ruled Bolt's charge | `nibrule`, a ruled strip 16 m long drawn along the ground as the charge runs, double edged for Overcharge. An enemy's is a red lane of crosses. Gone when the caster evades, dies or drops the cast | a rising rule; a warning for an enemy's |
+| The beam, Forked Tip | `nibbeam`, thin and hard (wider for Overcharge); the fork a dimmer wire to the other nib | a crack; a deeper boom for Overcharge |
+| Back to the Nib | sparks along the lunge; the nib flies after (`nibfly`) with Pull-Back | a hiss, a drag or a swap |
+| Living Storm | the triangle's sides armed, hot with a chime from 80 % Heat; the strike runs along them | a chime, then the strike |
+| Static Margin, Chain Lightning, Squall | their zone goes to the nib it stays on; the nibs they use flash | |
+
+| Frost-Ink | Drawn as | Heard |
+| --- | --- | --- |
+| Frost Rule, Rime Beam's line | `frostline`, a ruled chalk line with a rim that wears away with its time; a zigzag for Snap Frost, two hairlines for Crossbar | a chalk stroke |
+| A foe crosses | a chime and a spark where it crossed. No event tells it: the client watches the foes in view against each line | a high chime; a lower one when the foe is caught |
+| Snap Frost | `frostcrack`, the ice crack where the line was | a crack |
+| The Temper | `frostpips`, chalk rings at the feet, filled with each change; rays when the next change freezes; a red cross when a change would be lost to the lockout | a tick, a chime when ready |
+| The Freeze | a crystal bloom and `frostshell` round what it caught | a chord |
+| Hammer-Tap | `frosthammer` sweeping `frostsweep`; splinters for a Chill eaten, a brighter burst for a Freeze. No event tells it: the foe's statuses just before the blow do | a ring; a brittle shatter |
+
+| Kiln | Drawn as | Heard |
+| --- | --- | --- |
+| The door shuts | `kilnshut` slams over the hero; `kilnring` stays at the feet, a brick for each cast that burned, the life above the 30 % floor inside it | a heavy door; a brick for each cast |
+| Near the floor | the ring beats red; the Vent slot glows | a heartbeat that quickens |
+| Vent | a burst and a column of bricks (`kilnchimney`, `kilnbrick`) as tall as the casts | a roar scaled by the casts |
+| The floor gives | grey crumble | a dull fall |
+| Crackle Glaze | `kilnshell`, a crackled shell that shows its time and its cracks; others' fainter | a low hum with Heat |
+| It breaks | `kilnburst` and `kilnshard` to the burst's radius; an enemy's with a red reach (`kilnreach`) | a ceramic crack; a warning for an enemy's |
+
+- **Others** are drawn fainter and in fewer numbers; an enemy (as in §4.9) in red, with crosses where the shape has room.
+- **Kept:** 64 marks (the farthest that is not the hero's goes first), 8 charges, 16 shells; drawn to 40 to 56 m; strangers' marks are
+  thinned beyond 20 to 24 in view, 8 to 10 at Graphics Low. All records are made once.
+- **Not told to the client**, so not drawn: another player's Overheat and Temper. A stranger's broken Crackle Glaze without a burst stays
+  until its time is over. A foe crossing a line and a status eaten by the hammer are the client's reading and can miss.
+- `pnpm e2e emberwright-fx` plays it on the real server and films it.
+
+### 4.12 The Tamer's branches
+
+`apps/web/src/features/mmo/tamer-fx.ts` hands what the zone knows to one file a branch (`tamer-pack.ts`,
+`tamer-beast.ts`, `tamer-lash.ts`, the shared state in `tamer-kit.ts`). Each branch also has its shapes
+(`tamer-<b>-glyphs.ts`, on the effect page `tamer`, §6.5), cast recipes (`tamer-<b>-recipes.ts`), icons
+(`tamer-<b>-icons.ts`) and sounds (`tamer-<b>-sounds.ts`). The cords, the stance badge, the ram's lane, the pack's one
+life bar and the Sketch button are drawn by §15.17's and §15.14's code. The Pointed foe, a Tandem blow, a turned foe,
+the beast that falls in its Tamer's place and the pack's stance come in event 53 `PackSign`
+([mmo.md](../specs/mmo.md) §15.17).
+
+**A shape and a colour family a branch:** many small paws and loose quick strokes in warm grass green (the Pack), one
+heavy hand with thick charcoal in dark brown and amber (the Great Beast), a whip, knots and hooks in pewter and rust
+(Lead-Lash). An enemy's is always dark red and barbed.
+
+| What | Drawn as |
+| --- | --- |
+| Who is Pointed (own) | `pointmark` over its head: a paw over a chevron (Pack), a heavy hatched wedge (Beast), a hook on a loop (Lash). Another Tamer's is small and pale; the hero's own mark hides another's on the same foe. |
+| A Tandem blow | `tandemhit`: two heavy strokes crossing on the foe over a flash. Own: large, a small shake, "Tandem!" over it (at most every 1.4 s), two claps and a bright fifth. Another's: smaller and quieter. |
+| An enemy Tamer's blow that reaches players | `foering`, a broken dark red ring with barbs where it lands |
+| Fan Out, going out | `packarrow` from the Tamer to each companion, following it; two rising whistle notes |
+| Closing in | arrows fold from each companion onto the Pointed foe; two falling notes |
+| The pack out | `packmark` under each companion: three loose arcs, a paw walking outward in each |
+| The pack in | a thin closed ring with three wedges pointing in under each companion, and paws pointing in round the Pointed foe. Own: it flickers pale when under 15 Rapport are left. |
+| Enough Rapport to close in | the Fan Out slot glows |
+| The pack falls together (one life) | `packpaw` prints scatter from each |
+| Ram | `tmbskid`, heavy chevron gouges behind the beast; `tmbsplat` under each foe struck in the lane; a drum roll and a thud |
+| Back to Back | `tmbback`, a half-ring on the far side of each end, so the two close round the pair: thick while a blow would be split, thin and broken when tied but too far. A flash and a muffled clap for a split. |
+| One Life Between Two | the beast bursts into ink, a pale line (`tmbthread`) runs back into the hero; two heartbeats and a tearing page. Own: a shake, and `tmbgone` under the hero while the beast is gone. |
+| The Lead | `leadknot`, a slip knot closing round the far end of the cord (smaller when several close at once); a whip crack, a creak while the own line is near its break |
+| A line can be reeled in | `lashchev`, chevrons along the cord pointing back; the Reel In slot glows, a soft tick |
+| Set Them On | `lasheyes`, red scribbled eyes over the turned foe, and `lashjag`, a jagged stroke to the one it goes for; a reed snarl. The slot glows while a held foe is not resting. |
+| Whipcrack on a held foe | `lashring`, whip strokes round it, and the crack doubled |
+| Reel In | strokes hurrying along the cord, a dust arc where it lands; a rising zip and a snap |
+| The Whole String | five cords fanned from a knot in the hand; the knot stays while two or more are held |
+
+What the client has to guess:
+
+- **Which foe each companion takes** is not told: the arrows going out follow the companion.
+- **Rams' knock-downs** are not told: any blow of that Tamer in the lane during the charge splashes.
+- **A split blow** is a blow on one end of a braid within reach; a damage-over-time tick on the beast looks the same.
+- **The Pack's fall** is two companions of one Tamer falling within 0.3 s.
+- **Resting foes** (Set Them On) are the client's memory of its own turns and casts.
+- **Another Tamer's branch** is learned from its casts and signs; before that its lines wear no knot and its Pointed
+  mark is a plain chevron.
+
+- **Budget:** The Whole String holds more than the six held marks of §6.1 (a knot and chevrons on five foes, the knot in
+  the hand, eyes and jagged strokes): they are gameplay.
+- All records are made once; a frame or an event allocates nothing but the "Tandem!" word.
+- `pnpm e2e tamer-fx` plays it on the real server with the level 60 builds and films it.
+
+
+### 4.13 The Strider's branches
+
+`apps/web/src/features/mmo/strider-fx.ts` hands what the zone knows to one file a branch (`strider-needle.ts`,
+`strider-wind.ts`, `strider-bramble.ts`); the shapes are in `strider-glyphs.ts`, on the effect page `strider` (§6.5), the
+icons in `strider-icons.ts` and the sounds in `strider-sounds.ts`. As §4.9, it keys on the content's skill keys and params.
+
+**Each branch has shapes and a colour family of its own:** needles, thread and stitches in dark steel and mustard (the
+Needle), folded paper and long open strokes in pale teal (the Wind-Bow), thorned canes, cords and drops in dark green and
+violet (the Bramble). The own marks are in those pencils, another's pale and thin, an enemy's red, with a broken ring or
+crosses on what lies.
+
+| What | Drawn as |
+| --- | --- |
+| Thread Through | a needle through the foe, timed to the dash; a sagging mustard thread from where the dash began to the Strider for 0.9 s; three crossed stitches on the foe |
+| Twin Cut, Shadow Fang | needles drawn back over the head, a stroke through the foe for each cut; a stitch for each of Shadow Fang's cuts, heavier into an Opening |
+| Hook and Line, Smoke Pouch, Nightfall | a steel hook on its thread and a stitched ring where it lands; grey smoke with loose thread ends and a stitched ring; needles falling in a stitched ring, foes sewn shut for their stun |
+| An Opening on the target | the seam of [mmo.md](../specs/mmo.md) §15.16 as before, and a tick of the thread (`needle:open`) |
+| Folded Arrow | an arrow creased like folded paper flies out, folds tight and waits at the far end, trembles, and unfolds home along a dotted line to where the archer is (`wind:back`) |
+| Run the Wind | three pencil strokes curling off the boots and the bow, while it lasts |
+| Piercing Shot, Longdraw, Hundred Arrows, Hawk's Eye | an aim line, a paper arrow and its wake of air; Longdraw gathers air first; a ring of air with arrows falling; an eye over the head |
+| A loaded shot | the sign of [mmo.md](../specs/mmo.md) §15.16, and the string drawing taut (`wind:loaded`) |
+| Venom doses on a foe (own) | `brdose` beside its head, on the side away from the hero: violet drops, up to ten, larger at five and ten, trembling before they lapse; popped or landed, a splash sized by the count |
+| Doses on you | a dark red-edged plate of drops over the **writer**, and the list under your frame in drops; with nothing but doses it says so (`zone.dose.onYou`) |
+| Trip Cord (event 50) | a ruled, hatched cord with thorns between two stakes, for as long as the sim says; it jerks into a V where it is crossed and flies apart when spent |
+| Snare Trap, Caltrops | a loop of thorned cane, drawn shut as it arms; a bed of thorns. Every live one is drawn, whatever was cast since |
+| A trap springs | the loop snaps shut, leaves and, for a venom snare, a splash |
+| Dead End | canes inking themselves round each thing the caster has laid; where one springs, a fresh one is drawn (`bramble:relay`) |
+| Thorn Shot, Venom Burst, Rain of Arrows | a thorn arrow in flight; a vial's splash; thorns falling |
+
+What the client has to guess:
+
+- **A cord crossed** deals no blow and no event says it: the client watches the foes a cord may catch against the line, as
+  the sim tries them, once a foe a cord and at most `crossMax`.
+- **A trap laid again** has no event: its owner's Blast at its place springs it, and in Dead End it is drawn anew. One
+  laid under a foe (Hunting Ground) is put under the second nearest foe, which may be the wrong one.
+- **Doses that left a tally** were cashed, landed or lapsed: without a cash, a mark that was running out on a foe not
+  struck just now is taken as lapsed.
+- **Where a folded arrow waits** is worked out from the cast until its turn is told, which goes to its archer alone: of
+  another's arrow the whole way is the client's reckoning.
+- **Enhancements and passives** are not told: an enhanced arrow's reach is learned at its first turn, and an enhanced
+  Hawk's Eye's marks end 3 s early.
+- **Whose it is**, as §4.9. A player who cannot be hurt for a moment (Thread Through's slip) may be drawn as a stranger
+  until their blow lands.
+
+- **Never thinned:** the own marks and an enemy's. All records are made once; a frame or an event allocates nothing
+  (the HUD list is a new array when a number in it changes).
+- `pnpm e2e strider-fx` plays it on the real server with the level 60 builds and films it.
+
+#### Running one way, facing another
+
+A cast on the run (§15.14) turns the hero to its aim while the legs keep running. `pencil/gait.ts`: a figure's `way` is
+the angle from its facing to its movement, in 64 steps in bits 256 to 8192 of the humanoid's `eSpare`, so that the
+raymarched figure, the mesh figure and worn gear follow it from the one `basePose`. Aside the legs gallop (the foot on
+that side first, the other a third of a turn behind, in a wider stand); backward the steps are short and the body nearly
+upright; cloaks and hair stream back only running ahead. The walk phase runs faster by the same factor as the step
+shortens, so a planted foot keeps the pace it has running ahead. It holds for every humanoid, the player's own and
+others', with no new program; the humanoid's parts and the bake are those at rest, as before.
+
 ## 5. Resource on screen
 
 From the last column of [classes.md](classes.md) §9. These are held quads, put every frame, only for the **own
@@ -900,6 +1119,52 @@ Run `pnpm perf:bench` (Mac mini M4, headed Chrome, Graphics Low and Auto), base 
 
 These figures must not regress: frame time p95, long frames and allocations per frame. Allocations per frame must stay
 at 0. Write the result in `docs/performance.md`, with machine and method, as the repository asks.
+
+### 6.5 Effect pages: where a new shape goes
+
+The effect pass is a few programs, not one. Each draws the shapes of the page `core` and of one other **page**, and all
+are asked for together, so they link side by side. ANGLE D3D11 (Chrome and Edge on Windows) takes much longer than in
+proportion for a longer switch: on a Radeon 780M one program of 76 shapes linked in 9 s, five of 21 to 39 shapes in 2 s
+([performance](../performance.md#the-effect-pass-in-pages-2026-12-04)). Phones and tablets, which compile fast and have
+little GPU memory, keep one program with every shape.
+
+| Page       | Shapes | What is on it                                                                     |
+| ---------- | ------ | --------------------------------------------------------------------------------- |
+| `core`     | 19     | in every program: particles, hit stamps, the plain strike, the rank rings         |
+| `signs`    | 20     | **full**: the skill glyphs of §2, telegraphs among them, and the other pen glyphs |
+| `reference`| 16     | the rest of the vendored shapes, the quest mark, drop beams, opening seams        |
+| `monsters` | 12     | the Warden boss and beast shapes, quills                                          |
+| `glossator`| 11     | the Glossator's branches                                                          |
+| `emberwright` | 14   | the Emberwright's Kiln and Storm-Nib                                              |
+| `emberwright-2` | 10 | the Emberwright's Frost-Ink                                                       |
+| `warden`   | 7      | the Warden class's branches                                                       |
+| `strider`  | 14     | the Strider class's branches                                                      |
+| `tamer`    | 18     | the Tamer's branches, tether lines                                                |
+
+**A new shape**
+
+1. Name its page as the third argument: `registerFx('id', glsl`...`, 'strider')`. Add the id to the file's exported list
+   as before (`FxType` in `pencil-fx.ts`).
+2. **A class's branch shapes go on the page named after the class**: `warden`, `emberwright`, `glossator`, `strider` and
+   `tamer` are there; `cyborg` starts its own. A new page needs nothing but its name. A monster's or boss's shape goes on `monsters`. A shape
+   that is neither goes on `reference`.
+3. **A page holds at most 20 shapes, `core` too, and there are at most 12 pages besides it.** `pnpm check` (the
+   `shaders` step) refuses more, and a shape with no page. A full class page: start `<class>-2`.
+4. **Keep off `core`** unless every fight draws the shape whatever the classes: it is compiled into every program.
+5. A shape may call a helper of any shape registered before it: every program's source holds every shape's function, and
+   the compiler drops those its switch does not call.
+
+**How they draw.** The quads are drawn in their order, as before, in runs: a draw goes on while one program holds every
+shape of it. With one page's shapes in view beside `core` that is one draw. In the Warden's effect flow (2,974 frames
+logged, on these pages) a frame took 1 draw at the median, 5 at the 95th percentile and 20 at the most; a draw more is
+about 3 µs of the page's time. Shapes that always come together belong on one page.
+
+**Before a page links** its quads are left out, as every effect was while the one program compiled; `core` shapes are
+drawn by whichever program is linked first. On ANGLE D3D11 a program's first draw compiles again for the GPU (up to
+0.2 s for a full page), so each is drawn once off screen in the frame it is found linked (`renderer.js` `warmEffect`).
+
+**What a page costs** on that machine, cold: about 2 s of one core for a full one, 0.7 s for a page of two (it holds
+`core` too). They compile side by side, so the wait is the largest page's, while the cores last.
 
 ## 7. Build plan for step 3
 

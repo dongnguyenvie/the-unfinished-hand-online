@@ -322,7 +322,7 @@ fn owner_state_sends_only_changed_sections() {
     assert!(client.apply(&buf[..m - 1]).is_err());
     assert_eq!(client, b);
 
-    // A pursuit starts, then ends: the six-byte `PURSUIT` section alone, the stop exact.
+    // A pursuit starts, then ends: the eight-byte `PURSUIT` section alone, the stop exact.
     let mut c = b;
     c.pursuit = OwnerPursuit {
         target: 300,
@@ -330,7 +330,7 @@ fn owner_state_sends_only_changed_sections() {
     };
     assert_eq!(c.changed(&b), owner_sections::PURSUIT);
     let m = c.encode(owner_sections::PURSUIT, &mut buf).unwrap();
-    assert_eq!(m, 6 + 6);
+    assert_eq!(m, 6 + 7 + 1);
     client.apply(&buf[..m]).unwrap();
     assert_eq!(client.pursuit.active(), Some((300, 1.6 + 0.45 - 0.2)));
     let mut d = c;
@@ -1224,6 +1224,8 @@ fn a_story_companion_stays_beside_the_sketch_soldiers() {
     sheet.level = 60;
     let tree = build_tree(db(), class);
     sheet.tree = TreeAllocation::new();
+    // A point in the trunk's basic opens the core group the soldier stands in.
+    assert!(sheet.tree.set_by_key(db(), &tree, "inkflick", 1));
     assert!(sheet.tree.set_by_key(db(), &tree, "draft_sword", 1));
     sheet.bar = [None; BAR_SIZE];
     sheet.bar[1] = Some(rb_sim_content::ids::SkillId(
@@ -1676,4 +1678,92 @@ fn the_owner_state_carries_the_ink_flood_and_a_chest_action_round_trips() {
     ] {
         assert_eq!(action_command(&bad, &world), Err(ActionCode::Invalid));
     }
+}
+
+/// So does the running cast (§9.3), after it: a byte without one, two with. Once it is over it is not sent.
+#[test]
+fn the_owner_state_carries_the_running_cast() {
+    use rb_sim_world::zone::systems::run_cast::RunCast;
+
+    let run = |percent, end| RunCast { percent, end };
+    let mut a = OwnerState {
+        tick: 100,
+        run: run(85, 107),
+        ..OwnerState::default()
+    };
+    assert_eq!(a.changed(&OwnerState::default()), owner_sections::PURSUIT);
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let n = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(n, 6 + 7 + 2);
+    let mut client = OwnerState::default();
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.run, a.run);
+    buf[n - 2] = 101;
+    assert!(client.apply(&buf[..n]).is_err());
+    a.tick = 107;
+    let n = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(n, 6 + 7 + 1);
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.run, RunCast::default());
+}
+
+/// The tally (mmo.md §15.14) shares the `PURSUIT` section: a byte without one, three more an entry.
+#[test]
+fn the_owner_state_carries_the_tally() {
+    use rb_sim_netcode::zone::{OwnerTally, TALLIES_ON};
+
+    let mut a = OwnerState::default();
+    let mut buf = [0u8; OWNER_STATE_MAX];
+    let empty = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(empty, 6 + 7 + 1);
+    for (i, e) in a.tallies.mine.iter_mut().enumerate() {
+        *e = OwnerTally {
+            id: 1000 + i as u16,
+            kinds: i as u8,
+            count: 120 + i as u8,
+            fading: i % 2 == 0,
+        };
+    }
+    a.tallies.mine_len = 6;
+    assert_eq!(a.changed(&OwnerState::default()), owner_sections::PURSUIT);
+    a.tallies.on_me = [OwnerTally {
+        id: 3,
+        kinds: 7,
+        count: 10,
+        fading: false,
+    }; TALLIES_ON];
+    a.tallies.on_me_len = TALLIES_ON as u8;
+    let n = a.encode(owner_sections::PURSUIT, &mut buf).unwrap();
+    assert_eq!(n, empty + 3 * (6 + TALLIES_ON));
+    let mut client = OwnerState::default();
+    client.apply(&buf[..n]).unwrap();
+    assert_eq!(client.tallies, a.tallies);
+    // The fullest state fits its frame.
+    a.quest_send = u32::MAX;
+    a.status_len = 8;
+    assert!(a.encode(owner_sections::ALL, &mut buf).is_ok());
+    // More entries than there are is a bad message.
+    let at = 6 + 6;
+    let mut bad = buf;
+    let m = a.encode(owner_sections::PURSUIT, &mut bad).unwrap();
+    bad[at] = 0x4F;
+    assert!(client.apply(&bad[..m]).is_err());
+}
+
+/// A mark on the ground is sent to who is near it, whoever its owner is and wherever that is.
+#[test]
+fn a_placed_mark_is_told_by_place() {
+    use rb_sim_netcode::zone::{Scope, event_scope};
+    use rb_sim_world::zone::{ZoneEvent, ZoneEventKind};
+
+    let frame = ZoneFrame::new();
+    let o = frame.quant.origin;
+    let e = ZoneEvent::new(ZoneEventKind::Placed, 5, 17)
+        .at(o[0] + 100.0, o[1] + 40.0)
+        .ab(o[0] + 107.0, o[1] + 40.0)
+        .value(160 | 1 << 16);
+    let (w, scope) = event_scope(&e, &frame);
+    assert_eq!(scope, Scope::Near(100.0, 40.0));
+    assert_eq!((w.kind, w.actor, w.other), (50, avatar_wire(5), 17));
+    assert_eq!(w.local_pos(), (100.0, 40.0));
 }

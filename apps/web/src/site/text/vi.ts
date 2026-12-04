@@ -211,7 +211,7 @@ export const vi: SiteText = {
   },
   classes: {
     title: 'Sáu hệ nhân vật',
-    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 18 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
+    lead: 'Mỗi nhân vật thuộc một trong sáu hệ. Mỗi hệ có tài nguyên, vũ khí riêng và từ 15 đến 23 kỹ năng trên cây kỹ năng, trong đó sáu kỹ năng được gắn lên phím.',
     role: 'Vai trò',
     resource: 'Tài nguyên',
     primary: 'Thuộc tính chính',
@@ -219,6 +219,10 @@ export const vi: SiteText = {
     offhand: 'Tay phụ',
     none: 'Không có',
     starts: 'Kỹ năng ban đầu',
+    trunk: 'Thân chung, nhánh nào cũng có',
+    branches: 'Các nhánh',
+    branchesNote:
+      'Đến cấp 15, mỗi nhân vật chọn một nhánh chính. Trước đó có thể dùng thử các kỹ năng đầu của cả ba nhánh. Ngoài ra còn được mượn tối đa hai kỹ năng của một nhánh phụ.',
     signature: 'Tuyệt Kỹ',
     allSkills: 'Toàn bộ cây kỹ năng',
     locked: 'Chưa mở cho người chơi: hiện Cyborg vẫn là một bí mật của cốt truyện.',
@@ -260,7 +264,7 @@ export const vi: SiteText = {
           'Mỗi hệ vận hành theo một tài nguyên riêng: Ý Chí (Hộ Vệ), Nhiệt Lượng (Hỏa Sư), Hơi Sức (Du Hiệp), Gắn Kết (Thuần Thú Sư), Mực Ướt (Chú Giải Sư) hoặc Tính Lực (Cyborg). Một số hệ tích hoặc hồi tài nguyên rồi tiêu vào kỹ năng; riêng Nhiệt Lượng và Mực Ướt đầy dần khi bạn ra chiêu và xả bớt hoặc khô đi khi bạn ngừng tay.',
           'Mỗi kỹ năng đều có nét vẽ mực riêng, và nét gạch bóng trên mặt đất báo trước đòn sắp giáng xuống (vàng mù tạt cho quái tinh anh, đỏ cho quái thường): hãy bước ra khỏi đó hoặc bấm phím cách. Quái tinh anh và trùm hiện rõ cấp bậc ngoài thế giới, đánh đau hơn và có thêm sức mạnh; trùm đánh theo nhiều giai đoạn.',
           'Lên cấp cho điểm thuộc tính (C) và điểm kỹ năng (K). Học kỹ năng và các nhánh rẽ trên cây—các nút nhiều bậc hiện rõ điểm kế tiếp sẽ cộng gì—rồi gắn sáu kỹ năng lên phím. Bấm vào Hiền giả để đặt lại thuộc tính, kỹ năng hoặc tinh thông trong một bảng; dưới cấp 20 được miễn phí (và được hoàn điểm miễn phí một lần khi kỹ năng thay đổi qua bản cập nhật); về sau, bảng tinh thông giúp nhân vật mạnh thêm nữa.',
-          'Mọi hệ trừ Thuần Thú Sư đều có thể mời Sứ Giả Corvin đồng hành ngay trong Chương 1 (vai trò cận vệ, cung thủ hoặc người vá nét). Thuần Thú Sư điều khiển tối đa hai thú cùng lúc, sức mạnh ăn theo chính trang bị và chỉ số của chủ, và có thể cử thú về phố bán đồ rác đã đánh dấu; Chú Giải Sư cũng có thể triệu hồi lính phác thảo. Ô trang bị thứ 11 dành cho thú cưỡi giúp chạy nhanh hơn khi không giao chiến.',
+          'Mọi hệ trừ Thuần Thú Sư đều có thể mời Sứ Giả Corvin đồng hành ngay trong Chương 1 (vai trò cận vệ, cung thủ hoặc người vá nét). Thuần Thú Sư giữ tối đa ba con thú, tùy theo nhánh, sức mạnh ăn theo chính trang bị và chỉ số của chủ, và có thể cử thú về phố bán đồ rác đã đánh dấu; Chú Giải Sư cũng có thể triệu hồi lính phác thảo. Ô trang bị thứ 11 dành cho thú cưỡi giúp chạy nhanh hơn khi không giao chiến.',
         ],
         list: [],
       },
@@ -458,6 +462,7 @@ export const vi: SiteText = {
       tracked: 'Nhiệm vụ mỗi nhân vật đang theo dõi.',
       muted: 'Những người chơi mỗi nhân vật đã chặn chat.',
       mended: 'Một lựa chọn trong cốt truyện của mỗi nhân vật, để về sau vẫn đọc đúng như vậy.',
+      respecHint: 'Nhân vật đã được nhắc một lần rằng sắp hết thời gian đặt lại điểm miễn phí ở Hiền giả.',
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
       install: 'Bạn đã đóng hướng dẫn thêm trò chơi vào Màn hình chính, hoặc đã cài trò chơi, trên thiết bị này.',
       touch:

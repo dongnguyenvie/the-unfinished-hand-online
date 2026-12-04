@@ -8,9 +8,10 @@
 use crate::zone::systems::economy::{self, GoldReason};
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::{Attr, NpcRole};
-use rb_sim_content::ids::{MasteryNodeId, SkillId};
+use rb_sim_content::ids::{BranchId, MasteryNodeId, PetId, SkillId};
 use rb_sim_math::len2;
 
+use crate::rpg::branch::{self, BranchLock, Branches, prune_bar};
 use crate::rpg::build::CharacterSheet;
 use crate::rpg::inventory::{
     EQUIP_SLOT_COUNT, EquipSlot, Inventory, InventoryError, equip_from_bag, slots_for,
@@ -18,12 +19,14 @@ use crate::rpg::inventory::{
 use crate::rpg::mastery::{
     MasteryAlloc, MasteryError, can_allocate_mastery, mastery_valid, node_open_to,
 };
+use crate::rpg::sketch;
 use crate::rpg::stats::{Attributes, LEVEL_CAP, stat_points_earned, xp_to_next};
 use crate::rpg::tree::{
-    BAR_SIZE, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund, locked_nodes,
-    points_earned, points_spent,
+    BAR_SIZE, LockedNodes, NodeIndex, Tree, TreeAllocation, TreeError, can_allocate, can_refund,
+    locked_nodes, points_earned, points_spent,
 };
 use crate::zone::state::NONE;
+use crate::zone::systems::pets::{PET_SLOTS, orders};
 use crate::zone::systems::vendors::{self, OP_PROGRESS, OpResult, VENDOR_RANGE};
 use crate::zone::systems::{combat, mounts, skills};
 use crate::zone::terrain::ZoneAreaKind;
@@ -66,6 +69,15 @@ pub enum ProgressOp {
     SwitchLoadout { slot: u8 },
     /// Sits down to meditate, or gets up (`MMO_AFK_XP`).
     Meditate { on: bool },
+    /// Chooses the main branch and, or not, the second one. Filling an empty place is free and
+    /// done anywhere; changing one that is taken needs the sage `npc` and costs a respec.
+    ChooseBranch {
+        npc: u16,
+        main: BranchId,
+        second: Option<BranchId>,
+    },
+    /// The companions the Sketch button draws (`pets::orders`).
+    SetRoster { roster: [Option<PetId>; PET_SLOTS] },
 }
 
 impl ProgressOp {
@@ -84,6 +96,8 @@ impl ProgressOp {
                 Self::SaveLoadout { .. } => 8,
                 Self::SwitchLoadout { .. } => 9,
                 Self::Meditate { .. } => 10,
+                Self::ChooseBranch { .. } => 11,
+                Self::SetRoster { .. } => 12,
             }
     }
 }
@@ -200,11 +214,13 @@ pub fn node_refund_cost(db: &ContentDb, level: u8) -> u32 {
 
 /// Unspent skill points of `sheet`.
 pub fn skill_points(sheet: &CharacterSheet) -> u16 {
-    points_earned(sheet.level, sheet.bonus_points).saturating_sub(points_spent(&sheet.tree))
+    (points_earned(sheet.level, sheet.bonus_points) + sheet.branches.free_points())
+        .saturating_sub(points_spent(&sheet.tree))
 }
 
-/// Takes every skill point back: only the class's starting skills stay, at rank 1. The bar
-/// loses what is no longer learned and the starting skills take its free slots.
+/// Takes every skill point back: only the class's starting skills and the main branch's basic
+/// stay, at rank 1, and so does the choice of branches. The bar loses what is no longer learned
+/// and the starting skills take its free slots.
 pub fn reset_tree(db: &ContentDb, tree: &Tree, sheet: &mut CharacterSheet) {
     let Some(cls) = db.classes.get(sheet.class_id.index()) else {
         return;
@@ -215,11 +231,14 @@ pub fn reset_tree(db: &ContentDb, tree: &Tree, sheet: &mut CharacterSheet) {
             after.set_rank(n, 1);
         }
     }
+    branch::grant_basic(db, tree, sheet.branches, &mut after);
     sheet.tree = after;
-    prune_bar(tree, &after, &mut sheet.bar);
+    prune_bar(db, tree, &after, sheet.branches, &mut sheet.bar);
+    branch::seat_basic(db, sheet.branches, &mut sheet.bar);
     for &s in &cls.start {
         if learned(tree, &after, s)
             && !sheet.bar.contains(&Some(s))
+            && !sketch::taken(db, &sheet.bar, s)
             && let Some(free) = sheet.bar.iter_mut().find(|b| b.is_none())
         {
             *free = Some(s);
@@ -258,18 +277,30 @@ pub fn reconcile(db: &ContentDb, sheet: &mut CharacterSheet) {
     }
 }
 
+/// Makes a loaded sheet legal for its branches (`rpg::branch`): branches of its own class and
+/// not before the level of the choice, and no rank or bar slot they do not open. A class
+/// without branches stays as it is.
+pub fn reconcile_branches(db: &ContentDb, tree: &Tree, sheet: &mut CharacterSheet) {
+    sheet.branches = if sheet.level < db.progression.branches.choose_level {
+        Branches::default()
+    } else {
+        sheet.branches.of_class(db, sheet.class_id)
+    };
+    if branch::has_branches(tree) {
+        settle_branches(db, tree, sheet);
+    }
+}
+
+/// The tree and the bar after the choice of branches changed.
+fn settle_branches(db: &ContentDb, tree: &Tree, sheet: &mut CharacterSheet) {
+    branch::settle_tree(db, tree, sheet.branches, sheet.level, &mut sheet.tree);
+    prune_bar(db, tree, &sheet.tree, sheet.branches, &mut sheet.bar);
+    branch::seat_basic(db, sheet.branches, &mut sheet.bar);
+}
+
 fn learned(tree: &Tree, alloc: &TreeAllocation, skill: SkillId) -> bool {
     tree.find_skill_node(skill)
         .is_some_and(|n| alloc.rank(n) > 0)
-}
-
-/// Takes skills that are no longer learned off the bar.
-pub fn prune_bar(tree: &Tree, alloc: &TreeAllocation, bar: &mut [Option<SkillId>; BAR_SIZE]) {
-    for slot in bar {
-        if slot.is_some_and(|s| !learned(tree, alloc, s)) {
-            *slot = None;
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -365,6 +396,12 @@ pub(crate) fn debug_set_level(w: &mut ZoneWorld, a: usize, level: u8) {
     w.avatars.progress[a].xp = 0;
     combat::recompile(w, a, true);
     refill(w, a);
+}
+
+/// Debug kit: avatar `a` is out of combat at once.
+#[cfg(feature = "debug-tools")]
+pub(crate) fn debug_calm(w: &mut ZoneWorld, a: usize) {
+    w.progress.fought[a] = None;
 }
 
 /// A level (or mastery level) fills life, and the resource of classes that start full. The dead
@@ -466,16 +503,25 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             let sheet = &w.avatars.sheet[a];
             let tree = tree_of(w, a);
             can_allocate(w.db, tree, &sheet.tree, node, skill_points(sheet)).map_err(tree_error)?;
+            if let Some(n) = tree.get(node) {
+                sheet
+                    .branches
+                    .node_open(w.db, n, level)
+                    .map_err(branch_error)?;
+            }
             let rank = sheet.tree.rank(node) + 1;
             // A newly learned skill takes a free bar slot.
             let new_skill = match tree.get(node).map(|n| n.source) {
                 Some(crate::rpg::tree::NodeSource::Skill(s)) if rank == 1 => Some(s),
                 _ => None,
             };
+            let db = w.db;
             let sheet = &mut w.avatars.sheet[a];
             sheet.tree.set_rank(node, rank);
             if let Some(s) = new_skill
                 && !sheet.bar.contains(&Some(s))
+                && !sketch::taken(db, &sheet.bar, s)
+                && branch::bar_has_room(db, sheet.branches, &sheet.bar, None, s)
                 && let Some(free) = sheet.bar.iter_mut().find(|b| b.is_none())
             {
                 *free = Some(s);
@@ -504,10 +550,22 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             if skill.is_some_and(|s| !learned(tree_of(w, a), &w.avatars.sheet[a].tree, s)) {
                 return Err(OpResult::Locked);
             }
+            let sheet = &w.avatars.sheet[a];
+            if skill.is_some_and(|s| {
+                !branch::bar_has_room(w.db, sheet.branches, &sheet.bar, Some(slot), s)
+            }) {
+                return Err(OpResult::SecondFull);
+            }
+            let db = w.db;
             let bar = &mut w.avatars.sheet[a].bar;
             match skill.and_then(|s| bar.iter().position(|b| *b == Some(s))) {
                 Some(other) => bar.swap(slot, other),
-                None => bar[slot] = skill,
+                None => {
+                    if let Some(s) = skill {
+                        sketch::make_way(db, bar, slot, s);
+                    }
+                    bar[slot] = skill;
+                }
             }
             skills::clear_queue(w, a);
             Ok(0)
@@ -533,13 +591,15 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
         ProgressOp::RefundSkill { npc, node } => {
             need_sage(w, a, npc)?;
             let alloc = &w.avatars.sheet[a].tree;
+            let branches = w.avatars.sheet[a].branches;
             let tree = tree_of(w, a);
-            let locked = locked_nodes(tree, alloc);
+            let locked = branch::basic_node(w.db, tree, branches)
+                .map_or_else(|| locked_nodes(tree, alloc), LockedNodes::one);
             can_refund(w.db, tree, alloc, node, locked.as_slice()).map_err(tree_error)?;
             let mut after = *alloc;
             after.set_rank(node, alloc.rank(node) - 1);
             let mut bar = w.avatars.sheet[a].bar;
-            prune_bar(tree, &after, &mut bar);
+            prune_bar(w.db, tree, &after, branches, &mut bar);
             let price = node_refund_cost(w.db, level);
             pay(w, a, price)?;
             w.avatars.sheet[a].tree = after;
@@ -604,6 +664,19 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             Ok(0)
         }
         ProgressOp::SwitchLoadout { slot } => switch_loadout(w, a, slot).map(|()| 0),
+        ProgressOp::ChooseBranch { npc, main, second } => choose_branch(
+            w,
+            a,
+            npc,
+            Branches {
+                main: Some(main),
+                second,
+            },
+        ),
+        ProgressOp::SetRoster { roster } => match orders::set_roster(w, a, roster) {
+            OpResult::Ok => Ok(0),
+            e => Err(e),
+        },
         ProgressOp::Meditate { on } => {
             if !on {
                 stop_meditating(w, a);
@@ -626,6 +699,49 @@ fn op_result(w: &mut ZoneWorld, a: usize, op: ProgressOp) -> Result<u32, OpResul
             Ok(0)
         }
     }
+}
+
+fn branch_error(e: BranchLock) -> OpResult {
+    match e {
+        BranchLock::Level(_) => OpResult::TooLow,
+        BranchLock::Unchosen | BranchLock::Other | BranchLock::SecondOnlyLends => OpResult::Locked,
+    }
+}
+
+/// Chooses or changes the branches of avatar `a`: the gold it cost. What the choice shuts is
+/// unlearned and its points are unspent again; the rest of the tree stays.
+fn choose_branch(w: &mut ZoneWorld, a: usize, npc: u16, to: Branches) -> Result<u32, OpResult> {
+    let sheet = &w.avatars.sheet[a];
+    let (level, now) = (sheet.level, sheet.branches);
+    // A branch of another class, or the same one twice.
+    if to.of_class(w.db, sheet.class_id) != to {
+        return Err(OpResult::NothingThere);
+    }
+    if level < w.db.progression.branches.choose_level {
+        return Err(OpResult::TooLow);
+    }
+    if to == now {
+        return Err(OpResult::NothingToRefund);
+    }
+    if in_combat(w, a) {
+        return Err(OpResult::InCombat);
+    }
+    let fills = |now: Option<BranchId>, to| now.is_none() || now == to;
+    let price = if fills(now.main, to.main) && fills(now.second, to.second) {
+        0
+    } else {
+        need_sage(w, a, npc)?;
+        respec_cost(w.db, level)
+    };
+    if price > 0 {
+        pay(w, a, price)?;
+    }
+    let mut sheet = w.avatars.sheet[a];
+    sheet.branches = to;
+    settle_branches(w.db, tree_of(w, a), &mut sheet);
+    w.avatars.sheet[a] = sheet;
+    changed(w, a);
+    Ok(price)
 }
 
 /// Avatar `a` dealt or took damage this tick.
@@ -661,7 +777,13 @@ fn switch_loadout(w: &mut ZoneWorld, a: usize, slot: u8) -> Result<(), OpResult>
     }
     let mut sheet = w.avatars.sheet[a];
     sheet.bar = lo.bar;
-    prune_bar(tree_of(w, a), &sheet.tree, &mut sheet.bar);
+    prune_bar(
+        w.db,
+        tree_of(w, a),
+        &sheet.tree,
+        sheet.branches,
+        &mut sheet.bar,
+    );
     wear_gear(w.db, &mut sheet, &lo.gear)?;
     w.avatars.sheet[a] = sheet;
     changed(w, a);
@@ -856,6 +978,9 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     w.progress.acted[a] = None;
     w.progress.riding[a] = false;
     reconcile(w.db, &mut w.avatars.sheet[a]);
+    let mut sheet = w.avatars.sheet[a];
+    reconcile_branches(w.db, tree_of(w, a), &mut sheet);
+    w.avatars.sheet[a] = sheet;
 }
 
 /// The progression state of avatar `slot`.
@@ -893,6 +1018,10 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.u32(u32::from(sheet.stat_points));
         h.u32(sheet.attributes.spent());
         h.u32(u32::from(points_spent(&sheet.tree)));
+        if let Some(main) = sheet.branches.main {
+            h.u32(u32::from(main.0));
+            h.u32(sheet.branches.second.map_or(0, |b| u32::from(b.0) + 1));
+        }
         h.u32(u32::from(sheet.mastery_level));
         h.u32(sheet.mastery.spent());
         let s = &w.progress.state[a];

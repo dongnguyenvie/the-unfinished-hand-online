@@ -1,5 +1,419 @@
 # Decisions
 
+## Class branches, the Strider as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of the Needle, the Wind-Bow and the Bramble, and legs that follow the way
+a hero runs ([skill-effects.md §4.13](content/skill-effects.md)).
+
+- **The legs' way is packed into the humanoid's spare word** (bits 256 to 8192, 64 directions), not a new instance
+  attribute: the raymarched figure, the mesh figure and worn gear read it from the one `basePose`, and no program or
+  buffer changes. Aside it is a gallop: a plain sideways swing of the forward gait crossed the feet or split them.
+- **No event or wire change.** What a cord's crossing, a trap laid again or a dose's end does not tell is read from the
+  picture ([§4.13](content/skill-effects.md) lists the guesses). An event for each would be exact and cost bytes.
+- **Every live trap is drawn from the casts,** not as held marks of the recipe: a cast with held marks took the place of
+  the last one's, so only one cast's traps showed of four.
+- **A Strider's tally is drawn as doses** by the Bramble's part; the Warden's drawing and the Red-Pen's leave it alone.
+
+## The loading screen waits for the GPU, not for the page (issue 429, 2026-12-04)
+
+On Windows a cold first visit froze for about 20 s just after the loading screen: warm-up draws the screen had counted
+as done, still to be compiled ([performance](performance.md#the-frozen-frame-after-the-loading-screen-issue-429-2026-12-04)).
+
+- **Warm-ups under the screen go behind a GPU fence**, and the screen leaves only after the last. It is about 20 s
+  longer on a cold visit and the game is playable no later. A longer loading screen is better than a frozen game.
+- **Only the loading screen.** Zone entries were already fenced; the title's warm-ups after the screen keep their own
+  pacing.
+- **Fewer compiles were not part of this**: they need the humanoid left out of the first frame, or new bakes for the
+  states meshes do not hold (performance, "What is left").
+
+## Class branches, the final balance (2026-12-04)
+
+Part of issue 403. The numbers, tables and what stays outside them are in [balance.md](content/balance.md).
+
+- **Two small sim changes, because no number could do it** (content format 47). Against monsters the band held within
+  0.09, but between players some branches killed in 1.0 s, one lost every fight and two Wind-Bows never finished. Every
+  number that reached a player's damage reached a monster's too (`pvp.json` scales only ticks, payouts and companions),
+  and a coefficient cut of the size needed would have taken whole branches out of the band.
+- **A branch has two shares against players:** `pvp.dealt` and `pvp.taken` of `branches.json`. `dealt` is taken before
+  the cap on one blow, `taken` after it (so it still counts against a branch hit by capped blows) and is at most 1, so
+  that the cap stays a promise. A hero without a main branch has neither.
+- **A player's missile reaches a player 2 paces wider** (`pvp.json` `reach`). A cast at a player is a point: the client
+  sends where the target stands, the server aims once, and nobody can lead, so two people circling miss each other as
+  the bots did. A wider arrow for the Wind-Bow alone was tried as a content number: it moved its pack against monsters
+  out of the band at every width that finished the fight. The near miss lands where the missile passes nearest, so it
+  takes nothing from a companion or a monster in front. **The arrow is drawn as before:** it can be seen to pass beside
+  a player who is hurt by it. Leading the target in the sim and the client's drawing would look better and is not built.
+- **Chain Lightning still meets monsters only.** It is the Storm-Nib's weakness between players; making it jump to
+  players is a behaviour, not a number. The branch's shares make up for part of it.
+- **Beginners:** no class's starting two skills got slower than on `main`. Some skills a branch lends before level 15
+  are slower than their old selves, the Strider's Shadow Fang by half; they were rebuilt with the branches and are left.
+
+## Class branches, the Tamer's effects (2026-12-04)
+
+Part of issue 403 ([skill-effects.md §4.12](content/skill-effects.md#412-the-tamers-branches)).
+
+- **One new zone event, 53 `PackSign`** ([mmo.md](specs/mmo.md) §15.17), not client guesses. Who is Pointed, a Tandem
+  blow, a turned foe, a beast that falls in its Tamer's place and the pack's stance must be read in a fight, and nothing
+  on the wire said them: Pointed and Mirage are past the 16 status bits an entity carries, a companion's blow looks like
+  its owner's, and a Damage event has no flag left. It changes no rule; the wire fingerprint is bumped.
+- **A file a branch** for the layer, shapes, recipes, icons and sounds; the Tamer's branch recipes moved out of
+  `skill-vfx.ts`, where the trunk's stay.
+- **The Pointed mark, the Tandem blow and an enemy's ring are one layer for all three**, in the branch's colour: they mean
+  the same whoever draws them.
+- **Back to Back's half rings stand on the far side of each end.** Facing each other they lay under the great beast's body.
+
+## Class branches, the Emberwright as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the Storm-Nib
+([skill-effects.md §4.11](content/skill-effects.md)).
+
+- **The resource switches go to their owner** (6 bytes in `PURSUIT`, [mmo.md §15.14](specs/mmo.md)) instead of a client copy of
+  the rules: a count kept from casts alone drifts on a beat across a Frost Rule, on an interrupted cast and on a reconnect.
+- **The branch's burn, floor and vent numbers reach the web** through the content generator (`BRANCHES[].resource`), so the plate
+  never repeats them by hand.
+- **What no event tells is read from the picture, and may miss:** a foe crossing a Frost Rule (it deals no damage), the Chill or
+  Freeze Hammer-Tap eats, and a charge cut short (the caster's pose). Another player's Overheat and Temper are not shown.
+- **One glyph file** (`ember-glyphs.ts`), on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): 24 shapes
+  are more than a page holds. A branch stays whole on one: the Kiln and the Storm-Nib on `emberwright`, Frost-Ink on
+  `emberwright-2`.
+
+## Class branches, the Tamer (2026-12-04)
+
+Part of issue 403: the Pack, the Great Beast and the Lead-Lash in the game
+([class-branches.md](content/class-branches.md#the-tamer-as-built), numbers in [balance.md](content/balance.md)).
+
+- **A companion past the places waits on the bench** and is not deleted: the refund takes Full Page back, and the third
+  animal of an old Tamer would have gone with it. Choosing the Great Beast still lets the others go (P8's rule).
+- **`callIn` is a threshold.** With 1, every Lash closed a fanned-out pack again at once and it never built Rapport. The
+  Pack's is 40.
+- **The branches carry their companions' strength as branch effects**, not as key passives, so that a branch is what it says
+  from level 15: the great beast and the Lead-Lash's one companion are far too weak at the old numbers.
+- **The Lead-Lash has Tandem from level 15** (60 % of a weapon blow); Bonded Hand adds 50 %. The design puts its boss damage
+  on Tandem, which only the key at 40 gave.
+- **Bound is the Pack's blow on several foes** (3.0 weapon damage, 3.5 paces, 6 s). Whipcrack went to the Lead-Lash.
+- **A companion's blow on a player is capped at 40 %** for a class with branches, as a skill's with `players` is: a great beast
+  took 53 % in one blow in `class_pvp`. The Glossator's soldiers and the story companions hit as before.
+- **A ram may have `players`** and is aimed along a direction, so that it charges at a player too.
+- **Small mechanics the drafts needed:** `beside_beast` (Side by Side, the Great Beast's speed), `tetherGen` (Firm Grip),
+  `heldMore` (Long Lash), `petMost` (one companion), a haste where a leap lands (Reel In).
+
+## The effect pass in pages (2026-12-04)
+
+The one effect program took 9 s to link on Windows (D3D11, 76 shapes), longer with each class
+([performance](performance.md#the-effect-pass-in-pages-2026-12-04); [skill-effects.md §6.5](content/skill-effects.md)).
+
+- **Several programs linked side by side, not one**: the compile grows much faster than the shapes in a switch, so five
+  of 21 to 39 shapes are all linked in 2 s. A switch written as `if`s links no faster.
+- **All are asked for together.** Linking a class's page only when first seen would add a state to get wrong and save
+  nothing a player would see.
+- **Every program holds the shapes any fight draws** (`core`), so the quads can stay in their order: a draw ends only
+  where two other pages meet. Groups without it took three times the draws at the 95th percentile. It costs compiling
+  those 19 shapes in each program.
+- **A page not linked yet leaves its quads out**, as the whole pass did before; no other shape stands in. A ring where a
+  fan is coming would mark the wrong ground, and every page links sooner than the one program did.
+- **Phones keep one program.** They compile it fast, and more programs are more for the GPU memory issue 398 was about.
+  This narrows "One effect program still" below.
+- **D3D11 draws each page once as it links**, outside the list the loading screen warms, which takes a frame of about
+  0.6 s for each entry.
+- **`pnpm check` holds a page to 20 shapes**, so that four branches written at once cannot grow one program unnoticed.
+
+## Class branches, the Glossator as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of Sketch-Guard, Red-Pen and Blank Page; what is drawn is in
+[skill-effects.md §4.10](content/skill-effects.md).
+
+- **The three corrections are three fixed slots**, held ones solid and missing ones dashed, told apart by silhouette
+  (two lines, a solid drop, a hollow ring). They are apart from Debt by shape: round slots against strokes in fives.
+- **A kind with no tally points is a correction.** The Bramble's doses use the same kind bits beside their points, and its
+  trip cord the same `tallyKind` on a placed mark; both stay with their class.
+- **What no message tells is guessed or left out** (skill-effects.md §4.10): Stand By You's ally, the weakest soldier,
+  another hero's Words and formations. No wire, contract or sim change was made.
+- **The held ink is part of the bar's length:** the fill is a share of the maximum plus what the soldiers took, and that
+  end is hatched (`hud.resHeld`).
+- **A mending Word's ring stays at the radius that mends.** A reading thickens it; only drying ink makes it grow.
+- **The branch flows share `scripts/e2e/lib/class-fx.mjs`**; `warden-fx` was moved onto it.
+
+## Class branches, the Strider as content (2026-12-04)
+
+Part of issue 403: the second class with branches in the game ([class-branches.md](content/class-branches.md#the-strider-as-built)
+has what differs from its design).
+
+- **A missile of a running cast is aimed again when it leaves** (`run_cast::aim_again`): from where the caster is now to the
+  point the cast aimed at. The aim of a cast is taken at its start, so an archer who circles its foe shot past it every time.
+  Only casts that run (`cast_run`, `basic_run`) and had a foe or point aimed at; a moving target is not led.
+- **A cast may leave Openings** (`openLeave`, Thread Through): otherwise the cast that opens a foe takes that Opening itself.
+- **A branch's basic may run and give nothing** (the rule `basic_run`). A skill's `cast_run` is a field of its row, and Quick
+  Shot is every Strider's.
+- **Cords are laid things to `reserve_trap`**, and what springs by a blast or a drag gives Breath back as what a foe sprang,
+  unless the blast has `springHeld`.
+- **Openings may stay longer for one avatar** (`openLonger`) and hit harder (`openMore`).
+- **Folded Arrow has a cooldown of 1.8 s**, against a loop of Breath on kill.
+- **A missile's first step looks back to its archer's spot.** It leaves 0.6 paces ahead, so a foe standing on the archer, or
+  a hair behind the way it faced, was passed over. Foes it already reached are reached in the same order as before.
+- **A focused swing on a player is one blow.** The cap of 40 % of a life is shared by the cuts `openFocus` puts on one player:
+  counted cut by cut, one Shadow Fang took 120 %.
+- **The balance plans cast no ultimate.** Nightfall alone empties the pack, which says nothing about the branch.
+
+## Class branches, the Glossator (2026-12-04)
+
+Part of issue 403: Sketch-Guard, Red-Pen and Blank Page ([class-branches.md](content/class-branches.md), "The Glossator as
+built").
+
+- **Corrections are kind bits of the owned tally**, not statuses: they are the writer's own, take no status slot of the foe and
+  go by the same 6 entries as Debt. So The Red Pen strikes at most 6 foes.
+- **The finisher's multipliers sit on the trunk's Strikethrough**: only Red-Pen skills write corrections, so another branch
+  plays it as before, and a borrower of Circle It gets the ×1 to ×2.6 of what they wrote.
+- **A beam with `players` reaches players.** Without it the Red-Pen's finisher would do nothing in a fight between players.
+- **The Word cycle has an ink of its own.** A basic attack primes the next Word, so a cycle kept in that field began again at
+  Night with every flick.
+- **Guests are not soldiers to the inkwell.** The First Draft's army reserves no ink and stays temporary under Pentimento, and
+  so does Drawn Over's swordsman.
+- **Numbers moved far from the design's first guesses** to put the three branches in the `class_dps` band
+  ([balance.md](content/balance.md)): Blot, the Red-Pen's cuts and splashes, the Words and the soldiers' weapon share (also
+  the Rough Sketch aspect's soldiers).
+
+## Class branches, the Emberwright (2026-12-04)
+
+Part of issue 403: the Emberwright's three branches as content
+([class-branches.md](content/class-branches.md#the-emberwright-as-built) has what differs from the design).
+
+- **Ruled Bolt "counts as standing still beside a nib" is one parameter** (`stillRod`, with `stillFor`), read where the
+  standing is read, in place of a changed fork.
+- **A fire dash across an own Frost Rule is one change of element** for Permafrost and stops one short of the Freeze: the
+  third change must be a cast, or the Freeze would have nothing to land on.
+- **Spark's Heat is a trunk number.** A basic that is both in the trunk and a branch's first has one set of parameters.
+- **Hammer-Tap sweeps wide.** As a narrow blow on 5 the branch could not reach the pack band without a coefficient that
+  broke the fight with one foe.
+- **Flame Wreath hits far less** (1.1 to 0.4): with a rotation that casts it beside the pack it ended packs at once. The
+  other numbers moved are in [balance.md](content/balance.md).
+- **The class plans of the balance tests max the trunk skills off their bar,** or the tree's gates would drop skills of the
+  plan when the branch is joined; both tests now fail if the bar lost one.
+- **The Warden's end-to-end flow is shared** (`scripts/e2e/lib/class-branches.mjs`); each class's flow is its rows.
+
+## Tether lines in the client (2026-12-04)
+
+Part of issue 403, the client half of P7 ([client.md §10.5](specs/client.md)). No shipped skill raises a line yet.
+
+- **The lines are quads of the effect pass**, as drop beams are. The fire lines and cords of placed marks are decals on the
+  ground of the same pass; a tether runs at chest height, so its pieces are axis quads. No program and no draw call of its own.
+- **The client guesses that a line snapped**: event 51 gives no reason for a cut. One cut before its time with both ends alive
+  flicks, so a line given up (a recast, an empty bar) flicks too. One that ran out, or whose end died, just goes.
+- **Two more shapes in the effect shader cost some link time on Windows.** Linked alone on an AMD 780M under Direct3D 11, five
+  fresh browsers each: median 4.5 s without them and 5.4 s with them, the ranges overlapping (3.7 to 7.2 s, 4.9 to 9.1 s). It
+  is part of the cold start there; measured before the Warden's and the openings' shapes joined, and not on Metal or a phone.
+- **The sag shows the distance, not the dragged length**, which the wire does not carry: slack under 0.66 of the breaking length,
+  taut past it. On a shared line that is about where it stops splitting (4 of 6 m).
+
+## Class branches, companion orders on screen (2026-12-04)
+
+Part of issue 403 ([mmo.md §15.17](specs/mmo.md)).
+
+- **The ram's lane is drawn from the cast event**, not from a new event: the beast, the target and the hit delay are on the
+  client already, and the lane's length and width are the skill's. A fork that changed them would not show.
+- **Three spare bits tell the owner what its build does** (one life, great beast, nothing may be drawn). The client could
+  guess them from equal life fractions and timers, and would guess wrong.
+- **The time left closed in is the resource over the drain.** It counts no regeneration, so it errs on the short side.
+- **The great beast is drawn at its base `greatSize`**, from the content, as the flag says only that it is one.
+
+## Openings on the screen (2026-12-04)
+
+Part of issue 403, the client half of openings ([mmo.md §15.16](specs/mmo.md)).
+
+- **A returning missile needed one event.** Avatar missiles are drawn from the cast alone, and a client cannot work out
+  when one turns, where it is then or where the caster stood: forks and a caster's own standing decide that. The server
+  says it once a turn, 22 bytes.
+- **The way back is a plain arrow.** The Bristlehog's quill, flown backwards, read at a glance as pointing the wrong way.
+- **The mark stands on the foe, not on the ground,** where the target ring, the rank rings and the telegraphs already lie.
+- **The signs hang beside the plate on a desktop and sit on the bar on a touch page:** upright there is no room beside
+  it, and under it is the quest tracker.
+- **Where a waiting missile lies is not drawn.** The server tells only the turn.
+
+## Class branches, the Warden's mechanics as drawn (2026-12-04)
+
+Part of issue 403: [skill-effects.md §4.9](content/skill-effects.md) has what is drawn.
+
+- **One effect program still.** Seven shapes join its switch, as every effect does: a program of its own for each would cost older iPhones the GPU
+  memory issue 398 was about.
+- **A tally stands beside the head, not over it.** Damage numbers rise over it, and a player has a name plate there.
+- **The writer of Debt on you is marked in the world, the count is also in the HUD.** The mark says whom to run from; the list works when the writer is
+  off the screen. On a phone the list has no strokes: with them a name did not fit beside the target's plate.
+- **Whose line it is, is the client's guess.** The wire names the owner, not whether they can hurt the hero. Duel, PK state, the colour of the name and
+  who struck the hero lately decide it. Wrong at worst for the first blow.
+- **What a blow or a payout was worth is read from the events and the owner message**, so the wire has nothing new.
+- **A standing hero turns as the server turned it** (`predict.rs`). A cast turns the hero to its target on the server; the client kept its own
+  yaw until the hero walked, so the barrier of Keep the Door stood behind it. While it rolls the client's yaw stays.
+
+## Class branches, companion orders (2026-12-04)
+
+Part of issue 403, mechanic P8 for the Tamer ([mmo.md §15.17](specs/mmo.md)). Nothing shipped uses it.
+
+- **"Closed in, build none" covers everything a cast or a hit generates**, the Lash's own included. Else a Lash every 0.5 s fills
+  more than the drain takes and the pack never has to go out. Regeneration, triggers and tonics still work.
+- **The one life bar is the sum of the companions' lives.** A sweep is as bad as before and a single blow three times less so,
+  which is the design's weakness read plainly.
+- **Nothing shortens the wait** of a fallen pack or of the beast that took a blow, not Redraw nor Crowded Margin's revive: else the
+  key passive would cost nothing.
+- **Only a blow is taken by the beast.** A burn or a bleed that kills still kills.
+- **"Only Tandem blows give Rapport" is the rule itself** (`on_tandem`), not parameters set to 0 on every generating skill.
+- **A branch may carry effects.** "The Mastiff is the only companion" holds from level 15, and no skill or passive of the branch
+  is sure to be learned then.
+- **The Wide Net is cast around the foe a companion takes**, not around the companion, which may still be on its way.
+- **The great beast is as wide as its row says** and counts as one companion: filling the slots is that nothing else fits.
+- **Left out:** a Lash that is shorter and faster beside the beast; Tandem against players (there is
+  none, so a Great Beast fighting players gets no Rapport).
+
+## Tethers (2026-12-04)
+
+Part of issue 403, mechanic P7 ([mmo.md §15.14](specs/mmo.md)). No shipped skill uses it.
+
+- **A turned foe also walks to its neighbour and drops its swing.** `mirage` alone redirects only an attack the monster starts at
+  its own target: in a 3 s turn, on a 2.4 s cooldown or out of reach of the holder, it often struck nobody. The Cyborg's
+  Hallucination is unchanged. Specials are not redirected.
+- **A dragged line is as long as the foe was away when hooked** (3 m at least), so a hook yanks nothing: walking away drags.
+- **A Stonehide foe counts as a boss does:** it is not moved and deals `tetherLess` less.
+- **Resource for lashing the held foe is a resource rule** (`on_tether_hit`), not a parameter of the line, so a borrowed skill gives
+  a second branch none of it.
+- **A shared blow is split once**, after the struck end's defences; the other end takes its part as it is.
+- **No client work and no perf compare:** the netcode change is the scope of one new event that no content raises yet.
+
+## Class branches, footwork and openings (2026-12-04)
+
+Part of issue 403, the server half of mechanic P5 without casting on the run ([mmo.md §15.16](specs/mmo.md)). Nothing shipped
+uses it. Where the design left room:
+
+- **Behind is the rear 120°.** A monster turns to whom it fights, so alone it is seen after a dash through it and in a party.
+- **Players are open only after an evade or a blow that missed a slip,** never from behind or while held: turning on someone
+  is free in PvP. And only to skills with `players`, so the 40 % cap holds what an opening adds.
+- **An opening is taken by a cast, not by a blow.** Both cuts of Twin Cut crit on it. The next cast on that foe waits 1.5 s.
+- **"All its cuts go to one foe" is the swing's `targets`.** A row that spreads three cuts over three foes puts three on the
+  open one.
+- **A loaded shot is no status.** A status runs out and the shot must wait; it is a flag with a bit on the wire.
+- **`openOnly` rules the blows of casts,** not companions or a trigger's explosion.
+- **"Comes back after 1.5 s"** is counted from the shot leaving, and it flies to where the caster is at that moment, in a
+  straight line.
+
+## Class branches, rods, cords and waiting doses (2026-12-04)
+
+Part of issue 403: the rest of P4 and P6 and the upgrade forks a parameter covers ([mmo.md §15.15](specs/mmo.md)). Nothing shipped
+uses them.
+
+- **A rod is a placed mark, and its charges are the skill's.** No second pool and no wire field; the 4 slots an avatar has are enough
+  for 2 rods or 2 crossed lines.
+- **A crossbar is two marks tied into one rule**, not a new shape: the client draws it from the two events it already knows.
+- **A dose is worth what the writer's latest dosing cast says**, one number an avatar, not one a point: a record a point would be an
+  array for each of 768 entries for a difference of a rank at most. The weapon's middle is used, so a dose does not roll.
+- **Doses land on a step in, never on standing.** Else a zone dropped on a dosed foe would be a second cash with no setup.
+- **A snap line stuns a player** where it freezes a monster: players are never frozen (riders allow no freeze), and without a stun the
+  upgrade would do nothing in a duel.
+- **"If no nib is in reach it jumps only 2 times"** is read as: the bolt jumps `bareJumps` times until it has gone through a rod. A
+  chain that may come back through a rod takes a fresh foe first.
+- **A trap laid again arms 0.5 s at least**, so that one foe that stands still does not take all six at once.
+- **Left for later**, with the mechanic they need: Ruled Bolt "counts as standing still beside a nib" and the loss of that bonus (P5's
+  *still* condition, not built); a Venom Wire giving its Breath back at the first crossing only, and Venom Burst's springs returning
+  only the held Breath (P9's reserve).
+
+## Casting while running (2026-12-04)
+
+Part of issue 403, mechanic P5 ([mmo.md §9.3 and §15.14](specs/mmo.md)). Nothing shipped uses it.
+
+- **The server tells the window, not only that a cast slows.** With the `SLOWED` flag alone the client replays the slow up to its own tick
+  and is wrong at both ends of every cast. The share and the last tick, sent once, make the end exact.
+- **The start is not predicted.** The client would need the cooldown, the cost and the attack speed of the cast, and an action
+  stamped with its tick as the evade is, which delays every shot by the input lead. At 85 % a start learned late costs 0.2 units at a
+  round trip of 150 ms. A correction of that size shows in one step; closed a tenth a tick, it does not.
+- **`cast_run` is a field, not a parameter.** The buff needs it on a status, which has no parameters, and a skill has it the same way. The
+  price: a fork or key cannot change it with a `param` effect, only by giving a status that has one.
+- **Other casts stay as they are**, at 20 % and with their corrections. They could be told the same way; that is a change to
+  how every class feels and a task of its own.
+- **The pursuit walk ignores it**, as it ignores the slow of a cast.
+
+## Class branches, the Warden as content (2026-12-04)
+
+Part of issue 403: the first class with branches in the game ([class-branches.md](content/class-branches.md#the-warden-as-built) has
+what differs from its design).
+
+- **A blow on a player is capped at 40 % of full life, for skills with `players`.** A skill's damage to a player is the one to a
+  monster, and Earthsplitter or a full Debt killed a caster of the same level at once. A scale would have made the small blows of
+  the same Warden useless; a cap only takes the peak. It counts for the Warden's skills alone: the other classes get it with their own
+  opt-in. Until then their biggest blows still kill a Warden in one, as before.
+- **A collected Debt is capped by itself**, not together with the blow that collected it, so that writing is worth something in a duel.
+- **The three branches are held to the band each, not to the old Warden.** [balance.md](content/balance.md) has both. The Ledger is the
+  single-target branch and the weakest in packs, Wall and Cinder the other way round.
+- **`dmgVsBleeding` on the Warden's mastery boards became `dmgVsInjured`.** No Warden skill makes foes bleed any more.
+- **The key passive Hearth's Wrath is gone**, with no row left under its id. It belonged to no branch, and a save that had it gets its point
+  back with all others.
+- **The branch count on the choice card left one rank out.** The main branch's basic has a rank that cost nothing, and the card said one
+  point more would come back than did.
+- **Debug builds go through the rules of play** (`BUILDS` in the sim's `systems/debug.rs`). A preset that wrote ranks straight into
+  the sheet would lose them at the next zone load, and nobody would see why.
+
+## Class branches, the Warden's mechanics (2026-12-04)
+
+Part of issue 403: the tally, the placed marks, the soak memory and the brace ([mmo.md §15.14](specs/mmo.md)). Nothing shipped uses them.
+
+- **The tally is no status.** Entries are per writer and a foe has eight status slots for everybody, so ten Ledgers on a boss would have
+  pushed out its stuns. It also moves, grows and is cashed, which no status does.
+- **A full tally refuses the seventh foe** instead of dropping another: in a pack the sweep would push debts round and none would grow.
+- **A payout is not a blow.** It ignores armor and cannot crit, on monsters as on players, so collecting late is worth what was written and
+  no more. It does read the collector's damage stats; otherwise it would fall behind with every item.
+- **Only stepping in counts.** With a burst a second for standing in a line, the best play would be to stand on it, not to pull foes
+  across.
+- **At most 24 Resolve in *any* second**: a ring per tick, because windows that start on the first crossing paid twice at their edge.
+- **Marks are told by an event, again every 2 s**, not as entities: an entity record has one point, and a second one would have widened
+  every monster's and player's. The price is 11 B/s a mark for each client near.
+- **The tally shares the `PURSUIT` section.** The mask of `OwnerState` is full, and a wider one costs a byte in every message; this way only the
+  messages with a pursuit pay one.
+- **What others wrote on a player is sent to that player too**: the design wants the victim to see the count and run.
+- **A heavy blow is a telegraphed one**, from a flag the specials set. Damage alone would depend on armor, so `heavyAt` is only the way for blows of
+  players, who have no telegraph.
+- **A second tap ends the brace only after its free time**, so that tapping in a hurry does not throw away the window it is for.
+- **Walking while bracing is not slowed**, so the client predicts it as it is. A row's status may slow it.
+- **Changed from the fork list:** Undertow pulls everybody in the whirl with the old `pull` (metres a second), not only debtors. Wide Threshold is
+  the old `sheltered` (30 % less from all sides). Scorching Border's slow is also on the beam's own ticks. Torn Margin is a circle over the cone.
+  Chalk Counter is more damage per tenth of life soaked, in the unit of `spendBarrier`, not the points themselves.
+
+## Class branches, the layer (2026-12-03)
+
+Part of issue 403: the choice of a main and a second branch, with no class using it yet
+([class-branches.md](content/class-branches.md), which also has the rules as built).
+
+- **Data, not code:** a class has branches when `content/branches.json` has its rows. A class without them has no node with a
+  branch, so every check passes through and it plays as before. A test uses the Warden with
+  made-up branches.
+- **One open question per node.** `Branches::node_open` answers it for learning, the bar, loadouts and what comes back after
+  a choice. The client's `branch-rules.ts` is a copy to explain and preview; the server decides.
+- **A `first` field, not "the first core skill".** A branch may have no skill in the core group, or its order may change.
+- **The free basic is a point, not a free rank.** The main branch pays one more skill point and its basic always has rank 1.
+  So the count of spent points stays the sum of the ranks.
+- **Returned points can shut trunk nodes.** A group opens by the points above it. When the choice takes points away, trunk
+  nodes in a group that is no longer open come back too; otherwise a tree no player could build would stay, and block refunds.
+- **The choice needs no NPC, a change does.** A first choice or an empty second place is free anywhere out of combat. Replacing
+  a branch is a respec: at the Sage, free below level 20.
+- **In the journey JSON**, so there is no migration, and a save without it has none chosen.
+- **The tree version is per class.** It was one number for all, so each class's release would have refunded everybody. All
+  start at 6, the old number.
+- **Not built:** the new skills and their mechanics, and the class-coded resource effects of `resource-fx.ts` per branch.
+
+## Player riders: a skill may put capped statuses on players (2026-12-03)
+
+Part of issue 403, for the class branches. The rules are [mmo.md §15.13](specs/mmo.md). Nothing shipped uses them yet.
+
+- **One field, off by default:** `players` on a skill. Without it a hit on a player is damage only, and a dash, trap or mark does not see
+  players.
+- **The caps are code, the scales data.** 30 % slow, 0.6 s hold and 8 s immunity are constants of `riders.rs`, so no row can pass them.
+  The shares of damage over time and payouts and the healing switch are `content/pvp.json` (0.5, 0.5, off). **The two shares are first
+  guesses**; the PvP table of the balance step sets them.
+- **A shut gate ends a status; it does not pause it.** Pausing would let a bleed go on after a visit to town or a death. A direct hit has
+  no such memory either. So a source that dies or logs out does not kill afterwards.
+- **The immunity is a timer, not a status**, so it costs none of the eight slots.
+- **Own entries per source** for marks and damage over time. Merged, a weak burn would have taken the credit for a monster's strong one,
+  and PK points with it.
+- **A debuff with stats of its own is refused on players**: its numbers would go round the caps. A freeze too; a frost branch uses `stun`.
+- **Traps ask for players only when they opted in.** An armed one walks the avatars each tick, distance first, as a missile does. No
+  shipped trap does.
+- **Fixed on the way:** the PvP step cleared the tick's kills after the blows had landed, so the room never saw one and no `pk_kills` row was
+  written. The list is now cleared as the tick starts. PK points, flags and penalties were right before.
+
 ## Common stand-ins for the monsters that are only meshes (2026-12-03)
 
 Part of issue 400. With the figures as meshes off (iPhones and iPads, `?meshfigs=0`) the ten `def.meshOnly` monsters were still meshes. Now a

@@ -12,6 +12,7 @@
 //   --reuse-build  skip `cargo build` (the binaries in apps/rust-api/target/debug must have the debug-tools feature)
 //   --out <dir>    report folder (default docs/playtest/runs/<flow>; one flow only)
 //   --part a,b     only these parts of a flow that has them (`E2E_PARTS=a,b`; flows/mobile.mjs); default all of them
+//   --class <id>   the class of a flow that is about one (`E2E_CLASS`; flows/class-video.mjs)
 //   --isolated     one stack for each flow, even where flows could share one
 //   --share        flows that are not marked independent share a stack too (`all` included): faster, less clean
 import { readdirSync } from 'node:fs';
@@ -46,12 +47,14 @@ const flowNames = () =>
 const argv = process.argv.slice(2);
 const flag = (f) => argv.includes(f);
 const opt = (f) => (argv.includes(f) ? argv[argv.indexOf(f) + 1] : undefined);
-const positional = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--out' && argv[i - 1] !== '--part');
+/** The options that take a value: the word after one is not a flow. */
+const VALUED = new Set(['--out', '--part', '--class']);
+const positional = argv.filter((a, i) => !a.startsWith('--') && !VALUED.has(argv[i - 1]));
 const want = positional[0];
 
 if (!want || want === 'list' || want === '--help') {
   console.log(
-    `usage: pnpm e2e <flow...|all|list> [--headed] [--keep] [--reuse-build] [--out dir] [--isolated|--share]\nflows: ${flowNames().join(', ')}`,
+    `usage: pnpm e2e <flow...|all|list> [--headed] [--keep] [--reuse-build] [--out dir] [--class id] [--isolated|--share]\nflows: ${flowNames().join(', ')}`,
   );
   process.exit(want ? 0 : 2);
 }
@@ -91,6 +94,8 @@ async function runFlow(name, flow, stack, browser, debug) {
     timings,
     sleep,
     players,
+    /** `--class <id>` (or `E2E_CLASS`). */
+    cls: opt('--class') ?? process.env.E2E_CLASS,
     /** The letters this run adds to names and e-mails, so runs never collide. */
     suffix,
     /** A signed-out page on the title (no seeded session), for flows that drive the sign-in card itself. */
@@ -151,8 +156,8 @@ async function runFlow(name, flow, stack, browser, debug) {
     },
     async applyPreset(p, preset) {
       await debug.preset(p.id, preset);
-      const level = { 'ch1-done': 10, 'lvl30-geared': 30, 'lvl60-tier3': 60 }[preset];
-      if (level) await p.waitFor(`s.hud.level === ${level}`, 15_000);
+      const level = { 'ch1-done': 10, 'lvl30-geared': 30 }[preset] ?? 60;
+      await p.waitFor(`s.hud.level === ${level}`, 15_000);
       await sleep(500);
     },
     /** One step: runs `fn`, records ok with its returned detail (and screenshots), or fails the flow. */

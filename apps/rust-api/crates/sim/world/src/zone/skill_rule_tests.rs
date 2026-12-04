@@ -61,7 +61,9 @@ pub(super) fn status_id(key: &str) -> StatusId {
     StatusId(db().statuses.find(key).unwrap() as u16)
 }
 
-/// A level 50 hero with every skill of its class at rank 1, `skill` in bar slot 1.
+/// A level 50 hero with every skill of its class at rank 1, `skill` in bar slot 1 and its branch, if it
+/// has one, as the main branch. The tree is put on after it joined, so the other branches' skills are
+/// learned too, which no choice would leave.
 pub(super) struct Hero {
     pub(super) w: ZoneWorld,
     slot: u16,
@@ -78,26 +80,34 @@ impl Hero {
     }
 
     pub(super) fn build(skill: &str, nodes: &[&str], wall: bool) -> Self {
+        Self::on(db(), skill, nodes, wall)
+    }
+
+    /// On other content than the shipped (a fixture that changes rows of it).
+    pub(super) fn on(db: &'static ContentDb, skill: &str, nodes: &[&str], wall: bool) -> Self {
+        let skill = SkillId(db.skills.find(skill).expect(skill) as u16);
         let cfg = ZoneConfig {
             spawning: false,
             ..ZoneConfig::overworld(11)
         };
-        let mut w = ZoneWorld::new(cfg, db(), ground(wall)).unwrap();
-        let class: ClassId = db().skills.get(skill_id(skill).index()).unwrap().class;
+        let mut w = ZoneWorld::new(cfg, db, ground(wall)).unwrap();
+        let class: ClassId = db.skills.get(skill.index()).unwrap().class;
         let mut uid = 1;
-        let mut s = CharacterSheet::new_starter(db(), class, &mut Pcg32::new(5, 1), &mut uid);
+        let mut s = CharacterSheet::new_starter(db, class, &mut Pcg32::new(5, 1), &mut uid);
         s.inventory = crate::rpg::inventory::Inventory::new();
         s.level = 50;
         s.tree = TreeAllocation::new();
-        let tree = build_tree(db(), class);
-        let learned = db().skills.rows().iter().filter(|d| d.class == class);
+        let tree = build_tree(db, class);
+        let learned = db.skills.rows().iter().filter(|d| d.class == class);
         for key in learned.map(|d| d.key.as_str()).chain(nodes.iter().copied()) {
-            assert!(s.tree.set_by_key(db(), &tree, key, 1), "{key}");
+            assert!(s.tree.set_by_key(db, &tree, key, 1), "{key}");
         }
         s.bar = [None; BAR_SIZE];
-        s.bar[0] = Some(db().classes.get(class.index()).unwrap().start[0]);
-        s.bar[1] = Some(skill_id(skill));
+        s.bar[0] = Some(db.classes.get(class.index()).unwrap().start[0]);
+        s.bar[1] = Some(skill);
+        s.branches.main = db.skills.get(skill.index()).unwrap().branch;
         let a = w.join_avatar(&s, AT.0, AT.1).unwrap();
+        w.set_sheet(a, &s);
         Self { w, slot: a }
     }
 
@@ -672,14 +682,15 @@ fn inkfall_falls_twice_when_cast_while_overheated() {
         assert!(h.cast());
         h.run(3.0)
     };
-    assert_eq!(falls(false), 1);
+    // Two drops either way; Overheated only moves where they fall.
+    assert_eq!(falls(false), 2);
     assert_eq!(falls(true), 2);
     // The cast that reaches the top was not made Overheated.
     let mut h = Hero::new("inkfall");
     h.set(95.0);
     assert!(h.cast());
     assert!(h.has("overheat"));
-    assert_eq!(h.run(3.0), 1);
+    assert_eq!(h.run(3.0), 2);
 }
 
 #[test]
@@ -692,9 +703,9 @@ fn firestorm_overheats_for_its_length_without_burning() {
     h.run(6.0);
     assert!(h.has("overheat"), "longer than the plain 4 s");
     assert!(close(burn_of(&mut h, 0), 0.0), "no self-burn");
+    // It holds until a vent or 30 % life, not for the length alone.
     h.run(4.0);
-    assert!(!h.has("overheat"));
-    assert!(h.res() < 30.0, "then the Heat is gone: {}", h.res());
+    assert!(h.has("overheat"));
 }
 
 #[test]
@@ -784,7 +795,7 @@ fn tumble_is_steady_and_nocks_the_next_shot() {
 #[test]
 fn smoke_pouch_and_hook_and_line_give_breath_back() {
     let mut h = Hero::new("smokepouch");
-    h.set(5.0);
+    h.set(70.0);
     assert!(h.cast());
     h.run(0.4);
     assert!(h.res() > 99.0, "{}", h.res());
@@ -800,7 +811,7 @@ fn smoke_pouch_and_hook_and_line_give_breath_back() {
         }
         h.res()
     };
-    // Landing gives 25 over what regen does in the same half second.
+    // Hook and Line refills nothing now (Needle params: no refill); the same half second as Tumble.
     let extra = gained("grapple") - gained("tumble");
-    assert!((extra - 25.0).abs() < 0.5, "{extra}");
+    assert!(extra.abs() < 0.5, "{extra}");
 }

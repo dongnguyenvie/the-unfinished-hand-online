@@ -8,7 +8,9 @@
 //! its chests and the avatar's ink (§14, §14.10, §14.11). `PETS` is the tamer's companions
 //! (`docs/content/variety.md`). `PURSUIT` is the walk toward the target (move to attack): the
 //! target's wire id and the distance the walk stops at, which the own-avatar prediction replays
-//! (§9.3). Inventory comes with its phase.
+//! (§9.3). It also carries the tally (§15.14): what the avatar wrote on its foes, and what others wrote
+//! on it; and the running cast, the share and the last tick of which the prediction replays; and the
+//! resource switches ([`switches`]). Inventory comes with its phase.
 
 use rb_sim_content::events::INK_CHESTS_MAX;
 use rb_sim_world::zone::ZoneWorld;
@@ -20,11 +22,19 @@ use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pvp::{DuelPhase, PEACE_IDLE_S, PkMode};
 use rb_sim_world::zone::systems::quests::{NEMESES, QUEST_SLOTS};
 use rb_sim_world::zone::systems::rift::{self, RiftPhase};
+use rb_sim_world::zone::systems::run_cast::RunCast;
+use rb_sim_world::zone::systems::skills::whole_ticks;
+use rb_sim_world::zone::systems::tally::{Debtor, Entry, FADING_S, TALLY_SLOTS};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
 use crate::zone::entity::{monster_wire, pet_wire};
 use crate::zone::{OWNER_STATE_MAX, avatar_wire};
+
+mod openings;
+mod switches;
+pub use openings::OwnerOpenings;
+pub use switches::OwnerSwitches;
 
 pub mod owner_sections {
     pub const VITALS: u8 = 1 << 0;
@@ -38,7 +48,7 @@ pub mod owner_sections {
     pub const ENDGAME: u8 = 1 << 5;
     /// Tamer companions: the order, the slots and each roster entry.
     pub const PETS: u8 = 1 << 6;
-    /// The pursuit walk: its target and stop distance.
+    /// The pursuit walk: its target and stop distance; then the tally and the running cast.
     pub const PURSUIT: u8 = 1 << 7;
     /// Every bit: a ninth section needs a wider mask.
     pub const ALL: u8 = VITALS | BAR | STATUSES | QUESTS | PVP | ENDGAME | PETS | PURSUIT;
@@ -73,9 +83,10 @@ pub const NO_NEMESIS: u16 = 0xFFFF;
 pub const NEMESIS_AWAY: u16 = 0xFFFF;
 /// `OwnerEndgame.rift_level` outside a rift.
 pub const NO_RIFT: u8 = 0xFF;
-/// `order u8 · slots u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick u32)`, then
-/// the story companion: `flags, role, picks, free, hp, weapon %, relic % (u8 each) · ready u32`.
-const PETS_BYTES: usize = 2 + PET_SLOTS * 10 + 11;
+/// `order u8 · slots u8 · formation u8 · 3 × (wire id u16 · pet u16 · hp u8 · bond u8 · ready tick
+/// u32)`, then the story companion: `flags, role, picks, free, hp, weapon %, relic % (u8 each) ·
+/// ready u32`.
+const PETS_BYTES: usize = 3 + PET_SLOTS * 10 + 11;
 /// `OwnerCompanion.flags`.
 pub mod companion_flags {
     /// The avatar has a story companion.
@@ -85,8 +96,30 @@ pub mod companion_flags {
 }
 /// `OwnerPet.id` of a companion not in the world, `OwnerPet.pet` of an empty entry.
 pub const NO_PET: u16 = 0xFFFF;
-/// `target u16 · stop f32`.
-const PURSUIT_BYTES: usize = 6;
+/// `target u16 · stop f32`, then the tally: `counts u8` (bits 0–2 the avatar's own entries, 3 that
+/// the openings follow, 4–7 the entries on it) and that many entries.
+const PURSUIT_BYTES: usize = 7;
+/// `wire id | kinds << 13 (u16) · count | fading << 7 (u8)`.
+const TALLY_BYTES: usize = 3;
+/// The running cast after the tally: `percent u8`, and unless that is 0 `ticks left u8`. Bit 7 of
+/// the first says the switches block follows ([`switches`]).
+const fn run_bytes(r: RunCast, tick: u32) -> usize {
+    if run_left(r, tick) == 0 { 1 } else { 2 }
+}
+/// The ticks after `tick` the cast still slows.
+const fn run_left(r: RunCast, tick: u32) -> u32 {
+    if r.percent == 0 {
+        0
+    } else {
+        r.end.saturating_sub(tick)
+    }
+}
+/// Entries of other avatars on the own one, the highest of them.
+pub const TALLIES_ON: usize = 4;
+const _: () = assert!(
+    crate::zone::ZONE_MAX_IDS as u32 <= 1 << 13,
+    "a wire id no longer leaves room for the kinds"
+);
 /// `OwnerPursuit.target` when the avatar does not walk to a target.
 pub const NO_PURSUIT: u16 = 0xFFFF;
 
@@ -98,6 +131,112 @@ pub struct OwnerPursuit {
     pub target: u16,
     /// The distance the walk stops at (exact, it decides the tick the walk ends on).
     pub stop: f32,
+}
+
+/// One entry of the tally (§15.14).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerTally {
+    /// The foe's wire id, or the writer's of an entry on the own avatar.
+    pub id: u16,
+    /// The kind bits.
+    pub kinds: u8,
+    pub count: u8,
+    /// It lapses within `FADING_S` unless it is kept.
+    pub fading: bool,
+}
+
+impl OwnerTally {
+    fn of(id: u16, e: &Entry, tick: u64, fading: u64) -> Self {
+        Self {
+            id,
+            kinds: e.kinds,
+            count: e.count,
+            fading: e.until.saturating_sub(tick) <= fading,
+        }
+    }
+}
+
+/// The tally as the own client sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct OwnerTallies {
+    pub mine: [OwnerTally; TALLY_SLOTS],
+    pub mine_len: u8,
+    pub on_me: [OwnerTally; TALLIES_ON],
+    pub on_me_len: u8,
+}
+
+impl OwnerTallies {
+    fn fill(w: &ZoneWorld, slot: u16) -> Self {
+        let tick = w.tick_count();
+        let fading = u64::from(whole_ticks(FADING_S, w.dt()));
+        let mut s = Self::default();
+        for (o, e) in s.mine.iter_mut().zip(w.tally(slot)) {
+            let id = match e.who {
+                Debtor::Monster(m) => monster_wire(m.slot),
+                Debtor::Avatar(b) => avatar_wire(b),
+            };
+            *o = OwnerTally::of(id, e, tick, fading);
+            s.mine_len += 1;
+        }
+        for (a, e) in w.tally_on(slot) {
+            let new = OwnerTally::of(avatar_wire(a), e, tick, fading);
+            let n = usize::from(s.on_me_len);
+            if n < TALLIES_ON {
+                s.on_me[n] = new;
+                s.on_me_len += 1;
+            } else if let Some(least) = s.on_me.iter_mut().min_by_key(|o| o.count)
+                && least.count < new.count
+            {
+                *least = new;
+            }
+        }
+        s
+    }
+
+    pub fn mine(&self) -> &[OwnerTally] {
+        &self.mine[..usize::from(self.mine_len)]
+    }
+
+    pub fn on_me(&self) -> &[OwnerTally] {
+        &self.on_me[..usize::from(self.on_me_len)]
+    }
+
+    fn len(&self) -> usize {
+        usize::from(self.mine_len) + usize::from(self.on_me_len)
+    }
+
+    /// `more`: [`openings::FOLLOWS`] or nothing.
+    fn write(&self, c: &mut Cursor<'_>, more: u8) {
+        c.u8(self.mine_len | more | self.on_me_len << 4);
+        for e in self.mine().iter().chain(self.on_me()) {
+            c.u16(e.id | u16::from(e.kinds) << 13);
+            c.u8(e.count | u8::from(e.fading) << 7);
+        }
+    }
+
+    /// The tally, and whether the openings follow it.
+    fn read(r: &mut Reader<'_>) -> Result<(Self, bool), DecodeError> {
+        let counts = r.u8()?;
+        let mut s = Self {
+            mine_len: counts & 7,
+            on_me_len: counts >> 4,
+            ..Self::default()
+        };
+        if usize::from(s.mine_len) > TALLY_SLOTS || usize::from(s.on_me_len) > TALLIES_ON {
+            return Err(DecodeError::BadValue);
+        }
+        let (mine, on_me) = (usize::from(s.mine_len), usize::from(s.on_me_len));
+        for e in s.mine[..mine].iter_mut().chain(&mut s.on_me[..on_me]) {
+            let (id, count) = (r.u16()?, r.u8()?);
+            *e = OwnerTally {
+                id: id & 0x1FFF,
+                kinds: (id >> 13) as u8,
+                count: count & 0x7F,
+                fading: count & 0x80 != 0,
+            };
+        }
+        Ok((s, counts & openings::FOLLOWS != 0))
+    }
 }
 
 impl Default for OwnerPursuit {
@@ -208,13 +347,47 @@ impl OwnerCompanion {
     }
 }
 
+/// What `OwnerPets.order` says above the order.
+pub mod pet_bits {
+    use rb_sim_world::zone::ZoneWorld;
+
+    /// The roster shares one life bar.
+    pub const SHARED: u8 = 1 << 4;
+    /// The roster is one great beast.
+    pub const GREAT: u8 = 1 << 5;
+    /// Nothing may be drawn: the pack is down, or the beast fell in its owner's place. The
+    /// entries' `ready` say for how long.
+    pub const GONE: u8 = 1 << 6;
+
+    /// The stance in bits 2-3 and the bits above.
+    pub(super) fn of(w: &ZoneWorld, slot: u16) -> u8 {
+        let (stance, gone) = w
+            .pet_squad(slot)
+            .map_or((0, false), |s| (s.stance as u8, s.gone > 0));
+        let mut bits = stance << 2;
+        for (on, bit) in [
+            (w.pet_shares_life(slot), SHARED),
+            (w.pet_keeps_beast(slot), GREAT),
+            (gone, GONE),
+        ] {
+            if on {
+                bits |= bit;
+            }
+        }
+        bits
+    }
+}
+
 /// The own companions (`pets`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OwnerPets {
-    /// `PetOrder` as a number.
+    /// `PetOrder` as a number in bits 0-1, the pack's `Stance` in bits 2-3, then
+    /// [`pet_bits`].
     pub order: u8,
     /// Entries the build opens (0 for a class without companions).
     pub slots: u8,
+    /// Active soldier formation (`Formation` as a number: 0 none, 1 wall, 2 volley).
+    pub formation: u8,
     pub entries: [OwnerPet; PET_SLOTS],
     pub companion: OwnerCompanion,
 }
@@ -225,8 +398,9 @@ impl OwnerPets {
             return Self::default();
         };
         let mut s = Self {
-            order: o.order as u8,
+            order: o.order as u8 | pet_bits::of(w, slot),
             slots: w.pet_slots(slot) as u8,
+            formation: o.formation as u8,
             companion: OwnerCompanion::fill(w, slot, tick),
             ..Self::default()
         };
@@ -578,6 +752,10 @@ pub struct OwnerState {
     pub endgame: OwnerEndgame,
     pub pets: OwnerPets,
     pub pursuit: OwnerPursuit,
+    pub tallies: OwnerTallies,
+    pub run: RunCast,
+    pub openings: OwnerOpenings,
+    pub switches: OwnerSwitches,
 }
 
 impl Default for OwnerState {
@@ -608,6 +786,10 @@ impl Default for OwnerState {
             endgame: OwnerEndgame::default(),
             pets: OwnerPets::default(),
             pursuit: OwnerPursuit::default(),
+            tallies: OwnerTallies::default(),
+            run: RunCast::default(),
+            openings: OwnerOpenings::default(),
+            switches: OwnerSwitches::default(),
         }
     }
 }
@@ -624,13 +806,12 @@ impl OwnerState {
         let dt = w.dt();
         let life = &av.life[s];
         let sheet = &av.sheet[s];
-        let derived = &av.build[s].derived;
         let motion = w.avatar_motion(slot);
         self.tick = tick;
         self.hp = life.hp;
         self.max_hp = life.max_hp;
         self.resource = life.resource;
-        self.max_resource = derived.max_resource as f32;
+        self.max_resource = w.effective_max_resource(slot);
         self.barrier = life.barrier;
         self.gold = w.goods(slot).map_or(0, |g| g.gold);
         self.xp = av.progress[s].xp;
@@ -673,6 +854,10 @@ impl OwnerState {
         self.endgame = OwnerEndgame::fill(w, slot);
         self.pets = OwnerPets::fill(w, slot, tick);
         self.pursuit = OwnerPursuit::fill(w, slot);
+        self.tallies = OwnerTallies::fill(w, slot);
+        self.run = w.run_cast(slot);
+        self.openings = OwnerOpenings::fill(w, slot);
+        self.switches = OwnerSwitches::fill(w, slot, tick);
         self.quest_send = 0;
         if let Some(log) = w.quests(slot) {
             for (i, (q, sl)) in self.quests.iter_mut().zip(log.slots.iter()).enumerate() {
@@ -748,6 +933,10 @@ impl OwnerState {
         }
         if (self.pursuit.target, self.pursuit.stop.to_bits())
             != (old.pursuit.target, old.pursuit.stop.to_bits())
+            || self.tallies != old.tallies
+            || self.openings != old.openings
+            || self.run != old.run
+            || self.switches != old.switches
         {
             m |= owner_sections::PURSUIT;
         }
@@ -780,7 +969,8 @@ impl OwnerState {
             need += PETS_BYTES;
         }
         if sections & owner_sections::PURSUIT != 0 {
-            need += PURSUIT_BYTES;
+            need += PURSUIT_BYTES + self.tallies.len() * TALLY_BYTES + self.openings.bytes();
+            need += run_bytes(self.run, self.tick) + self.switches.bytes();
         }
         if need > out.len() || need > OWNER_STATE_MAX {
             return Err(EncodeError::Overflow);
@@ -886,6 +1076,7 @@ impl OwnerState {
             let p = &self.pets;
             c.u8(p.order);
             c.u8(p.slots);
+            c.u8(p.formation);
             for e in &p.entries {
                 c.u16(e.id);
                 c.u16(e.pet);
@@ -902,6 +1093,25 @@ impl OwnerState {
         if sections & owner_sections::PURSUIT != 0 {
             c.u16(self.pursuit.target);
             c.u32(self.pursuit.stop.to_bits());
+            let more = if self.openings.any() {
+                openings::FOLLOWS
+            } else {
+                0
+            };
+            self.tallies.write(&mut c, more);
+            let left = run_left(self.run, self.tick).min(255) as u8;
+            let share = if left == 0 { 0 } else { self.run.percent };
+            c.u8(share
+                | if self.switches.any() {
+                    switches::FOLLOWS
+                } else {
+                    0
+                });
+            if left > 0 {
+                c.u8(left);
+            }
+            self.switches.write(&mut c, self.tick);
+            self.openings.write(&mut c);
         }
         Ok(c.at)
     }
@@ -1038,6 +1248,7 @@ impl OwnerState {
             let mut p = OwnerPets {
                 order: r.u8()?,
                 slots: r.u8()?,
+                formation: r.u8()?,
                 ..OwnerPets::default()
             };
             if usize::from(p.slots) > PET_SLOTS {
@@ -1068,6 +1279,27 @@ impl OwnerState {
             s.pursuit = OwnerPursuit {
                 target: r.u16()?,
                 stop: r.f32()?,
+            };
+            let (tallies, more) = OwnerTallies::read(&mut r)?;
+            s.tallies = tallies;
+            let share = r.u8()?;
+            s.run = match share & !switches::FOLLOWS {
+                0 => RunCast::default(),
+                percent @ 1..=100 => RunCast {
+                    percent,
+                    end: tick.saturating_add(u32::from(r.u8()?)),
+                },
+                _ => return Err(DecodeError::BadValue),
+            };
+            s.switches = if share & switches::FOLLOWS != 0 {
+                OwnerSwitches::read(&mut r, tick)?
+            } else {
+                OwnerSwitches::default()
+            };
+            s.openings = if more {
+                OwnerOpenings::read(&mut r)?
+            } else {
+                OwnerOpenings::default()
             };
         }
         if r.at != msg.len() {

@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::common::{Attr, Cluster, Element, Rgb, SkillCategory, SkillTag, closed};
-use crate::ids::{ClassId, ItemBaseId, ParamId, PetId, SkillId, StatId, StatusId};
+use crate::ids::{BranchId, ClassId, ItemBaseId, ParamId, PetId, SkillId, StatId, StatusId};
 use crate::num::{Num, Params};
 
 closed!(TriggerOn {
@@ -24,7 +24,12 @@ closed!(When {
     Injured,
     Barrier,
     // At its max: a fill that overflows is held there (Overheated, #261).
-    ResourceFull
+    ResourceFull,
+    // The companions may not be drawn yet: the pack is down, or the beast fell in its owner's
+    // place (mmo.md §15.17).
+    PetsGone,
+    // Within a few paces of the great beast (Side by Side).
+    BesideBeast
 });
 closed!(ParamOp { Add, Mul, Set });
 /// Who a trigger's status lands on.
@@ -163,11 +168,13 @@ pub enum Effect {
 }
 
 closed!(
-    /// The 19 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
+    /// The 22 skill behaviours (mmo.md M4). Code, with data parameters. The tamer's three
     /// (`summon`, `command`, `rally`) act on its companions (`docs/content/variety.md`);
     /// `swap` trades places with a companion, a soldier or a monster; `inscribe` writes glyphs
-    /// on the ground (`classes.md` §2.2).
-    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe }
+    /// on the ground (`classes.md` §2.2); `brace` takes less from the front and shoves at its end;
+    /// `place` lays a mark on the ground (mmo.md §15.14); `tether` ties a line from the caster to
+    /// a foe or a companion, or turns a held foe on its neighbours.
+    Behavior { Melee, Projectile, Nova, Blast, Zone, Dash, Leap, Buff, Heal, Barrier, Chain, Trap, Mark, Beam, Summon, Command, Rally, Swap, Inscribe, Brace, Place, Tether }
 );
 closed!(Anim {
     Swing,
@@ -201,6 +208,9 @@ pub struct SkillDef {
     #[serde(rename = "id")]
     pub key: String,
     pub class: ClassId,
+    /// The branch it belongs to; without one it is the class's trunk.
+    #[serde(default)]
+    pub branch: Option<BranchId>,
     pub category: SkillCategory,
     pub tags: Vec<SkillTag>,
     pub element: Element,
@@ -219,6 +229,14 @@ pub struct SkillDef {
     /// parameter says how many).
     #[serde(default)]
     pub escort: Option<PetId>,
+    /// Its statuses land on players it may hurt too, capped ([`PvpRules`], mmo.md §15.13), and a
+    /// `dash`, `trap` or `mark` finds players. Without it a player takes a hit's damage only.
+    #[serde(default)]
+    pub players: bool,
+    /// The share of the run speed the stick walk keeps while it is cast (Quick Shot of the Wind-Bow). Without
+    /// it a cast slows the walk to a fifth.
+    #[serde(default)]
+    pub cast_run: Option<f32>,
     pub enhance: Power,
     pub upgrades: [Upgrade; 2],
 }
@@ -229,6 +247,9 @@ pub struct PassiveDef {
     #[serde(rename = "id")]
     pub key: String,
     pub class: ClassId,
+    /// The branch it belongs to; without one it is the class's trunk.
+    #[serde(default)]
+    pub branch: Option<BranchId>,
     pub cluster: SkillCategory,
     pub max: u8,
     pub effects: Vec<Effect>,
@@ -241,6 +262,9 @@ pub struct KeyPassiveDef {
     #[serde(rename = "id")]
     pub key: String,
     pub class: ClassId,
+    /// The branch it belongs to; without one it is the class's trunk.
+    #[serde(default)]
+    pub branch: Option<BranchId>,
     pub effects: Vec<Effect>,
     pub icon: String,
 }
@@ -313,6 +337,53 @@ pub enum ResourceRule {
         pierce: u8,
         status: StatusId,
     },
+    /// Each % of max life a Barrier soaks of a blow (not of damage over time) gives `per_pct`.
+    OnSoak { per_pct: f32 },
+    /// A blow of the basic attack on a foe the avatar holds with a tether gives `amount`, at most
+    /// once every `icd` seconds.
+    OnTetherHit {
+        amount: f32,
+        #[serde(default)]
+        icd: f32,
+    },
+    /// Drying resource (`Decay`) soaks into the oldest written Word: `per_point` per point lost,
+    /// up to `max` (0.5 = +50 %).
+    DrySoak { per_point: f32, max: f32 },
+    /// Each laid trap (or `laid` zone) reserves `reserve` of max resource, at most `max` at
+    /// once (the oldest goes), and returns `spring_gen` when a trap springs.
+    ReserveTrap {
+        reserve: f32,
+        spring_gen: f32,
+        max: u8,
+    },
+    /// Each standing sketch soldier reserves `reserve` of max resource; `hold_decay` holds decay
+    /// while at least one stands.
+    ReserveSoldier {
+        reserve: f32,
+        #[serde(default)]
+        hold_decay: bool,
+    },
+    /// Overheat holds until a skill opens it or life falls to `end_at_hp` of max life; each cast
+    /// adds `burn_step` to the burn share and healing is reduced by `heal_less`.
+    OverheatHold {
+        end_at_hp: f32,
+        burn_step: f32,
+        heal_less: f32,
+    },
+    /// The branch never enters Overheat.
+    NeverOverheat,
+    /// The next cast of another element gains `per_point` per point just vented, up to `max`.
+    VentBoost { per_point: f32, max: f32 },
+    /// Each metre run on foot (not dashed or ridden) gives `per_m`, at most `max_per_s` a second.
+    Run { per_m: f32, max_per_s: f32 },
+    /// Each opening taken (`zone::systems::openings`) gives `amount`.
+    OnOpening { amount: f32 },
+    /// The basic attacks are cast keeping `share` of the run speed (as a skill's `cast_run`) and
+    /// give nothing: the resource comes from elsewhere (`run`).
+    BasicRun { share: f32 },
+    /// A Tandem blow (the owner and a companion on one foe close together) gives `amount`.
+    /// With this rule casts, hits and companions generate nothing else.
+    OnTandem { amount: f32 },
 }
 
 /// A class resource (text `class.<id>.resource`).
@@ -328,22 +399,15 @@ pub struct ResourceDef {
     pub color: Rgb,
 }
 
-impl ResourceDef {
-    /// The `regen` rule's rate, 0 without one.
-    pub fn regen(&self) -> f32 {
-        self.rules
-            .iter()
-            .find_map(|r| match *r {
-                ResourceRule::Regen { per_s } => Some(per_s),
-                _ => None,
-            })
-            .unwrap_or(0.0)
-    }
-
-    /// The first rule `f` picks.
-    pub fn rule<T>(&self, f: impl Fn(&ResourceRule) -> Option<T>) -> Option<T> {
-        self.rules.iter().find_map(f)
-    }
+/// The `regen` rate of a rule list, 0 without one.
+pub fn regen_of(rules: &[ResourceRule]) -> f32 {
+    rules
+        .iter()
+        .find_map(|r| match *r {
+            ResourceRule::Regen { per_s } => Some(per_s),
+            _ => None,
+        })
+        .unwrap_or(0.0)
 }
 
 /// A class (text `class.<id>.name`, `.tagline`, `.about`). Skills, passives and keys name their
@@ -368,6 +432,54 @@ pub struct ClassDef {
     pub start_level: Option<u8>,
     #[serde(default)]
     pub bar: Vec<SkillId>,
+}
+
+/// One of a class's three branches (text `branch.<id>.name`, `.line`, and `.rule` with
+/// `resource_rules`). Skills, passives and key passives name the branch they belong to.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BranchDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub class: ClassId,
+    /// The basic attack a character of this main branch gets at rank 1 for free: one of the
+    /// branch's own skills, or one of the trunk's.
+    pub basic: SkillId,
+    /// The skill of the branch that is open with the basic before the choice.
+    pub first: SkillId,
+    /// The whole rule list that replaces the class's `resource.rules` for a character of this
+    /// main branch. The maximum, the kind and the colour stay the class's.
+    #[serde(default)]
+    pub resource_rules: Option<Vec<ResourceRule>>,
+    /// Effects that hold for a character of this main branch from the choice on, gathered
+    /// into the build like a key passive's.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
+    /// How the branch is tuned against players, without touching monsters.
+    #[serde(default)]
+    pub pvp: BranchPvp,
+}
+
+/// What a fight with players does to a hero of one main branch, on top of `pvp.json`.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BranchPvp {
+    /// The share of what it lands on another player that gets through: its blows, damage over
+    /// time, payouts and companions, taken before the cap on one blow.
+    #[serde(default = "whole")]
+    pub dealt: f32,
+    /// The share of what another player lands on it that it takes, after that cap.
+    #[serde(default = "whole")]
+    pub taken: f32,
+}
+
+impl Default for BranchPvp {
+    fn default() -> Self {
+        Self {
+            dealt: 1.0,
+            taken: 1.0,
+        }
+    }
 }
 
 /// A passive-tree cluster and the points it needs (text `cluster.<id>.name`).
@@ -405,7 +517,43 @@ pub struct CastBonus {
     /// `projectile` cast: no other cast uses it up.
     #[serde(default)]
     pub pierce: Option<u8>,
+    /// Only for this skill (Longdraw).
+    #[serde(default)]
+    pub skill: Option<SkillId>,
+    /// `more` is for each stack, and a cast that consumes takes them all.
+    #[serde(default)]
+    pub stacks: bool,
     pub consume: bool,
+}
+
+/// The share of the run speed kept while casting a skill with `tag`, or any skill without one.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CastRun {
+    #[serde(default)]
+    pub tag: Option<SkillTag>,
+    pub share: f32,
+}
+
+/// Every `every` metres the holder runs, at most `max` times: a free shot of `cast` at the nearest foe in that skill's
+/// range, and a stack of `gives`. One of them at least.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stride {
+    pub every: f32,
+    pub max: u8,
+    /// A `projectile` skill.
+    #[serde(default)]
+    pub cast: Option<SkillId>,
+    #[serde(default)]
+    pub gives: Option<StrideStatus>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StrideStatus {
+    pub status: StatusId,
+    pub duration: f32,
 }
 
 /// A status (text `status.<id>.name`, `.desc`).
@@ -426,12 +574,54 @@ pub struct StatusDef {
     pub mods: Vec<StatMod>,
     #[serde(default)]
     pub cast_bonus: Option<CastBonus>,
+    /// Whoever holds it casts running (Run the Wind). The highest share counts, a skill's own too.
+    #[serde(default)]
+    pub cast_run: Option<CastRun>,
+    /// What running pays while it holds (Wind Step).
+    #[serde(default)]
+    pub stride: Option<Stride>,
     /// Effects that hold while the status does, gathered into the build like a passive's
     /// (The Red Pen). A [`Num`] reads the status's potency (`x`).
     #[serde(default)]
     pub effects: Vec<Effect>,
     #[serde(default)]
     pub tint: Option<Rgb>,
+}
+
+/// What a fight between players does to numbers made for monsters (`content/pvp.json`, mmo.md
+/// §15.13). The caps on slows, roots and stuns are the sim's (`zone::systems::riders`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PvpRules {
+    /// The share of a status's damage over time a player takes from another player.
+    pub dot: f32,
+    /// The share of a payout (what a blow cashes in of statuses the target holds) a player takes.
+    pub payout: f32,
+    /// Healing a player in a fight with players receives is halved.
+    pub halve_healing: bool,
+    /// The share of a companion's or soldier's hit a player takes.
+    #[serde(default = "pet_pvp")]
+    pub pet: f32,
+    /// How much wider than its own `radius` a player's missile finds another player, in paces. A
+    /// player is aimed at by a point, where it stood when the cast began, and nobody can lead it.
+    #[serde(default)]
+    pub reach: f32,
+}
+
+const fn pet_pvp() -> f32 {
+    0.17
+}
+
+impl Default for PvpRules {
+    fn default() -> Self {
+        Self {
+            dot: 0.5,
+            payout: 0.5,
+            halve_healing: false,
+            pet: pet_pvp(),
+            reach: 0.0,
+        }
+    }
 }
 
 /// A timed boon from a shrine or quest (text `boon.<id>.name`, `.desc`).

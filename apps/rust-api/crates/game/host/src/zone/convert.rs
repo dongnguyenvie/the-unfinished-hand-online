@@ -11,20 +11,21 @@ use std::collections::BTreeMap;
 
 use rb_game_room::zone::{AvatarRecord, PkRecord, SatchelSpot, SaveReason, SaveTicket};
 use rb_game_ticket::mmo::{
-    self, BondDto, BoonDto, CharacterDto, CharacterSaveDto, CompanionDto, EQUIP_SLOTS, ItemDto,
-    ItemSource, LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MAIL_TITLE_REF, MailClaimDto,
-    MailDto, MarketOpDto, PetEntryDto, PetsDto, PkKillDto, Place, RestDto, SatchelDto, StockDto,
-    TREE_VERSION, VendettaDto, ZoneKey, ZoneMarksDto,
+    self, BondDto, BoonDto, BranchesDto, CharacterDto, CharacterSaveDto, CompanionDto, EQUIP_SLOTS,
+    ItemDto, ItemSource, LedgerEntryDto, LedgerKind, LoadoutDto, LookDto, MAIL_TITLE_REF,
+    MailClaimDto, MailDto, MarketOpDto, PetEntryDto, PetsDto, PkKillDto, Place, RestDto,
+    SatchelDto, StockDto, VendettaDto, ZoneKey, ZoneMarksDto, tree_version,
 };
 use rb_sim_content::ContentDb;
 use rb_sim_content::common::BaseSlot;
 use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{
-    AffixId, AspectId, BoonId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, PetId,
-    SkillId, UniqueId,
+    AffixId, AspectId, BoonId, BranchId, ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId,
+    PetId, SkillId, UniqueId,
 };
 use rb_sim_content::items::pack_look;
 use rb_sim_netcode::zone::NAME_MAX;
+use rb_sim_world::rpg::branch::{self, Branches};
 use rb_sim_world::rpg::build::CharacterSheet;
 use rb_sim_world::rpg::inventory::{BAG_SIZE, EQUIP_SLOT_COUNT, EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
@@ -321,9 +322,15 @@ fn marks_of(j: &Journey) -> ZoneMarksDto {
     }
 }
 
-/// The saved ranks hold more than the class's starting skills at rank 1, so a refund gives
+/// The saved ranks hold more than the class's starting skills and the chosen branch's `basic` at
+/// rank 1, so a refund gives
 /// points back. Read from the keys: ranks of a skill the content no longer has count too.
-fn spent_beyond_start(db: &ContentDb, class: ClassId, ranks: &BTreeMap<String, u8>) -> bool {
+fn spent_beyond_start(
+    db: &ContentDb,
+    class: ClassId,
+    basic: Option<SkillId>,
+    ranks: &BTreeMap<String, u8>,
+) -> bool {
     let start = db
         .classes
         .get(class.index())
@@ -331,8 +338,26 @@ fn spent_beyond_start(db: &ContentDb, class: ClassId, ranks: &BTreeMap<String, u
     ranks.iter().any(|(key, &rank)| {
         let starts = start
             .iter()
+            .chain(&basic)
             .any(|s| db.skills.get(s.index()).is_some_and(|d| d.key == *key));
         rank > u8::from(starts)
+    })
+}
+
+/// Branches the content no longer has are no choice.
+fn branches_from(db: &ContentDb, d: Option<&BranchesDto>) -> Branches {
+    let id = |key: &str| db.branches.find(key).map(|i| BranchId(i as u16));
+    d.map_or_else(Branches::default, |d| Branches {
+        main: id(&d.main),
+        second: d.second.as_deref().and_then(id),
+    })
+}
+
+fn branches_dto(db: &ContentDb, b: Branches) -> Option<BranchesDto> {
+    let key = |b: BranchId| db.branches.get(b.index()).map(|d| d.key.clone());
+    Some(BranchesDto {
+        main: key(b.main?)?,
+        second: b.second.and_then(key),
     })
 }
 
@@ -473,9 +498,10 @@ pub(crate) fn record_of(
         }
     }
     let journey = journey_of(&st.journey, zone_key, db);
+    let branches = branches_from(db, st.journey.branches.as_ref()).of_class(db, class_id);
     // A tree saved before the skills last changed comes back in full, once and free.
-    let refunded =
-        st.journey.tree_version < TREE_VERSION && spent_beyond_start(db, class_id, &st.skill_ranks);
+    let refunded = st.journey.tree_version < tree_version(&c.class)
+        && spent_beyond_start(db, class_id, branches.basic(db), &st.skill_ranks);
     let mut sheet = CharacterSheet {
         class_id,
         level: st.level.clamp(1, u16::from(LEVEL_CAP)) as u8,
@@ -485,18 +511,20 @@ pub(crate) fn record_of(
         mastery_level: st.mastery_level,
         mastery,
         tree: tree_from(db, &tree_def, &st.skill_ranks),
+        branches,
         bar: bar_from(db, &st.bar),
         inventory: inventory_of(c, db),
         boon: journey.boon.map(|b| b.id),
     };
     progression::reconcile(db, &mut sheet);
+    progression::reconcile_branches(db, &tree_def, &mut sheet);
     if refunded {
         progression::reset_tree(db, &tree_def, &mut sheet);
     }
     let mut progress = progress_of(c, db, &sheet, now_unix_ms);
     if refunded {
         for l in progress.loadouts.iter_mut().flatten() {
-            progression::prune_bar(&tree_def, &sheet.tree, &mut l.bar);
+            branch::prune_bar(db, &tree_def, &sheet.tree, sheet.branches, &mut l.bar);
         }
     }
     progress.tree_refunded |= refunded;
@@ -673,6 +701,12 @@ fn pets_of(p: Option<&PetsDto>, db: &ContentDb) -> PetSave {
             Some((id, hp, left))
         });
     }
+    for (o, key) in out.picks.iter_mut().zip(&p.picks) {
+        *o = db.pets.find(key).map(|i| PetId(i as u16));
+    }
+    if p.gone_s.is_finite() {
+        out.gone_s = p.gone_s.clamp(0.0, 600.0);
+    }
     for (key, b) in &p.bonds {
         if let Some(i) = db.pets.find(key)
             && let Some(slot) = out.bonds.get_mut(i)
@@ -690,7 +724,8 @@ fn pets_of(p: Option<&PetsDto>, db: &ContentDb) -> PetSave {
 fn pets_dto(p: &PetSave, db: &ContentDb) -> Option<PetsDto> {
     let any_roster = p.roster.iter().any(Option::is_some);
     let any_bond = p.bonds.iter().any(|b| *b != Bond::START);
-    if !any_roster && !any_bond {
+    let any_order = p.picks.iter().any(Option::is_some) || p.gone_s > 0.0;
+    if !any_roster && !any_bond && !any_order {
         return None;
     }
     let roster = p
@@ -721,10 +756,21 @@ fn pets_dto(p: &PetSave, db: &ContentDb) -> Option<PetsDto> {
             ))
         })
         .collect();
+    let pick = |id: &Option<PetId>| {
+        id.and_then(|id| db.pets.get(id.index()))
+            .map_or_else(String::new, |d| d.key.clone())
+    };
+    let picks = if p.picks.iter().any(Option::is_some) {
+        p.picks.iter().map(pick).collect()
+    } else {
+        Vec::new()
+    };
     Some(PetsDto {
         roster,
         order: p.order as u8,
         bonds,
+        picks,
+        gone_s: p.gone_s,
     })
 }
 
@@ -1240,7 +1286,12 @@ pub(crate) fn save_of(
     super::quests::write_journey(&rec.quests, &base.state.journey, &mut state.journey, db);
     state.journey.pets = pets_dto(&rec.pets, db);
     // The ranks above are legal under this build's trees.
-    state.journey.tree_version = base.state.journey.tree_version.max(TREE_VERSION);
+    state.journey.tree_version = base
+        .state
+        .journey
+        .tree_version
+        .max(tree_version(&base.class));
+    state.journey.branches = branches_dto(db, rec.sheet.branches);
     state.journey.tree_refunded = rec.progress.tree_refunded;
     state.companion = companion_dto(&rec.companion, &base.state.companion, db);
     state.journey.codex = (0..db.aspects.len())
@@ -1662,7 +1713,7 @@ mod item_tests {
                     }),
                     buy_back: vec![sold],
                     tier_unlocked: 1,
-                    tree_version: TREE_VERSION,
+                    tree_version: tree_version("warden"),
                     ..JourneyDto::default()
                 },
                 flags: Vec::new(),
@@ -1832,7 +1883,7 @@ mod item_tests {
     fn an_older_tree_is_refunded_once_and_free() {
         let mut c = character();
         assert_eq!(c.class, "warden");
-        c.state.journey.tree_version = TREE_VERSION - 1;
+        c.state.journey.tree_version = tree_version("warden") - 1;
         // `gash` is no longer a skill: its ranks count as spent all the same.
         c.state.skill_ranks = ranks(&[("strike", 3), ("cleave", 1), ("whirl", 2), ("gash", 1)]);
         c.state.bar = keys(&["gash", "cleave", "whirl"]);
@@ -1860,7 +1911,7 @@ mod item_tests {
             ]
         );
         assert_eq!(save.state.gold, gold);
-        assert_eq!(save.state.journey.tree_version, TREE_VERSION);
+        assert_eq!(save.state.journey.tree_version, tree_version("warden"));
         assert!(save.state.journey.tree_refunded && rec.progress.tree_refunded);
 
         // Points spent after the refund stay, and the reason waits for them.
@@ -1888,7 +1939,420 @@ mod item_tests {
         let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
         assert_eq!(save.state.bar, keys(&["cleave", "strike"]));
         assert!(!save.state.journey.tree_refunded);
-        assert_eq!(save.state.journey.tree_version, TREE_VERSION);
+        assert_eq!(save.state.journey.tree_version, tree_version("warden"));
+    }
+
+    /// A Warden of before its branches (issue 403), with ranks in what moved to a branch, what is gone
+    /// and what stayed: every point comes back once, nothing of the old build is left on the bar or in
+    /// a loadout, and its gold is its own. A class that did not change keeps its tree.
+    #[test]
+    fn an_old_warden_loads_with_its_points_back_and_a_legal_bar() {
+        let old: &[(&str, u8)] = &[
+            ("strike", 5),
+            ("strike+", 1),
+            ("strike:a", 1),
+            ("cleave", 5),
+            ("whirl", 5),
+            ("reaping", 3),
+            ("reaping:b", 1),
+            ("ironhide", 1),
+            ("leap", 1),
+            ("earthsplitter", 3),
+            ("laststand", 1),
+            ("bloodletter", 3),
+            ("openveins", 3),
+            ("wrath", 1),
+        ];
+        let mut c = character();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(old);
+        c.state.bar = keys(&[
+            "strike",
+            "cleave",
+            "whirl",
+            "reaping",
+            "earthsplitter",
+            "laststand",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let gold = c.state.gold;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let start = ranks(&[("strike", 1), ("cleave", 1)]);
+        assert_eq!(save.state.skill_ranks, start);
+        assert_eq!(save.state.bar, keys(&["strike", "cleave"]));
+        assert_eq!(
+            save.state.loadouts[0].bar,
+            keys(&["strike", "cleave"]),
+            "the loadout has no more"
+        );
+        assert_eq!(save.state.gold, gold);
+        assert!(save.state.journey.tree_refunded);
+        // All but the two starting points are free again.
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // It is loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("strike", 3), ("cleave", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+
+        // A class that did not change keeps its tree.
+        let mut other = character();
+        other.class = "cyborg".into();
+        other.state.level = 99;
+        other.state.journey.tree_version = 6;
+        other.state.skill_ranks = ranks(&[("pulselaser", 3), ("attentionbeam", 5)]);
+        other.state.bar = keys(&["pulselaser", "attentionbeam"]);
+        let rec = record_of(&other, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&other, &rec, &ticket(3), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, other.state.skill_ranks);
+        assert_eq!(save.state.bar, other.state.bar);
+        assert!(!save.state.journey.tree_refunded);
+    }
+
+    /// An Emberwright of before its branches (issue 403), with ranks in all three schools, a fork
+    /// and the key that is gone: as the Warden's, every point comes back once.
+    #[test]
+    fn an_old_emberwright_loads_with_its_points_back_and_a_legal_bar() {
+        let old: &[(&str, u8)] = &[
+            ("spark", 5),
+            ("spark+", 1),
+            ("spark:a", 1),
+            ("emberbolt", 5),
+            ("frostshard", 3),
+            ("chainlightning", 5),
+            ("chainlightning:b", 1),
+            ("flamewreath", 3),
+            ("galestep", 1),
+            ("inkfall", 2),
+            ("firestorm", 3),
+            ("overflow", 1),
+        ];
+        let mut c = character();
+        c.class = "emberwright".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(old);
+        c.state.bar = keys(&[
+            "spark",
+            "emberbolt",
+            "chainlightning",
+            "flamewreath",
+            "inkfall",
+            "firestorm",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let gold = c.state.gold;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let start = ranks(&[("spark", 1), ("emberbolt", 1)]);
+        assert_eq!(save.state.skill_ranks, start);
+        assert_eq!(save.state.bar, keys(&["spark", "emberbolt"]));
+        assert_eq!(save.state.loadouts[0].bar, keys(&["spark", "emberbolt"]));
+        assert_eq!(save.state.gold, gold);
+        assert!(save.state.journey.tree_refunded);
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // It is loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("spark", 3), ("emberbolt", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
+    /// A Strider of before its branches (issue 403), with ranks in what moved to each branch, a fork
+    /// and a key that changed: as the Warden's, every point comes back once.
+    #[test]
+    fn an_old_strider_loads_with_its_points_back_and_a_legal_bar() {
+        let old: &[(&str, u8)] = &[
+            ("quickshot", 5),
+            ("quickshot+", 1),
+            ("twincut", 3),
+            ("arrowfan", 5),
+            ("arrowfan:a", 1),
+            ("venomburst", 5),
+            ("venomburst:b", 1),
+            ("shadowfang", 3),
+            ("tumble", 1),
+            ("longdraw", 2),
+            ("hundredarrows", 3),
+            ("toxicology", 3),
+            ("venomous", 1),
+        ];
+        let mut c = character();
+        c.class = "strider".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(old);
+        c.state.bar = keys(&[
+            "quickshot",
+            "arrowfan",
+            "venomburst",
+            "shadowfang",
+            "longdraw",
+            "hundredarrows",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let gold = c.state.gold;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let start = ranks(&[("quickshot", 1), ("arrowfan", 1)]);
+        assert_eq!(save.state.skill_ranks, start);
+        assert_eq!(save.state.bar, keys(&["quickshot", "arrowfan"]));
+        assert_eq!(save.state.loadouts[0].bar, keys(&["quickshot", "arrowfan"]));
+        assert_eq!(save.state.gold, gold);
+        assert!(save.state.journey.tree_refunded);
+        assert_eq!(save.state.journey.tree_version, tree_version("strider"));
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // It is loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("quickshot", 3), ("arrowfan", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
+    /// A Glossator of before its branches (issue 403), with ranks in all three and a key passive:
+    /// every point comes back once, and the bar and the loadout are left with the starting skills.
+    #[test]
+    fn an_old_glossator_loads_with_its_points_back_and_a_legal_bar() {
+        let old: &[(&str, u8)] = &[
+            ("inkflick", 5),
+            ("inkflick+", 1),
+            ("strikethrough", 5),
+            ("strikethrough:a", 1),
+            ("nibstroke", 5),
+            ("nibstroke:b", 1),
+            ("rubric", 3),
+            ("circle", 3),
+            ("redline", 3),
+            ("write_word", 5),
+            ("write_word:a", 1),
+            ("read_aloud", 1),
+            ("draft_sword", 3),
+            ("closereading", 3),
+            ("scholiast", 1),
+        ];
+        let mut c = character();
+        c.class = "glossator".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(old);
+        c.state.bar = keys(&[
+            "nibstroke",
+            "strikethrough",
+            "circle",
+            "redline",
+            "write_word",
+            "read_aloud",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let gold = c.state.gold;
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        assert_eq!(
+            save.state.skill_ranks,
+            ranks(&[("inkflick", 1), ("strikethrough", 1)])
+        );
+        assert_eq!(save.state.bar, keys(&["inkflick", "strikethrough"]));
+        // A loadout only loses what is gone: nothing takes the free slots.
+        assert_eq!(
+            save.state.loadouts[0].bar[1].as_deref(),
+            Some("strikethrough")
+        );
+        assert_eq!(save.state.loadouts[0].bar.iter().flatten().count(), 1);
+        assert_eq!(save.state.gold, gold);
+        assert!(save.state.journey.tree_refunded);
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // Loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("inkflick", 3), ("strikethrough", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
+    /// A Tamer of before its branches (issue 403): every point comes back once, the bar and the
+    /// loadouts keep what is still learned, and the companions are the same animals with the same
+    /// bonds, the third one too though the passive that gave it a place was refunded.
+    #[test]
+    fn an_old_tamer_keeps_its_companions_and_gets_its_points_back() {
+        let mut c = character();
+        c.class = "tamer".into();
+        c.state.level = 60;
+        c.state.journey.tree_version = 6;
+        c.state.skill_ranks = ranks(&[
+            ("lash", 5),
+            ("sketch_mastiff", 5),
+            ("sic", 3),
+            ("sketch_finch", 5),
+            ("sketch_beetle", 2),
+            ("whipcrack", 5),
+            ("pounce", 3),
+            ("heel", 2),
+            ("redraw", 1),
+            ("sketch_moth", 3),
+            ("great_sketch", 1),
+            ("full_page", 1),
+            ("pack_leader", 1),
+        ]);
+        c.state.bar = keys(&[
+            "lash",
+            "sketch_mastiff",
+            "sketch_finch",
+            "whipcrack",
+            "pounce",
+            "great_sketch",
+        ]);
+        c.state.loadouts = vec![LoadoutDto {
+            bar: c.state.bar.clone(),
+            gear: vec![0; EQUIP_SLOT_COUNT],
+        }];
+        let entry = |pet: &str, hp: f32| {
+            Some(PetEntryDto {
+                pet: pet.into(),
+                hp,
+                respawn_s: 0.0,
+            })
+        };
+        let pets = PetsDto {
+            roster: vec![
+                entry("blotmastiff", 1.0),
+                entry("quillfinch", 0.5),
+                entry("hatchbeetle", 1.0),
+            ],
+            order: 1,
+            bonds: [("hatchbeetle".to_owned(), BondDto { level: 9, xp: 4 })].into(),
+            ..PetsDto::default()
+        };
+        c.state.journey.pets = Some(pets.clone());
+        let rec = record_of(&c, db(), 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default(), "nothing is chosen");
+        let save = save_of(&c, &rec, &ticket(1), db(), 0, Some(ZONE), None);
+        let start = ranks(&[("lash", 1), ("sketch_mastiff", 1)]);
+        assert_eq!(save.state.skill_ranks, start);
+        assert_eq!(save.state.bar, keys(&["lash", "sketch_mastiff"]));
+        assert_eq!(
+            save.state.loadouts[0].bar,
+            keys(&["lash", "sketch_mastiff"])
+        );
+        assert_eq!(save.state.journey.pets, Some(pets));
+        assert!(save.state.journey.tree_refunded);
+        assert_eq!(save.state.journey.tree_version, tree_version("tamer"));
+        let free = progression::skill_points(&rec.sheet);
+        let earned = rb_sim_world::rpg::tree::points_earned(60, rec.sheet.bonus_points);
+        assert_eq!(u32::from(free) + 2, u32::from(earned));
+
+        // It is loaded again as it was saved: nothing more comes back.
+        let mut next = c.clone();
+        next.state = save.state.clone();
+        next.state.skill_ranks = ranks(&[("lash", 3), ("sketch_mastiff", 4)]);
+        let rec = record_of(&next, db(), 0, Some(ZONE)).unwrap();
+        let save = save_of(&next, &rec, &ticket(2), db(), 0, Some(ZONE), None);
+        assert_eq!(save.state.skill_ranks, next.state.skill_ranks);
+    }
+
+    /// The chosen branches come back from a save by key; a save from before them chose none,
+    /// and one branch the content has dropped is no choice.
+    #[test]
+    fn the_chosen_branches_round_trip_through_a_save() {
+        let db = db();
+        let mut c = character();
+        c.state.level = 20;
+        c.state.journey.tree_version = tree_version("warden");
+        c.state.skill_ranks = ranks(&[("strike", 1), ("cleave", 1), ("reaping", 2)]);
+        c.state.bar = keys(&["strike", "cleave", "reaping"]);
+
+        // An old save: no field, no choice, and the first skill it learned stays.
+        let old = serde_json::to_value(&c.state.journey).unwrap();
+        assert!(old.get("branches").is_none());
+        c.state.journey = serde_json::from_value(old).unwrap();
+        let rec = record_of(&c, db, 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default());
+        let save = save_of(&c, &rec, &ticket(1), db, 0, Some(ZONE), None);
+        assert_eq!(save.state.journey.branches, None);
+        assert_eq!(save.state.skill_ranks, c.state.skill_ranks);
+
+        let chosen = |main: &str, second: Option<&str>| {
+            Some(BranchesDto {
+                main: main.to_owned(),
+                second: second.map(str::to_owned),
+            })
+        };
+        c.state.journey.branches = chosen("wall", Some("debt_ledger"));
+        let json = serde_json::to_string(&c.state.journey).unwrap();
+        c.state.journey = serde_json::from_str(&json).unwrap();
+        let rec = record_of(&c, db, 0, Some(ZONE)).unwrap();
+        let save = save_of(&c, &rec, &ticket(2), db, 0, Some(ZONE), None);
+        assert_eq!(
+            save.state.journey.branches,
+            chosen("wall", Some("debt_ledger"))
+        );
+        // The free rank of the main branch's basic, on the attack slot.
+        assert_eq!(
+            save.state.skill_ranks,
+            ranks(&[("bash", 1), ("strike", 1), ("cleave", 1), ("reaping", 2)])
+        );
+        assert_eq!(save.state.bar, keys(&["bash", "cleave", "reaping"]));
+
+        // The refund of a class release keeps the choice, its basic and the lent slots' rules.
+        let mut older = c.clone();
+        older.state.journey.tree_version -= 1;
+        let rec = record_of(&older, db, 0, Some(ZONE)).unwrap();
+        let save = save_of(&older, &rec, &ticket(3), db, 0, Some(ZONE), None);
+        assert_eq!(
+            save.state.journey.branches,
+            chosen("wall", Some("debt_ledger"))
+        );
+        assert_eq!(
+            save.state.skill_ranks,
+            ranks(&[("bash", 1), ("strike", 1), ("cleave", 1)])
+        );
+
+        // A second that is gone, then a main that is gone.
+        c.state.journey.branches = chosen("wall", Some("gone"));
+        let rec = record_of(&c, db, 0, Some(ZONE)).unwrap();
+        assert_eq!(
+            (rec.sheet.branches.main, rec.sheet.branches.second),
+            (Some(BranchId(0)), None)
+        );
+        c.state.journey.branches = chosen("gone", Some("debt_ledger"));
+        let rec = record_of(&c, db, 0, Some(ZONE)).unwrap();
+        assert_eq!(rec.sheet.branches, Branches::default());
     }
 
     /// The story companion (§13.10): `state.companion` and its two `place` 4 rows become the
@@ -2120,7 +2584,8 @@ mod pet_tests {
         .db
     }
 
-    /// `journey.pets` → the sim's save → `journey.pets`: the roster, the order and the bonds.
+    /// `journey.pets` → the sim's save → `journey.pets`: the roster, the order, the bonds, the
+    /// Sketch button's roster and the wait for a fallen pack.
     #[test]
     fn companions_round_trip_through_the_journey() {
         let dto = PetsDto {
@@ -2139,6 +2604,8 @@ mod pet_tests {
             ],
             order: 1,
             bonds: [("quillfinch".to_owned(), BondDto { level: 6, xp: 12 })].into(),
+            picks: vec!["quillfinch".into(), String::new(), "hatchbeetle".into()],
+            gone_s: 7.5,
         };
         let save = pets_of(Some(&dto), db());
         assert_eq!(save.order, PetOrder::Guard);

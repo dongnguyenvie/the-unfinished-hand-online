@@ -30,10 +30,18 @@ export interface ClassDef {
   start: string[];
 }
 
+/** A class branch from content/branches.json, the fields the site shows. */
+export interface BranchDef {
+  id: string;
+  class: string;
+}
+
 /** A skill from content/skills.json, the fields the site shows. */
 export interface SkillDef {
   id: string;
   class: string;
+  /** The branch it belongs to; none for the trunk and for a class without branches. */
+  branch?: string;
   category: 'basic' | 'core' | 'defensive' | 'mobility' | 'mastery' | 'ultimate';
   params?: Record<string, number>;
 }
@@ -114,6 +122,7 @@ export interface SiteData {
    */
   versions: Record<string, string>;
   classes: ClassDef[];
+  branches: BranchDef[];
   skills: SkillDef[];
   itemBases: ItemBase[];
   rates: Rates;
@@ -155,9 +164,11 @@ export function loadSiteData(): SiteData {
     offhands,
     start,
   }));
-  const skills = content<SkillDef[]>('skills.json').map(({ id, class: cls, category, params }) => ({
+  const branches = content<BranchDef[]>('branches.json').map(({ id, class: cls }) => ({ id, class: cls }));
+  const skills = content<SkillDef[]>('skills.json').map(({ id, class: cls, branch, category, params }) => ({
     id,
     class: cls,
+    ...(branch ? { branch } : {}),
     category,
     ...(params ? { params } : {}),
   }));
@@ -167,6 +178,7 @@ export function loadSiteData(): SiteData {
     shots: json(`${WEB}public/site/shots.json`, '`pnpm e2e site-shots` writes it'),
     versions: siteVersions(),
     classes,
+    branches,
     skills,
     itemBases,
     rates,

@@ -23,6 +23,7 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.tracked.<character>`  | `features/mmo/quests.ts`        | the tracked quest                                    | never                    |
 | `mmo.muted.<character>`    | `features/mmo/social.ts`        | muted players                                        | never                    |
 | `mmo.mended.<character>`   | `features/mmo/story-props.ts`   | which story line the hero mended                     | never                    |
+| `respec-hint:<character>`  | `features/mmo/sage-rules.ts`    | the hero was told once that free resets end soon     | never                    |
 | `mmo.hint.player-menu`     | `features/mmo/social.ts`        | the player-menu hint was shown                       | never                    |
 | `mmo.install_hint`         | `features/mmo/install-guide.tsx` | the install guide was closed or the game installed, this device only | never |
 | `mmo.touch.v1`             | `features/mmo/mmo-settings.ts`  | touch settings of this device (HUD, skill buttons, big button, camera view and zoom), never synced | never |

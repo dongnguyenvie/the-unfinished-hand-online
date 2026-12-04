@@ -7,7 +7,7 @@ import { useEffect, useState, useRef } from 'preact/hooks';
 import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t, type MessageKey } from '../../shared/i18n';
 import { hud } from './hud-store';
-import { glyph, MENU_ICONS } from './icons';
+import { glyph, MENU_ICONS, iconFrame } from './icons';
 import { acted, echo, isTouch, onButton, quickTap } from './quick-tap';
 import { Title } from './title';
 
@@ -25,6 +25,15 @@ export interface HudActions {
   /** A tap on the player frame (the MMO's touch HUD opens the character sheet with it). */
   frame?(): void;
 }
+
+/** A torn seam held by three stitches, as the mark on an open foe (renderer pencil/opening-marks.ts). */
+const SEAM = iconFrame(
+  '<path d="M5 33C13 30 28 18 35 7 27 9 11 22 5 33z" fill="#e2b034"/><path d="M8 24l9 10M15 16l9 11M23 9l9 11" stroke-width="3"/>',
+);
+/** An arrow on the string: a shot loaded and waiting. */
+const NOCKED = iconFrame(
+  '<path d="M6 34L30 10" stroke-width="3.2"/><path d="M21 8l12-2-2 12z" fill="#e2b034"/><path d="M7 25l1 8 8 1M11 21l1 8 8 1" stroke-width="2"/>',
+);
 
 /** The resource bar's class per `hud.resHot`. */
 const HOT = ['', 'near', 'over'] as const;
@@ -49,6 +58,8 @@ const TEXT = {
   target: t('hud.target'),
   playerMenu: t('social.player.menu'),
   clearTarget: t('hud.clearTarget'),
+  openings: t('hud.openings'),
+  loaded: t('hud.shotLoaded'),
   compass: t('hud.compass'),
   map: t('hud.map'),
   mapKey: `${t('hud.map')} (M)`,
@@ -57,11 +68,38 @@ const TEXT = {
   menus: t('hud.menus'),
 };
 
+/** The short signs of the branch's states beside the resource bar; nothing without one. */
+function Signs() {
+  const open = hud.resOpenings.value;
+  const loaded = hud.resLoaded.value;
+  if (!open && !loaded) return null;
+  return (
+    <span class="res-signs">
+      {loaded && (
+        <span class="sign" data-testid="sign-loaded" title={TEXT.loaded} role="img" aria-label={TEXT.loaded}>
+          <Icon svg={NOCKED} />
+        </span>
+      )}
+      {open > 0 && (
+        <span class="sign" data-testid="sign-openings" title={TEXT.openings}>
+          <span role="img" aria-label={TEXT.openings}>
+            <Icon svg={SEAM} />
+          </span>
+          {open}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Status({ act }: { act: HudActions }) {
   const hp = hud.hp.value;
   const max = hud.maxHp.value;
   const mana = hud.mana.value;
   const maxMana = hud.maxMana.value;
+  // What standing soldiers hold back is part of the bar's full length, hatched at its right end.
+  const held = hud.resHeld.value;
+  const total = maxMana + held;
   const hot = hud.resHot.value;
   const mark = hud.resMark.value;
   return (
@@ -95,7 +133,7 @@ function Status({ act }: { act: HudActions }) {
         <div class="meter">
           <Icon svg={MANA} />
           <div
-            class={`bar res ${hud.resFill.value ? 'fill' : 'pool'} ${HOT[hot] ?? ''}`}
+            class={`bar res ${hud.resFill.value ? 'fill' : 'pool'} ${HOT[hot] ?? ''} ${hud.resDry.value ? 'dry' : ''}`}
             style={{ '--res': hud.resColor.value } as JSX.CSSProperties}
             role="meter"
             title={hud.resTitles.value[hot] || undefined}
@@ -104,10 +142,12 @@ function Status({ act }: { act: HudActions }) {
             aria-valuemax={maxMana}
             aria-valuenow={mana}
           >
-            <i style={{ transform: pct(mana / maxMana) }} />
+            <i style={{ transform: pct(mana / total) }} />
+            {held > 0 && <u class="held" style={{ width: `${((held / total) * 100).toFixed(1)}%` }} />}
             {mark > 0 && <s class="mark" style={{ left: `${(mark * 100).toFixed(1)}%` }} />}
           </div>
           <b>{hot === 2 && hud.resHotName.value ? hud.resHotName.value : `${mana} / ${maxMana}`}</b>
+          <Signs />
         </div>
         <div class="bar xp" role="meter" aria-label={TEXT.xp}>
           <i style={{ transform: pct(hud.xp.value) }} />
@@ -215,6 +255,7 @@ export function Slot({
   const cool = hud.cool[i]?.value ?? 0;
   const count = hud.count[i]?.value ?? -1;
   const cost = hud.cost[i]?.value ?? 0;
+  const tag = hud.tag[i]?.value;
   // The long press: its timer, and whether it fired, so the click that follows the lift casts nothing.
   const press = useRef({ timer: 0, held: false });
   const quick = useRef(quickTap());
@@ -227,8 +268,8 @@ export function Slot({
     <button
       type="button"
       class={`${cls} ${state} ${look}`}
-      title={s.title}
-      aria-label={`${s.title}, ${s.key}`}
+      title={tag?.text ? `${s.title} · ${tag.text}` : s.title}
+      aria-label={tag?.text ? `${s.title}, ${tag.text}, ${s.key}` : `${s.title}, ${s.key}`}
       data-testid={testId}
       onPointerDown={(e) => {
         if (when === 'down') {
@@ -273,6 +314,7 @@ export function Slot({
       <span class="key">{s.key}</span>
       {cost > 0 && <span class="cost">{cost}</span>}
       {count >= 0 && <span class="count">{count}</span>}
+      {tag?.text && <span class={`order-tag is-${tag.tone}`}>{tag.text}</span>}
     </button>
   );
 }

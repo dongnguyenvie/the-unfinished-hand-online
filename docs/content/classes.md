@@ -2,6 +2,7 @@
 
 Design for issue #207, the skill kit redesign. **Not built yet:** the owner reviews this page before any of it is
 implemented. It groups the class audit (#199–#206), sketch soldiers (#189), skill UI (#208) and skill effects (#209).
+The next step, a trunk and three branches per class, is [class-branches.md](class-branches.md).
 [mmo.md §13.3](../specs/mmo.md#133-points-and-builds) points here. Today's kits are in [variety.md](variety.md).
 
 Content as of `origin/main` 47bbb544: 102 skills (Warden, Emberwright, Strider, Cyborg and Glossator have 18 each,
@@ -132,8 +133,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 3. Warden — Hộ Vệ
 
-**Built** (#260): every row of this section. Where the build differs or the page leaves something open, see
-[decisions.md](../decisions.md).
+**Replaced** (#403): the Warden plays three branches now, [class-branches.md](class-branches.md#warden--hộ-vệ-resolve--ý-chí). This
+section is the kit of #260 they grew from: the fantasy, the resource and the trunk (Strike, Cleave, Iron Hide, Charge) still
+hold, the builds, forks and key passives below do not.
 
 ### Identity
 
@@ -212,8 +214,10 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 4. Emberwright — Hỏa Sư
 
-**Built** (#261): every row of this section. Where the build differs or the page leaves something open, see
-[decisions.md](../decisions.md).
+**Replaced** (#403): the Emberwright plays three branches now,
+[class-branches.md](class-branches.md#emberwright--hỏa-sư-heat--nhiệt-lượng). This section is the kit of #261 they grew
+from: the fantasy, the resource and the trunk (Spark, Ember Bolt, Gale Step, Cauterize) still hold, the builds, forks and
+key passives below do not. Where #261 differed from it, see [decisions.md](../decisions.md).
 
 ### Identity
 
@@ -293,8 +297,9 @@ Each class's mobility and defensive skills have one rule that only that class ha
 
 ## 5. Strider — Du Hiệp
 
-**Built** (#262): every row of this section. Where the build differs or the page leaves something open, see
-[decisions.md](../decisions.md).
+**Replaced** (#403): the Strider plays three branches now, [class-branches.md](class-branches.md#strider--du-hiệp-breath--hơi-sức).
+This section is the kit of #262 they grew from: the fantasy, the resource of a Strider before level 15 and the trunk (Quick
+Shot, Arrow Fan, Tumble, Hunter's Mark) still hold, the builds, forks and key passives below do not.
 
 ### Identity
 
@@ -401,6 +406,10 @@ Forks that are generic today (`oncast:status`, `oncast:resource`) become play-ch
 
 ## 7. Tamer — Thuần Thú Sư
 
+**Replaced** (#403): the Tamer plays three branches now, [class-branches.md](class-branches.md#tamer--thuần-thú-sư-rapport--gắn-kết).
+This section is the kit of #263 they grew from: the fantasy, Rapport, Call and Answer and the trunk (Lash, Blot Mastiff, Sic,
+Heel) still hold, the builds, forks and key passives below do not.
+
 Depends on #199 (companion growth), #200 (2 slots at level 1), #202 (companions use the owner's damage, crit,
 weapon and Marked) and #203 (companion items). Without #202 no Tamer build here works.
 
@@ -477,6 +486,10 @@ weapon and Marked) and #203 (companion items). Without #202 no Tamer build here 
 | Dust Wings — Cánh Bụi | the Moth's heal also shields         |
 
 ## 8. Glossator — Chú Giải Sư
+
+**Replaced** (#403): the Glossator plays three branches now, [class-branches.md](class-branches.md#glossator--chú-giải-sư-wet-ink--mực-ướt).
+This section is the kit of #264 they grew from: the fantasy, the resource and the trunk (Flick of the Nib, Strikethrough, Stet,
+Turn the Page) still hold, the builds, forks and key passives below do not.
 
 ### Identity
 
@@ -649,7 +662,7 @@ Notes:
   text, icons in `skill-icons.ts` for new skills and a fallback effect. They add no format bump because PR 5 holds all
   shape changes; if a class PR finds it needs another shape change it bumps `CONTENT_FORMAT_VERSION` and updates
   `content/README.md` itself.
-- Every class PR raises `tree_version`, so a player with ranks in a cut or moved skill gets the free respec once.
+- Every class PR raises its own class's number in `tree_version` (`rb_game_ticket::mmo`), so a player with ranks in a cut or moved skill gets the free respec once.
 - A merged key passive (Ambusher) refunds like a cut skill: the key node is dropped on load.
 - The glossary rows of §2.5 land with the PR that first shows the term in the game.
 - Not in this plan: new companion kinds for the Tamer, set items (#203 may add one), and a seventh class.

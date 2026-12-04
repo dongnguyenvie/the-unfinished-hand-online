@@ -113,6 +113,12 @@ seen twice. Instances go by the zone key's prefix.
 | own `SkillCast` of a builder             | the skill generates and the bar is not full     | `resource:gain:<class>`, higher the fuller                |
 | own resource (owner message)             | full again after under half                     | `resource:full:<class>`                                   |
 | own resource                             | spent to under a tenth, or a bar key that costs more than is left | `resource:empty:<class>`, at most every 0.45 s |
+| own Debt (owner message)                 | a stroke more / at 5 / at 10 / about to lapse   | `debt:write` (higher with the count) / `debt:five` / `debt:ten` / `debt:lapse` |
+| own Debt collected, Call It In back      | by how much was collected                       | `debt:collect`, `debt:back`                               |
+| Debt on the own hero                     | somebody new writes it                          | `debt:onme`                                               |
+| `Placed`                                 | laid / crossed / taken up (others placed)       | `oath:line` / `oath:cross` / `oath:take`                  |
+| a wave of Cinder Oath                    | the large one deeper                            | `oath:wave`                                               |
+| Keep the Door                            | up / a blow on it / a blow in its free time / its end, by what was soaked | `door:up` / `door:knock` / `door:free` / `door:shove` |
 | `PetSummoned` / `PetFell`                | own centred                                     | `pet:summon` / `pet:fell`                                 |
 | a companion's attack animation (frame)   | as it begins                                    | `pet:attack`                                              |
 | `PetHurt` / `PetMend`                    | not a quiet or damage-over-time tick            | `pet:hurt` / `pet:mend`                                   |
@@ -186,6 +192,30 @@ A skill's sound is its behaviour's gesture (`GESTURES`) on its class's instrumen
 a pitch and length set by its place among the class's skills; an ultimate adds a deep blow and the octave below. Every
 skill in `content/skills.json` gets one when the module loads. `emberbolt`, `mend` and `galestep` keep the
 reference's own sounds.
+
+The Warden's branches have a material each (`branch-sounds.ts`): a nib and paper for the Ledger, fire for the Oath, wood and
+chalk for the Wall. [skill-effects.md §4.9](content/skill-effects.md) has what is drawn with them.
+
+So have the Emberwright's (`kiln-sounds.ts`, `frost-sounds.ts`, `nib-sounds.ts`): a furnace and fired clay for the Kiln,
+chalk, thin ice and high chimes for Frost-Ink, iron ticks and a crack of lightning for the Storm-Nib. Each file has the cues
+(`kiln:*`, `frost:*`, `nib:*`) the drawing asks for and the cast sounds it replaces. What matters to timing has a cue of its
+own: the heartbeat near the Kiln's floor, the Temper's ready chime, an enemy's Ruled Bolt. [skill-effects.md
+§4.11](content/skill-effects.md) has what is drawn with them.
+
+The Glossator's (`gloss-sounds.ts`) too: a teacher's nib and rubber stamp for the Red-Pen (a sound per new correction,
+two bells when a foe holds all three), ruler, string and rubber for the Sketch-Guard, a soft pen and a small bell for the
+Blank Page ([skill-effects.md §4.10](content/skill-effects.md)).
+
+And the Tamer's (`tamer-sounds.ts` and a file a branch): whistles and light paws for the Pack, drums, heartbeats and torn
+paper for the Great Beast, a whip, leather and a reed for the Lead-Lash. A Tandem blow, the class's reward, is two claps
+over a low drum with a bright fifth ([skill-effects.md §4.12](content/skill-effects.md)).
+
+The Strider's (`strider-sounds.ts`): a taut thread over cloth for the Needle, paper and moving air for the Wind-Bow, dry
+thorn, twine and a pen for the Bramble. What matters to timing has a cue of its own: an Opening on the target
+(`needle:open`), a loaded shot ready (`wind:loaded`), the Folded Arrow turning home (`wind:back`), a cord crossed
+(`bramble:trip`), a trap laid again (`bramble:relay`), a dose written and doses popped (`bramble:dose`, `bramble:pop`).
+Thread Through, Folded Arrow, Run the Wind, Trip Cord and Dead End have cast sounds of their own
+([skill-effects.md §4.13](content/skill-effects.md)).
 
 The resource cues are the client's reading of the owner message: the cost is the skill's base cost in content, so a
 build that changes a cost can be off by that much.

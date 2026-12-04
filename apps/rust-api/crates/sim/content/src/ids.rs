@@ -20,6 +20,8 @@ pub enum Kind {
     Skill,
     Passive,
     KeyPassive,
+    /// One of a class's three branches (`content/branches.json`).
+    Branch,
     Status,
     Boon,
     ItemBase,
@@ -71,7 +73,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 49] = [
+    pub const TABLES: [Kind; 50] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -79,6 +81,7 @@ impl Kind {
         Kind::Skill,
         Kind::Passive,
         Kind::KeyPassive,
+        Kind::Branch,
         Kind::Status,
         Kind::Boon,
         Kind::ItemBase,
@@ -133,6 +136,7 @@ impl Kind {
             Kind::Skill => "skill",
             Kind::Passive => "passive",
             Kind::KeyPassive => "key_passive",
+            Kind::Branch => "branch",
             Kind::Status => "status",
             Kind::Boon => "boon",
             Kind::ItemBase => "item_base",
@@ -269,6 +273,10 @@ content_id!(ClassId(u16) = Kind::Class);
 content_id!(SkillId(u16) = Kind::Skill);
 content_id!(PassiveId(u16) = Kind::Passive);
 content_id!(KeyPassiveId(u16) = Kind::KeyPassive);
+content_id!(
+    /// A class branch (`content/branches.json`).
+    BranchId(u16) = Kind::Branch
+);
 content_id!(StatusId(u16) = Kind::Status);
 content_id!(BoonId(u16) = Kind::Boon);
 content_id!(ItemBaseId(u16) = Kind::ItemBase);

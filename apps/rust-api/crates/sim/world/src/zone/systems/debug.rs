@@ -7,13 +7,18 @@
 //! bypass the rules a played game enforces. They are the e2e runner's way to put a character
 //! in any state in one call, never a game feature.
 
-use rb_sim_content::common::{MonsterRank, Rarity};
-use rb_sim_content::ids::{ItemBaseId, MaterialId, MonsterId};
+use rb_sim_content::common::{Attr, MonsterRank, Rarity};
+use rb_sim_content::ids::{BranchId, ItemBaseId, MaterialId, MonsterId, PetId, SkillId};
 
+use crate::rpg::branch::Branches;
 use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
 use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
+use crate::rpg::tree::{BAR_SIZE, build_tree};
+use crate::zone::systems::pets::PET_SLOTS;
+use crate::zone::systems::progression::ProgressOp;
 use crate::zone::systems::quests::engine;
 use crate::zone::systems::quests::log::{Fill, QuestLog, QuestSlot};
+use crate::zone::systems::vendors::OpResult;
 use crate::zone::systems::{loot, progression, quests, respawn, skills, zones};
 use crate::zone::world::ZoneWorld;
 
@@ -149,6 +154,11 @@ pub enum DebugOp {
     },
     /// Level 1, empty bags, no quests, no gold, tier I: a new character of the same class.
     Reset,
+    /// A finished character of [`BUILDS`]: its branches, skill points, stat points and bar. It starts from a
+    /// respec and goes through the rules of play, so it is a build a player can have.
+    Build {
+        build: DebugName,
+    },
     /// Moves the game clock of this room by `ms` (negative: back). The room applies it.
     Warp {
         ms: i64,
@@ -359,6 +369,7 @@ pub fn apply(w: &mut ZoneWorld, a: usize, op: &DebugOp) -> DebugOutcome {
             DebugOutcome::Done
         }
         DebugOp::Reset => reset(w, a),
+        DebugOp::Build { build } => apply_build(w, a, build.as_str()),
         // The room owns the clock.
         DebugOp::Warp { .. } => DebugOutcome::Refused("a room op"),
     }
@@ -587,6 +598,742 @@ fn reset(w: &mut ZoneWorld, a: usize) -> DebugOutcome {
     DebugOutcome::Done
 }
 
+/// A finished character: what a player of the branch would have at `level`.
+pub struct Build {
+    pub name: &'static str,
+    pub class: &'static str,
+    pub level: u8,
+    /// Main branch, second branch.
+    pub branches: [&'static str; 2],
+    /// Tree nodes and the ranks to learn, in an order the tree's gates allow.
+    pub learn: &'static [(&'static str, u8)],
+    /// The bar, the basic attack first.
+    pub bar: [&'static str; BAR_SIZE],
+    /// The companions the Sketch button draws, or none.
+    pub roster: &'static [&'static str],
+}
+
+/// The level 60 heroes with a finished build, one for each branch.
+pub const BUILDS: &[Build] = &[
+    Build {
+        name: "warden-wall",
+        class: "warden",
+        level: 60,
+        branches: ["wall", "debt_ledger"],
+        learn: &[
+            ("bash", 5),
+            ("bash+", 1),
+            ("bash:b", 1),
+            ("toughskin", 3),
+            ("earthsplitter", 5),
+            ("earthsplitter+", 1),
+            ("earthsplitter:b", 1),
+            ("keep_door", 5),
+            ("keep_door+", 1),
+            ("keep_door:b", 1),
+            ("shieldwall", 5),
+            ("shieldwall+", 1),
+            ("wall_mortar", 1),
+            ("wall_echo", 1),
+            ("rally", 5),
+            ("rally+", 1),
+            ("laststand", 5),
+            ("laststand+", 1),
+            ("ironwill", 3),
+            ("shieldarm", 3),
+            ("heavyhand", 3),
+            ("stalwart", 3),
+            ("shieldwall:b", 1),
+            ("rally:a", 1),
+            ("laststand:a", 1),
+            ("unbroken", 1),
+        ],
+        bar: [
+            "bash",
+            "earthsplitter",
+            "keep_door",
+            "shieldwall",
+            "rally",
+            "laststand",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "warden-ledger",
+        class: "warden",
+        level: 60,
+        branches: ["debt_ledger", "cinder_oath"],
+        learn: &[
+            ("debt_cut", 5),
+            ("debt_cut+", 1),
+            ("debt_cut:b", 1),
+            ("toughskin", 3),
+            ("reaping", 5),
+            ("reaping+", 1),
+            ("reaping:a", 1),
+            ("bloodletter", 3),
+            ("ledger_ink", 1),
+            ("whirl", 5),
+            ("whirl+", 1),
+            ("whirl:a", 1),
+            ("call_in", 5),
+            ("call_in+", 1),
+            ("ledger_swift", 1),
+            ("leap", 5),
+            ("leap+", 1),
+            ("page_ripper", 5),
+            ("page_ripper+", 1),
+            ("page_ripper:b", 1),
+            ("heavyhand", 3),
+            ("executioner", 3),
+            ("brute", 3),
+            ("call_in:b", 1),
+            ("leap:a", 1),
+            ("bloodrage", 1),
+        ],
+        bar: [
+            "debt_cut",
+            "reaping",
+            "whirl",
+            "call_in",
+            "leap",
+            "page_ripper",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "warden-cinder",
+        class: "warden",
+        level: 60,
+        branches: ["cinder_oath", "wall"],
+        learn: &[
+            ("cinderstroke", 5),
+            ("cinderstroke+", 1),
+            ("cinderstroke:b", 1),
+            ("toughskin", 3),
+            ("pyreline", 5),
+            ("pyreline+", 1),
+            ("pyreline:a", 1),
+            ("emberoath", 3),
+            ("cinder_reach", 1),
+            ("hauling", 5),
+            ("hauling+", 1),
+            ("hauling:a", 1),
+            ("take_fire", 5),
+            ("take_fire+", 1),
+            ("cinder_stoke", 1),
+            ("brand", 5),
+            ("brand+", 1),
+            ("avalanche", 5),
+            ("avalanche+", 1),
+            ("avalanche:b", 1),
+            ("openveins", 3),
+            ("heavyhand", 3),
+            ("executioner", 3),
+            ("take_fire:b", 1),
+            ("brand:a", 1),
+            ("cinderoath", 1),
+        ],
+        bar: [
+            "cinderstroke",
+            "pyreline",
+            "hauling",
+            "take_fire",
+            "brand",
+            "avalanche",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "emberwright-kiln",
+        class: "emberwright",
+        level: 60,
+        branches: ["kiln", "frost_ink"],
+        learn: &[
+            ("cinderling", 5),
+            ("cinderling+", 1),
+            ("cinderling:b", 1),
+            ("kindling", 3),
+            ("emberbolt", 5),
+            ("emberbolt+", 1),
+            ("flamewreath", 5),
+            ("flamewreath+", 1),
+            ("innerfire", 3),
+            ("kiln_ash", 1),
+            ("kiln_draft", 1),
+            ("inkfall", 5),
+            ("inkfall+", 1),
+            ("inkfall:a", 1),
+            ("vent", 5),
+            ("vent+", 1),
+            ("vent:a", 1),
+            ("crackle_glaze", 5),
+            ("crackle_glaze+", 1),
+            ("firestorm", 5),
+            ("firestorm+", 1),
+            ("firestorm:a", 1),
+            ("ashfall", 3),
+            ("elementalist", 3),
+            ("conflagration", 1),
+        ],
+        bar: [
+            "cinderling",
+            "flamewreath",
+            "crackle_glaze",
+            "inkfall",
+            "vent",
+            "firestorm",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "emberwright-frost",
+        class: "emberwright",
+        level: 60,
+        branches: ["frost_ink", "storm_nib"],
+        learn: &[
+            ("frostshard", 5),
+            ("frostshard+", 1),
+            ("frostshard:a", 1),
+            ("rimecraft", 3),
+            ("emberbolt", 5),
+            ("emberbolt+", 1),
+            ("icelance", 5),
+            ("icelance+", 1),
+            ("icelance:b", 1),
+            ("frost_pendulum", 1),
+            ("frost_shard_edge", 1),
+            ("hammer_tap", 5),
+            ("hammer_tap+", 1),
+            ("hammer_tap:a", 1),
+            ("deepwell", 3),
+            ("warding", 3),
+            ("galestep", 5),
+            ("galestep+", 1),
+            ("quickening", 3),
+            ("rimereader", 3),
+            ("deepfreeze", 5),
+            ("deepfreeze+", 1),
+            ("deepfreeze:a", 1),
+            ("elementalist", 3),
+            ("shatter", 1),
+        ],
+        bar: [
+            "frostshard",
+            "emberbolt",
+            "icelance",
+            "galestep",
+            "hammer_tap",
+            "deepfreeze",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "emberwright-storm",
+        class: "emberwright",
+        level: 60,
+        branches: ["storm_nib", "kiln"],
+        learn: &[
+            ("spark", 5),
+            ("spark+", 1),
+            ("spark:a", 1),
+            ("livewire", 3),
+            ("emberbolt", 3),
+            ("chainlightning", 5),
+            ("chainlightning+", 1),
+            ("chainlightning:a", 1),
+            ("set_nib", 5),
+            ("set_nib+", 1),
+            ("set_nib:a", 1),
+            ("stormcraft", 3),
+            ("storm_ink", 1),
+            ("storm_circuit", 1),
+            ("back_to_nib", 5),
+            ("back_to_nib+", 1),
+            ("stormring", 5),
+            ("stormring+", 1),
+            ("stormring:a", 1),
+            ("conduit", 3),
+            ("glassmind", 3),
+            ("stormcall", 5),
+            ("stormcall+", 1),
+            ("stormcall:a", 1),
+            ("elementalist", 3),
+            ("livingstorm", 1),
+        ],
+        bar: [
+            "spark",
+            "set_nib",
+            "back_to_nib",
+            "chainlightning",
+            "stormring",
+            "stormcall",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "glossator-guard",
+        class: "glossator",
+        level: 60,
+        branches: ["sketch_guard", "red_pen"],
+        learn: &[
+            ("inkflick", 5),
+            ("inkflick+", 1),
+            ("inkflick:b", 1),
+            ("steadyquill", 3),
+            ("stet", 1),
+            ("draft_sword", 5),
+            ("draft_sword+", 1),
+            ("draft_sword:a", 1),
+            ("rub_out", 5),
+            ("rub_out+", 1),
+            ("draftsmanship", 3),
+            ("guard_thick_ink", 1),
+            ("draft_archer", 5),
+            ("draft_archer+", 1),
+            ("blot", 1),
+            ("form_up", 1),
+            ("form_up+", 1),
+            ("form_up:a", 1),
+            ("guard_fast_erase", 1),
+            ("first_draft", 5),
+            ("first_draft+", 1),
+            ("first_draft:a", 1),
+            ("rub_out:a", 1),
+            ("draft_archer:a", 1),
+            ("closereading", 3),
+            ("deepinkwell", 3),
+            ("lightpage", 3),
+            ("lastword", 3),
+            ("pentimento", 1),
+        ],
+        bar: [
+            "inkflick",
+            "draft_sword",
+            "draft_archer",
+            "rub_out",
+            "form_up",
+            "first_draft",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "glossator-red",
+        class: "glossator",
+        level: 60,
+        branches: ["red_pen", "blank_page"],
+        learn: &[
+            ("nibstroke", 5),
+            ("nibstroke+", 1),
+            ("nibstroke:a", 1),
+            ("steadyquill", 3),
+            ("strikethrough", 5),
+            ("strikethrough+", 1),
+            ("strikethrough:a", 1),
+            ("rubric", 5),
+            ("rubric+", 1),
+            ("rubric:a", 1),
+            ("redink", 3),
+            ("red_strict", 1),
+            ("circle", 5),
+            ("circle+", 1),
+            ("circle:a", 1),
+            ("hand_back", 5),
+            ("hand_back+", 1),
+            ("red_inkwell", 1),
+            ("redline", 1),
+            ("redpen", 5),
+            ("redpen+", 1),
+            ("redpen:b", 1),
+            ("hand_back:a", 1),
+            ("hardnib", 3),
+            ("closereading", 3),
+            ("lastword", 3),
+            ("overwrite", 1),
+        ],
+        bar: [
+            "nibstroke",
+            "rubric",
+            "circle",
+            "hand_back",
+            "strikethrough",
+            "redpen",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "glossator-blank",
+        class: "glossator",
+        level: 60,
+        branches: ["blank_page", "red_pen"],
+        learn: &[
+            ("inkflick", 5),
+            ("inkflick+", 1),
+            ("inkflick:a", 1),
+            ("darkwash", 3),
+            ("stet", 1),
+            ("write_word", 5),
+            ("write_word+", 1),
+            ("write_word:a", 1),
+            ("blank_soak", 1),
+            ("word_mending", 5),
+            ("word_mending+", 1),
+            ("stet_other", 5),
+            ("stet_other+", 1),
+            ("stet_other:a", 1),
+            ("blank_calm", 1),
+            ("read_aloud", 5),
+            ("read_aloud+", 1),
+            ("read_aloud:b", 1),
+            ("palimpsest", 5),
+            ("palimpsest+", 1),
+            ("palimpsest:b", 1),
+            ("word_mending:a", 1),
+            ("blotter", 3),
+            ("deepinkwell", 3),
+            ("wideborder", 3),
+            ("lastword", 3),
+            ("scholiast", 1),
+        ],
+        bar: [
+            "inkflick",
+            "write_word",
+            "word_mending",
+            "stet_other",
+            "read_aloud",
+            "palimpsest",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "strider-needle",
+        class: "strider",
+        level: 60,
+        branches: ["needle", "wind_bow"],
+        learn: &[
+            ("twincut", 5),
+            ("twincut+", 1),
+            ("twincut:b", 1),
+            ("fleetfoot", 3),
+            ("shadowfang", 5),
+            ("shadowfang+", 1),
+            ("shadowfang:b", 1),
+            ("thread_through", 5),
+            ("thread_through+", 1),
+            ("thread_through:b", 1),
+            ("smokepouch", 5),
+            ("smokepouch+", 1),
+            ("huntersmark", 5),
+            ("huntersmark+", 1),
+            ("needle_patience", 1),
+            ("needle_seam", 1),
+            ("nightfall", 5),
+            ("nightfall+", 1),
+            ("sharpened", 3),
+            ("umbral", 3),
+            ("keeneye", 3),
+            ("closequarters", 3),
+            ("smokepouch:b", 1),
+            ("huntersmark:b", 1),
+            ("nightfall:a", 1),
+            ("nightwalker", 1),
+        ],
+        bar: [
+            "twincut",
+            "shadowfang",
+            "thread_through",
+            "smokepouch",
+            "huntersmark",
+            "nightfall",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "strider-wind",
+        class: "strider",
+        level: 60,
+        branches: ["wind_bow", "bramble"],
+        learn: &[
+            ("quickshot", 5),
+            ("quickshot+", 1),
+            ("quickshot:a", 1),
+            ("fleetfoot", 3),
+            ("arrowfan", 5),
+            ("arrowfan+", 1),
+            ("arrowfan:a", 1),
+            ("folded_arrow", 5),
+            ("folded_arrow+", 1),
+            ("folded_arrow:a", 1),
+            ("run_wind", 5),
+            ("run_wind+", 1),
+            ("piercingshot", 5),
+            ("piercingshot+", 1),
+            ("wind_stride", 1),
+            ("wind_draw", 1),
+            ("hundredarrows", 5),
+            ("hundredarrows+", 1),
+            ("sharpened", 3),
+            ("keeneye", 3),
+            ("steadyaim", 3),
+            ("exploit", 3),
+            ("lightfeet", 2),
+            ("run_wind:a", 1),
+            ("piercingshot:b", 1),
+            ("hundredarrows:a", 1),
+            ("precision", 1),
+        ],
+        bar: [
+            "quickshot",
+            "folded_arrow",
+            "run_wind",
+            "arrowfan",
+            "piercingshot",
+            "hundredarrows",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "strider-bramble",
+        class: "strider",
+        level: 60,
+        branches: ["bramble", "needle"],
+        learn: &[
+            ("thornshot", 5),
+            ("thornshot+", 1),
+            ("thornshot:b", 1),
+            ("fleetfoot", 3),
+            ("venomburst", 5),
+            ("venomburst+", 1),
+            ("venomburst:a", 1),
+            ("snaretrap", 5),
+            ("snaretrap+", 1),
+            ("snaretrap:a", 1),
+            ("trip_cord", 5),
+            ("trip_cord+", 1),
+            ("rainofarrows", 5),
+            ("rainofarrows+", 1),
+            ("bramble_coat", 1),
+            ("bramble_dose", 1),
+            ("dead_end", 5),
+            ("dead_end+", 1),
+            ("toxicology", 3),
+            ("sharpened", 3),
+            ("lightfeet", 3),
+            ("keeneye", 3),
+            ("trip_cord:b", 1),
+            ("rainofarrows:a", 1),
+            ("dead_end:a", 1),
+            ("venomous", 1),
+        ],
+        bar: [
+            "thornshot",
+            "venomburst",
+            "snaretrap",
+            "trip_cord",
+            "rainofarrows",
+            "dead_end",
+        ],
+        roster: &[],
+    },
+    Build {
+        name: "tamer-pack",
+        class: "tamer",
+        level: 60,
+        branches: ["pack", "great_beast"],
+        learn: &[
+            ("lash", 5),
+            ("lash+", 1),
+            ("lash:b", 1),
+            ("kennel_lore", 3),
+            ("sketch_mastiff", 5),
+            ("sketch_mastiff+", 1),
+            ("sketch_mastiff:b", 1),
+            ("sketch_finch", 5),
+            ("sketch_finch+", 1),
+            ("sketch_finch:a", 1),
+            ("full_page", 1),
+            ("pack_scent", 1),
+            ("pounce", 5),
+            ("pounce+", 1),
+            ("fan_out", 5),
+            ("fan_out+", 1),
+            ("fan_out:b", 1),
+            ("bound", 5),
+            ("bound+", 1),
+            ("sic", 5),
+            ("sic+", 1),
+            ("crowded_margin", 5),
+            ("crowded_margin+", 1),
+            ("pack_throat", 1),
+            ("sharp_nibs", 3),
+            ("pack_leader", 1),
+        ],
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "fan_out",
+            "pounce",
+            "bound",
+            "crowded_margin",
+        ],
+        roster: &["blotmastiff", "quillfinch", "quillfinch"],
+    },
+    Build {
+        name: "tamer-beast",
+        class: "tamer",
+        level: 60,
+        branches: ["great_beast", "lead_lash"],
+        learn: &[
+            ("lash", 5),
+            ("lash+", 1),
+            ("lash:b", 1),
+            ("kennel_lore", 3),
+            ("sketch_mastiff", 5),
+            ("sketch_mastiff+", 1),
+            ("sketch_mastiff:b", 1),
+            ("ram", 5),
+            ("ram+", 1),
+            ("ram:a", 1),
+            ("back_to_back", 5),
+            ("back_to_back+", 1),
+            ("back_to_back:a", 1),
+            ("beast_hide", 1),
+            ("bold_strokes", 5),
+            ("bold_strokes+", 1),
+            ("beast_step", 1),
+            ("sic", 5),
+            ("sic+", 1),
+            ("great_sketch", 5),
+            ("great_sketch+", 1),
+            ("one_true_beast", 3),
+            ("sharp_nibs", 3),
+            ("redraw", 3),
+            ("scamper", 1),
+            ("great_beast", 1),
+        ],
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "ram",
+            "back_to_back",
+            "bold_strokes",
+            "great_sketch",
+        ],
+        roster: &["blotmastiff"],
+    },
+    Build {
+        name: "tamer-lash",
+        class: "tamer",
+        level: 60,
+        branches: ["lead_lash", "pack"],
+        learn: &[
+            ("lash", 5),
+            ("lash+", 1),
+            ("lash:b", 1),
+            ("kennel_lore", 3),
+            ("sketch_mastiff", 5),
+            ("sketch_mastiff+", 1),
+            ("sketch_mastiff:b", 1),
+            ("the_lead", 5),
+            ("the_lead+", 1),
+            ("the_lead:a", 1),
+            ("lash_grip", 1),
+            ("lash_reach", 1),
+            ("whipcrack", 5),
+            ("whipcrack+", 1),
+            ("whipcrack:a", 1),
+            ("set_them_on", 5),
+            ("set_them_on+", 1),
+            ("reel_in", 5),
+            ("reel_in+", 1),
+            ("the_string", 5),
+            ("the_string+", 1),
+            ("sharp_nibs", 3),
+            ("sic", 5),
+            ("sic+", 1),
+            ("sic:a", 1),
+            ("bonded_hand", 1),
+        ],
+        bar: [
+            "lash",
+            "sketch_mastiff",
+            "the_lead",
+            "whipcrack",
+            "reel_in",
+            "the_string",
+        ],
+        roster: &["blotmastiff"],
+    },
+];
+
+fn apply_build(w: &mut ZoneWorld, a: usize, name: &str) -> DebugOutcome {
+    let Some(b) = BUILDS.iter().find(|b| b.name == name) else {
+        return DebugOutcome::Unknown("build");
+    };
+    let db = w.db;
+    let class = w.avatars.sheet[a].class_id;
+    if db.classes.find(b.class) != Some(class.index()) {
+        return DebugOutcome::Refused("another class's build");
+    }
+    let [Some(main), Some(second)] = b.branches.map(|k| db.branches.find(k)) else {
+        return DebugOutcome::Unknown("branch");
+    };
+    let tree = build_tree(db, class);
+    progression::debug_calm(w, a);
+    progression::debug_set_level(w, a, b.level);
+    let sheet = &mut w.avatars.sheet[a];
+    sheet.branches = Branches::default();
+    sheet.bar = [None; BAR_SIZE];
+    progression::reset_tree(db, &tree, sheet);
+    let choose = ProgressOp::ChooseBranch {
+        npc: crate::zone::state::NONE,
+        main: BranchId(main as u16),
+        second: Some(BranchId(second as u16)),
+    };
+    if progression::run_op(w, a, choose).0 != OpResult::Ok {
+        return DebugOutcome::Refused("branches");
+    }
+    for &(key, ranks) in b.learn {
+        let Some(node) = tree.find(db, key) else {
+            return DebugOutcome::Unknown("tree node");
+        };
+        while w.avatars.sheet[a].tree.rank(node) < ranks {
+            if progression::run_op(w, a, ProgressOp::LearnSkill { node }).0 != OpResult::Ok {
+                return DebugOutcome::Refused("tree node");
+            }
+        }
+    }
+    for (slot, key) in b.bar.iter().enumerate() {
+        let op = ProgressOp::SetBar {
+            slot: slot as u8,
+            skill: db.skills.find(key).map(|s| SkillId(s as u16)),
+        };
+        if progression::run_op(w, a, op).0 != OpResult::Ok {
+            return DebugOutcome::Refused("bar");
+        }
+    }
+    if !b.roster.is_empty() {
+        let mut roster = [None; PET_SLOTS];
+        for (pick, key) in roster.iter_mut().zip(b.roster) {
+            *pick = db.pets.find(key).map(|i| PetId(i as u16));
+        }
+        if progression::run_op(w, a, ProgressOp::SetRoster { roster }).0 != OpResult::Ok {
+            return DebugOutcome::Refused("roster");
+        }
+    }
+    // Two of three stat points on what the class hits with, the rest on life.
+    let points = w.avatars.sheet[a].stat_points;
+    let primary = db.classes.get(class.index()).map(|c| c.primary);
+    if let Some(attr) = primary {
+        let op = |attr, points| ProgressOp::SpendStat { attr, points };
+        let on_life = points / 3;
+        progression::run_op(w, a, op(attr, points - on_life));
+        progression::run_op(w, a, op(Attr::Vigor, on_life));
+    }
+    w.avatars.dirty[a] = true;
+    DebugOutcome::Done
+}
+
 #[cfg(test)]
 mod tests {
     use rb_sim_content::Content;
@@ -612,7 +1359,14 @@ mod tests {
     }
 
     fn one_hero() -> (ZoneWorld, u16) {
+        hero_of("warden")
+    }
+
+    fn hero_of(class: &str) -> (ZoneWorld, u16) {
         let db = &content().db;
+        let Some(class) = db.classes.find(class) else {
+            panic!("no class {class}");
+        };
         let t = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, 1, -1);
         let (x, z) = zones::walkable_near(&t, 0.0, 0.0);
         let config = ZoneConfig {
@@ -623,7 +1377,8 @@ mod tests {
             panic!("a world");
         };
         let mut uid = 1;
-        let sheet = CharacterSheet::new_starter(db, ClassId(0), &mut Pcg32::new(3, 1), &mut uid);
+        let class = ClassId(class as u16);
+        let sheet = CharacterSheet::new_starter(db, class, &mut Pcg32::new(3, 1), &mut uid);
         let Some(a) = w.join_avatar(&sheet, x, z) else {
             panic!("room for one");
         };
@@ -656,6 +1411,34 @@ mod tests {
         );
         // A second op while that one is under way is refused; the first one lands.
         assert_eq!(apply(&mut w, i, &op), DebugOutcome::Refused("leaving"));
+    }
+
+    /// Each build is one a player can have: the rules of play take every step of it, no point is
+    /// left, and a join (which settles a tree and its bar) changes nothing.
+    #[test]
+    fn every_build_is_legal_and_spends_all_its_points() {
+        for b in BUILDS {
+            let (mut w, a) = hero_of(b.class);
+            let i = usize::from(a);
+            let Some(build) = DebugName::new(b.name) else {
+                panic!("{} is too long a name", b.name);
+            };
+            let op = DebugOp::Build { build };
+            assert_eq!(apply(&mut w, i, &op), DebugOutcome::Done, "{}", b.name);
+            let sheet = w.avatars.sheet[i];
+            assert_eq!(progression::skill_points(&sheet), 0, "{}", b.name);
+            let roster = w.pet_squad(a).map(|s| s.roster.iter().flatten().count());
+            assert_eq!(roster, Some(b.roster.len()), "{}", b.name);
+            assert_eq!(sheet.stat_points, 0, "{}", b.name);
+            assert!(sheet.bar.iter().all(Option::is_some), "{}", b.name);
+            let mut settled = sheet;
+            let tree = build_tree(w.db, sheet.class_id);
+            progression::reconcile_branches(w.db, &tree, &mut settled);
+            assert_eq!(settled.tree, sheet.tree, "{}", b.name);
+            assert_eq!(settled.bar, sheet.bar, "{}", b.name);
+            // Again over itself: the preset of a hero that already has one.
+            assert_eq!(apply(&mut w, i, &op), DebugOutcome::Done, "{}", b.name);
+        }
     }
 
     const NONE_SRC: u16 = crate::zone::state::NONE;

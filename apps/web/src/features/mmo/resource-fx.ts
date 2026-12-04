@@ -17,6 +17,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import type { GearItem } from './economy';
+import { type OwnPage, PAGE_GREEN } from './gloss-kit';
 import { type Word, WordPage, WORDS } from './word-page.ts';
 
 const NONE = 0;
@@ -71,6 +72,11 @@ const SPENT_WITHIN = 0.5;
 const INK_STEPS = 5;
 const DRIP_EVERY = 1.4;
 const DRIP_STEP = 0.2;
+/** A Word's radius when its skill has none (the Blank Page's `radius` is 2.4). */
+const WORD_R = 2.4;
+/** Drying ink soaks into the oldest Word: up to this share of its size, a little for each Wet Ink lost. */
+const SOAK_MAX = 0.5;
+const SOAK_STEP = 0.005;
 /** Seconds Overclock lasts, and between its strokes. */
 const OVERCLOCK = 10;
 const OVERCLOCK_EVERY = 0.3;
@@ -80,15 +86,20 @@ const NIGHT = 0;
 const BINDING = 3;
 const INK_HAND = [0, 1, 2, 0] as const;
 const INK_COLOR = [FX_COLORS.INDIGO, FX_COLORS.RED, FX_COLORS.ASH, FX_COLORS.INDIGO] as const;
-/** The ink each basic primes for the next Word. */
-const PRIMES: Record<string, number> = { inkflick: NIGHT, rubric: 1, nibstroke: 2 };
 /** Seconds a Word that was read waits for its blast. */
 const READ_WAIT = 4;
 /** Seconds after a Palimpsest's release until its first reading (its `delay`). */
 const PALIMPSEST_READ = 0.6;
 
-export class ResourceFx {
+/** The radius of a skill's `radius` param: the Words it writes that mend are that wide. */
+function radiusOf(skill: string): number {
+  return story.SKILLS[(content.SKILL_KEYS as readonly string[]).indexOf(skill)]?.params['radius'] ?? WORD_R;
+}
+
+export class ResourceFx implements OwnPage {
   private readonly kind: number;
+  /** A Scholiast passive: every Word the hero writes mends. */
+  private scholiast = false;
   /** Heat as a share of the max, or the Barrier's strength; 0 draws nothing. */
   private level = 0;
   private overheated = false;
@@ -118,10 +129,11 @@ export class ResourceFx {
   private steadyTo = 0;
   private treeSeen: readonly number[] | null = null;
   private wornSeen: readonly (GearItem | null)[] | null = null;
-  /** Wet Ink in `INK_STEPS`, the next drop, and the ink the next Word is written in. */
+  /** Wet Ink in `INK_STEPS`, and the next drop. */
   private wet = 0;
   private dripAt = 0;
-  private primed = NIGHT;
+  /** The ink the next written Word takes: Night, Fire and Iron in turn. */
+  private turn = NIGHT;
   private readonly inked = new WordPage();
   private readonly words: readonly Word[] = this.inked.words;
   private written = 0;
@@ -141,7 +153,7 @@ export class ResourceFx {
   /** A new place: nothing written or running there is left. */
   reset(): void {
     this.inked.clear();
-    this.primed = NIGHT;
+    this.turn = NIGHT;
     this.steadyTo = 0;
     this.clockedTo = 0;
     this.full = true;
@@ -176,32 +188,36 @@ export class ResourceFx {
   }
 
   private inkCast(skill: string, fork: number, c: SkillCastFx, floor: FxGround): void {
-    const primed = PRIMES[skill];
-    if (primed !== undefined) this.primed = primed;
     const from = this.now + c.delay;
     this.inked.begin(from);
     const facing = Math.atan2(c.az - c.z, c.ax - c.x);
+    // Which of the Words mend: the Blank Page's by its fork (Gentle Ink, Margin Note), the Scholiast's all of them.
+    const r = radiusOf(skill);
     if (skill === 'write_word') {
-      this.write(floor, c.ax, c.az, this.primed, fork === 1 ? 1.3 : 0.9, fork === 2, from, 20, 3);
+      this.write(floor, c.ax, c.az, this.turn, 0.9, false, from, 20, 3, this.scholiast || fork === 2 ? r : 0);
+      this.turn = (this.turn + 1) % BINDING;
+    } else if (skill === 'word_mending') {
+      this.write(floor, c.ax, c.az, BINDING, 1, false, from, 20, 3, this.scholiast || fork !== 2 ? r : 0);
     } else if (skill === 'footnote') {
       // Ibid. writes two, on a ring about the writer.
-      this.ring(floor, c, facing, fork === 1 ? 2 : 1, fork === 1 ? 1.6 : 0, BINDING, 0.8, true, from, 25, 3);
+      const mend = this.scholiast ? r : 0;
+      this.ring(floor, c, facing, fork === 1 ? 2 : 1, fork === 1 ? 1.6 : 0, BINDING, 0.8, true, from, 25, 3, mend);
     } else if (skill === 'turnpage' && fork === 1) {
       // Dog-Ear: halfway along the dash.
       const x = c.x + Math.cos(facing) * 3.5;
       const z = c.z + Math.sin(facing) * 3.5;
-      this.write(floor, x, z, NIGHT, 0.7, false, from, 20, 3);
+      this.write(floor, x, z, NIGHT, 0.7, false, from, 20, 3, this.scholiast ? r : 0);
     } else if (skill === 'palimpsest') {
-      // It writes, then reads the whole page twice.
-      this.ring(floor, c, facing, fork === 2 ? 5 : 3, 2, this.primed, 0.7, false, from, 20, WORDS);
-      this.read(2, from + PALIMPSEST_READ, false);
+      // It writes three, then reads the whole page twice; Layered Text writes none and reads three times.
+      if (fork !== 1) this.ring(floor, c, facing, 3, 2, this.turn, 0.7, false, from, 20, WORDS, r);
+      this.read(fork === 1 ? 3 : 2, from + PALIMPSEST_READ, false);
     } else if (skill === 'read_aloud') {
       // Echoing Voice: the page stays for one more reading.
       this.read(1, from, fork === 2);
     }
   }
 
-  /** `count` Words on a ring of `r` about the writer, each in the next ink of the three after `ink`. */
+  /** `count` Words on a ring of `r` about the writer, each in the next ink of the three after `ink`; `mend` as `write`. */
   private ring(
     floor: FxGround,
     c: SkillCastFx,
@@ -214,17 +230,18 @@ export class ResourceFx {
     from: number,
     life: number,
     cap: number,
+    mend: number,
   ): void {
     let next = ink;
     for (let i = 0; i < count; i++) {
       const a = facing + (i / count) * Math.PI * 2;
       const out = count > 1 ? r : 0;
-      this.write(floor, c.x + Math.cos(a) * out, c.z + Math.sin(a) * out, next, size, step, from, life, cap);
+      this.write(floor, c.x + Math.cos(a) * out, c.z + Math.sin(a) * out, next, size, step, from, life, cap, mend);
       if (next !== BINDING) next = (next + 1) % BINDING;
     }
   }
 
-  /** Writes one Word; past `cap` on the page, the oldest goes. */
+  /** Writes one Word; past `cap` on the page, the oldest goes. `mend` is its radius when it mends, 0 when it does not. */
   private write(
     floor: FxGround,
     x: number,
@@ -235,6 +252,7 @@ export class ResourceFx {
     from: number,
     life: number,
     cap: number,
+    mend: number,
   ): void {
     let free: Word | null = null;
     let oldest: Word | null = null;
@@ -268,6 +286,50 @@ export class ResourceFx {
     w.spoken = false;
     w.flareTo = 0;
     w.order = this.written++;
+    w.mend = mend > 0;
+    w.r = mend;
+    w.soak = 0;
+  }
+
+  /** The Blank Page's margin note: a mending Word under an ally, written `delay` seconds on (the Word of Binding's ink). */
+  margin(floor: FxGround, x: number, z: number, r: number, delay: number): void {
+    if (this.kind !== WET_INK) return;
+    const from = this.now + delay;
+    this.inked.begin(from);
+    this.write(floor, x, z, BINDING, 1, false, from, 20, 3, r);
+  }
+
+  /** The radius of the own mending Word a blast of `element` at (x, z) would read; 0 for none. */
+  mendingAt(x: number, z: number, element: number): number {
+    if (this.kind !== WET_INK) return 0;
+    const w = this.inked.peek(x, z, element, this.now);
+    return w?.mend ? w.r : 0;
+  }
+
+  /** Drying ink soaks into the oldest own Word. */
+  soak(amount: number): void {
+    if (this.kind !== WET_INK) return;
+    const w = this.oldestWord();
+    if (w) w.soak = Math.min(SOAK_MAX, w.soak + amount * SOAK_STEP);
+  }
+
+  /** Where the oldest own Word lies, into `out`; false when the page is empty. */
+  oldest(out: { x: number; y: number; z: number }): boolean {
+    const w = this.oldestWord();
+    if (!w) return false;
+    out.x = w.x;
+    out.y = w.y;
+    out.z = w.z;
+    return true;
+  }
+
+  private oldestWord(): Word | null {
+    let oldest: Word | null = null;
+    for (let i = 0; i < WORDS; i++) {
+      const w = this.words[i] as Word;
+      if (w.used && (!oldest || w.order < oldest.order)) oldest = w;
+    }
+    return oldest;
   }
 
   /** Every Word goes off `reads` times, the first at `at`; with `linger` one not yet read twice stays. */
@@ -309,9 +371,12 @@ export class ResourceFx {
     fx.spawn('links', w.x, w.y, w.z, o, FX_NORMAL);
   }
 
-  /** What Steady's line is with the tree and the gear worn. Worked out again only when one of them changes. */
+  /**
+   * What Steady's line is with the tree and the gear worn, and whether the Scholiast is taken. Worked out again only when
+   * one of them changes.
+   */
   build(tree: readonly number[], worn: readonly (GearItem | null)[]): void {
-    if (this.kind !== BREATH || (tree === this.treeSeen && worn === this.wornSeen)) return;
+    if ((this.kind !== BREATH && this.kind !== WET_INK) || (tree === this.treeSeen && worn === this.wornSeen)) return;
     this.treeSeen = tree;
     this.wornSeen = worn;
     let share = STEADY_AT;
@@ -319,12 +384,14 @@ export class ResourceFx {
       const aspect = worn[i]?.aspect;
       if (aspect !== undefined && content.ASPECT_KEYS[aspect] === 'fletcher') share = STEADY_AT - FLETCHER_LESS;
     }
+    this.scholiast = false;
     const nodes = story.SKILL_TREES[this.classRow] ?? [];
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
-      if (n?.kind === 'key' && (tree[i] ?? 0) > 0 && content.KEY_PASSIVE_KEYS[n.id] === 'precision') {
-        share = Math.min(share, PRECISION_AT);
-      }
+      if (n?.kind !== 'key' || (tree[i] ?? 0) <= 0) continue;
+      const passive = content.KEY_PASSIVE_KEYS[n.id];
+      if (passive === 'precision') share = Math.min(share, PRECISION_AT);
+      if (passive === 'scholiast') this.scholiast = true;
     }
     this.steadyShare = share;
   }
@@ -414,9 +481,16 @@ export class ResourceFx {
   private word(fx: PencilFx, w: Word, time: number): void {
     let flare = 0;
     if (w.flareTo > 0) flare = Math.min(1, (time - w.flareFrom) / Math.max(0.05, w.flareTo - w.flareFrom));
-    const size = w.size * (1 + 0.2 * flare);
-    const color = INK_COLOR[w.ink] as (typeof INK_COLOR)[number];
     const seed = (w.order % 11) * 0.09;
+    if (w.mend) {
+      // A mending Word: its soft double ring at the radius that mends, which a reading thickens and never moves. Drying
+      // ink grows it, as the server's Word grows.
+      const r = w.r * (1 + w.soak);
+      fx.put('pageword', w.x, w.y, w.z, r, 0, 1, PAGE_GREEN, 1, true, seed, 0.9 * flare);
+      return;
+    }
+    const size = w.size * (1 + w.soak) * (1 + 0.2 * flare);
+    const color = INK_COLOR[w.ink] as (typeof INK_COLOR)[number];
     // A \`word\`'s turn names its hand.
     fx.put('word', w.x, w.y, w.z, size, INK_HAND[w.ink] as number, 1, color, 0.85 + 0.15 * flare, true, seed, POSE);
   }

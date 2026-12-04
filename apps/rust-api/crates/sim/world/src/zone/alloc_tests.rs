@@ -13,15 +13,15 @@ use std::sync::LazyLock;
 use allocation_counter::measure;
 use rb_sim_content::common::{Attr, BaseSlot, Element, MonsterRank, NpcRole, Rarity};
 use rb_sim_content::ids::{
-    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, RecipeId, SkillId,
-    ZoneId,
+    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, ParamId, PetId,
+    RecipeId, SkillId, ZoneId,
 };
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_math::len2;
 use rb_sim_rng::Pcg32;
 
-use crate::rpg::build::CharacterSheet;
+use crate::rpg::build::{CharacterSheet, CompiledParams};
 use crate::rpg::inventory::{EquipSlot, Inventory, add_gem, add_material};
 use crate::rpg::items::{DropRank, ItemInstance};
 use crate::rpg::tree::{BAR_SIZE, NodeIndex, TreeAllocation, build_tree, can_allocate};
@@ -31,7 +31,7 @@ use crate::zone::systems::crafting::CraftOp;
 use crate::zone::systems::endgame::EndgameOp;
 use crate::zone::systems::glyphs;
 use crate::zone::systems::mail::{self, OP_MAIL_ARRIVED, OP_MAIL_TAKE};
-use crate::zone::systems::pets::PetOrder;
+use crate::zone::systems::pets::{self, PetOrder};
 use crate::zone::systems::progression::{self, skill_points};
 use crate::zone::systems::pvp::{self, PkMode, PvpOp, PvpRestore, VENDETTA_GOLD, duel_code};
 use crate::zone::systems::quests::{Ev, QuestEvent, QuestLog, QuestOp, quest_code};
@@ -41,6 +41,7 @@ use crate::zone::systems::trade::TradeOp;
 use crate::zone::systems::vendors::{InvOp, VendorOp};
 use crate::zone::systems::zones::{ZoneTarget, entry_point, walkable_near};
 use crate::zone::systems::{endgame, hazards, loot, rift};
+use crate::zone::systems::{placed, skills};
 use crate::zone::terrain::{
     DEFAULT_WORLD_SEED, DungeonRoomKind, DungeonTheme, SiteNpcRole, ZONE_SIZE, ZoneTerrain,
 };
@@ -184,8 +185,14 @@ fn open_ground(t: &ZoneTerrain, cx: f32, cz: f32) -> (f32, f32) {
     panic!("no open ground near ({cx}, {cz})");
 }
 
+/// Joins with the tree and the bar of `s` as they are: the settling of a class with branches would
+/// leave a [`caster`] only the skills of its choice.
 fn join(w: &mut ZoneWorld, s: &CharacterSheet, (x, z): (f32, f32)) -> u16 {
-    w.join_avatar(s, x, z).expect("a free avatar slot")
+    let a = w.join_avatar(s, x, z).expect("a free avatar slot");
+    if w.avatars.sheet[usize::from(a)].tree != s.tree {
+        edit(w, a, |now| (now.tree, now.bar) = (s.tree, s.bar));
+    }
+    a
 }
 
 /// Joins beside the town's site NPC of `role` and gives the NPC's slot.
@@ -1658,6 +1665,15 @@ fn only_reads(w: &ZoneWorld, a: u16, skill: SkillId) -> bool {
         .is_some_and(|s| glyphs::only_reads(def, &s.params, &w.skills.keys))
 }
 
+/// Draws a Blot Mastiff for avatar `a` while it has no companion out: a ram or a shared line
+/// needs one, and the load's own sketch may not be the first cast or may have fallen.
+fn keep_a_hound(w: &mut ZoneWorld, a: u16) {
+    if pets::live_count(w, usize::from(a)) == 0 {
+        let hound = db().pets.find("blotmastiff").expect("hound");
+        pets::summon(w, usize::from(a), PetId(hound as u16), 1);
+    }
+}
+
 /// Writes a Word for `reader` while avatar `a` has none: its load may hold no skill that
 /// leaves one down.
 fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
@@ -1687,8 +1703,38 @@ fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
         pierce: 0,
         partner: Partner::None,
         ink: 0.0,
+        serial: 0,
     };
     glyphs::write(w, &ctx, v.x + 3.0, v.z, glyphs::Word::Night);
+}
+
+/// Whether `skill` flies to a rod and is not cast without one.
+fn needs_a_nib(w: &ZoneWorld, me: u16, skill: SkillId) -> bool {
+    let to_rod = db().params.find("toRod").map(|i| ParamId(i as u16));
+    let build = &w.avatars.build[usize::from(me)];
+    let params = build.skill(skill).map(|s| s.params);
+    let own = db().skills.get(skill.index()).unwrap();
+    let params = params.unwrap_or_else(|| CompiledParams::from_params(&own.params));
+    to_rod.and_then(|k| params.get(k)).unwrap_or(0.0) > 0.0
+}
+
+/// A nib down some paces from avatar `me`, when it has none.
+fn keep_a_nib(w: &mut ZoneWorld, me: u16) {
+    if w.placed(me).count() > 0 {
+        return;
+    }
+    let set = SkillId(db().skills.find("set_nib").unwrap() as u16);
+    let v = w.avatars.mv[usize::from(me)];
+    let at = (v.x + 5.0, v.z);
+    let aim = Aim {
+        x: at.0,
+        z: at.1,
+        dir_x: 1.0,
+        dir_z: 0.0,
+        target: None,
+    };
+    let c = skills::free_ctx(w, me, set, aim).unwrap();
+    placed::lay(w, &c, at, at);
 }
 
 #[test]
@@ -1725,6 +1771,7 @@ fn every_skill_of_every_class_does_not_allocate() {
         m.run(&mut w, 20 * 12);
         let mut cast = [false; BAR_SIZE];
         let reader = load.iter().copied().find(|&s| only_reads(&w, me, s));
+        let flier = load.iter().copied().any(|s| needs_a_nib(&w, me, s));
         for tick in 0..BEAT * ROUNDS * load.len() as u32 + 200 {
             let near = (0..w.monsters.used.len())
                 .filter(|&i| w.monsters.used[i] && !w.monsters.life[i].dead)
@@ -1774,6 +1821,12 @@ fn every_skill_of_every_class_does_not_allocate() {
             let command = kind.map(|kind| ZoneCommand { avatar: me, kind });
             if let Some(reader) = reader {
                 keep_a_page(&mut w, me, reader);
+            }
+            if flier {
+                keep_a_nib(&mut w, me);
+            }
+            if *class_key == "tamer" {
+                keep_a_hound(&mut w, me);
             }
             let before = w.avatars.life[usize::from(rival)].hp;
             m.tick(&mut w, command.as_slice());

@@ -416,6 +416,7 @@ impl ZoneClient {
                     .set_body(self.owner.move_speed, self.owner.radius);
                 self.predictor.set_pursuit(self.owner.pursuit.active());
                 self.predictor.set_evade_ready(self.owner.evade_ready_tick);
+                self.predictor.set_run_cast(self.owner.run);
                 self.stats.owner_seq = self.stats.owner_seq.wrapping_add(1);
                 Ok(())
             }
@@ -536,6 +537,7 @@ impl ZoneClient {
             .set_body(self.owner.move_speed, self.owner.radius);
         self.predictor.set_pursuit(self.owner.pursuit.active());
         self.predictor.set_evade_ready(self.owner.evade_ready_tick);
+        self.predictor.set_run_cast(self.owner.run);
         self.evade = None;
         self.reconcile_tick = None;
     }

@@ -15,6 +15,8 @@ const PARTY = 1 << 8;
 const MOUNTED = 1 << 12;
 const MOUNT_ICON = glyph('mount', '#e2bc82', 'np-mount');
 const RANGE = 40;
+/** The `flags` of a node that shows a great beast: no avatar's flags look like it. */
+const BEAST = -2;
 
 interface PlateNode extends Placed {
   el: HTMLDivElement;
@@ -115,6 +117,45 @@ export class AvatarPlates {
       n.barOn = barOn;
       n.bar.style.display = barOn ? '' : 'none';
     }
+    if (n.hp !== hp) {
+      n.hp = hp;
+      n.fill.style.transform = `scaleX(${(hp / 100).toFixed(2)})`;
+    }
+    const size = this.view.renderer.size;
+    place(n.el, n, s.x * size.cssW, s.y * size.cssH);
+  }
+
+  /** The plate of a great beast (mmo.md §15.17): its name and its life, always with the bar, at its height. */
+  showBeast(slot: number, e: PencilEntity, name: string, hpFrac: number, playerX: number, playerZ: number): void {
+    if (!name || e.dead) return;
+    const dx = e.x - playerX;
+    const dz = e.z - playerZ;
+    if (dx * dx + dz * dz > RANGE * RANGE) return;
+    const s = this.at;
+    if (!this.view.project(e.x, e.y + e.height * e.scale + 0.25 + e.lift, e.z, s)) return;
+    if (s.x < -0.1 || s.x > 1.1 || s.y < -0.1 || s.y > 1.1) return;
+    const n = this.nodes[slot] ?? this.build(slot);
+    if (n.frame < 0) n.el.style.visibility = '';
+    n.frame = this.frame;
+    if (n.shownName !== name) {
+      n.shownName = name;
+      n.name.textContent = name;
+    }
+    if (n.flags !== BEAST) {
+      n.flags = BEAST;
+      n.level = -1;
+      n.bare = false;
+      n.rides = false;
+      n.ride.style.display = 'none';
+      n.sub.textContent = '';
+      n.el.className = 'np pc beast';
+      n.el.title = '';
+    }
+    if (!n.barOn) {
+      n.barOn = true;
+      n.bar.style.display = '';
+    }
+    const hp = Math.round(hpFrac * 100);
     if (n.hp !== hp) {
       n.hp = hp;
       n.fill.style.transform = `scaleX(${(hp / 100).toFixed(2)})`;

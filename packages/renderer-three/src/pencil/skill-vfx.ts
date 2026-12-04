@@ -13,8 +13,10 @@ import {
   type FxType,
   type PencilFx,
 } from './pencil-fx';
+import { TAMER_RECIPES } from './tamer-recipes';
 import { RANK_IMPACT, RANK_RELEASE, RANK_WIND, copyCast, newSkillCastFx, type SkillCastFx } from './skill-schedule';
 import type { PencilEntity, Vec3 } from './pencil-types';
+import { STRIDER_COLORS } from './strider-glyphs';
 
 const {
   GOLD,
@@ -71,6 +73,8 @@ interface Stamp {
   spin?: number;
   /** Milliseconds after its phase starts. */
   t?: number;
+  /** A fan on the ground: half its angle in radians (`tornpage`). */
+  fan?: number;
   /** Growth of the half size, metres a second. */
   grow?: number;
   alpha?: number;
@@ -347,7 +351,6 @@ const whirlDust: Omit<Pulse, 'to'> = {
 };
 const pyreWind: Phase = { stamps: [line('dots', 7, 0.3, UNTIL_RELEASE, FLAME)] };
 const scorchLine = (len: number, size: number): Stamp => more(line('inkblot', len, size, 1.5, CHAR), { alpha: 0.5 });
-const pyreFlames = [0, 1, 2, 3].map((i) => more(out('flames', 0.9 + 1.7 * i, 0.6, 0.6, FLAME), { t: 80 * i }));
 const ironWind: Phase = { stamps: [worn('hex', 1, UNTIL_RELEASE, 0.9, ASH)] };
 const ironHex = worn('hex', 1.25, 0.9, 0.9, WHITE);
 const leapWind: Phase = { stamps: [line('dots', 0, 0.2, 0.5, WHITE), aimRing(0.5, WHITE)] };
@@ -387,15 +390,6 @@ const lastStand = (ms: number): SkillFxRecipe => ({
     scatter: { ...scatter('heal', 'self', 6, LEAFY, 0.6, 1.1, 0, 0, 0.16, 0.9), t: ms, follow: true },
   },
 });
-/** Avalanche's five circles: one every 2.2 m, the first 600 ms after the release and one every 220 ms. */
-const boulders = (shape: FxType, size: number, life: number, color: Vec3, at: number, step: number): Stamp[] =>
-  [0, 1, 2, 3, 4].map((i) => more(out(shape, 2.2 * (i + 1), size, life, color), { t: at + step * i }));
-const hauling = (end: Stamp[]): SkillFxRecipe => ({
-  wind: { stamps: [aimRing(UNTIL_RELEASE, WHITE)] },
-  release: { stamps: [held(more(flat('ring', 'aim', radii(1.3), 2, WHITE), { grow: -0.6 }))] },
-  impact: { stamps: end },
-  pulse: { stamps: [line('streak', 1, 0.12, 0.25, WHITE)], to: 2000, atAim: true },
-});
 
 // Emberwright: crayon for fire, hatching for frost, graphite and sky blue for storm.
 const sparkWind: Phase = { stamps: [upright('caret', 'self', 0.25, UNTIL_RELEASE, 1.3, INK)] };
@@ -420,9 +414,14 @@ const lanceWind: Phase = {
 };
 const lance: Phase = { stamps: [line('laser', 10, 0.15, 0.26, FROST)] };
 const frostChips = (count: number): Scatter => scatter('bit', 'self', count, FROST, 0.4, 1.6, 1.4, 4, 0.1, 0.4);
+const ruleWind: Phase = { stamps: [upright('frostchime', 'self', 0.3, UNTIL_RELEASE, 1.4, FROST)] };
+const ruleRelease: Phase = { stamps: [], scatter: scatter('puff', 'aim', 4, WHITE, 0.8, 0.5, 0.7, 0, 0.16, 0.5) };
+const hammerWind: Phase = { stamps: [worn('frosthammer', 0.55, UNTIL_RELEASE, 2.1, FROST)] };
+/** The ring of the hammer on what it struck. */
+const hammerHit = (size: number): Phase => ({ stamps: [upright('frostring', 'self', size, 0.3, 1, FROST)] });
 const chainWind: Phase = { stamps: [upright('asterisk', 'self', 0.3, UNTIL_RELEASE, 1.4, INK)] };
-const chainArc: Phase = { stamps: [line('arc', 0, 0.6, 0.25, SKY)] };
-const chainHit: Phase = { stamps: [upright('burst', 'self', 0.4, 0.18, 1, SKY)] };
+const chainArc: Phase = { stamps: [line('arc', 0, 0.6, 0.25, VIOLET)] };
+const chainHit: Phase = { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] };
 const cauterWind: Phase = { stamps: [more(under('inkblot', 0.9, UNTIL_RELEASE, CHAR), { alpha: 0.5, grow: -2.5 })] };
 const cauterTwist = more(under('vortex', 1.2, 0.6, FLAME), { spin: 6 });
 const cauterHeal = (count: number): Scatter => scatter('heal', 'self', count, GOLD, 0.7, 1, 0, 0, 0.16, 0.9);
@@ -474,53 +473,60 @@ const firestorm = (size: number, extra: Stamp[]): SkillFxRecipe => ({
   pulse: { stamps: [flat('flames', 'self', 0.35, 0.3, FLAME)], to: 9000, every: 500 },
 });
 const stormWind: Phase = { stamps: [under('dashring', 0, UNTIL_RELEASE, INK)] };
+// The Kiln's fired clay. The shell, the shut door and what they burst into are the web app's (kiln-fx.ts).
+const glazeWind: Phase = { stamps: [worn('kilnshard', 0.3, UNTIL_RELEASE, 2.1, OCHRE)] };
+const glazeSet: Phase = { stamps: [], scatter: scatter('kilnshard', 'self', 6, OCHRE, 0.9, 1.2, -1.4, 3, 0.16, 0.45) };
+// Wide Spark's six are thin strokes: six of the whole ember are over a basic skill's budget.
+const littleEmber = more(ember, { shape: 'spark', size: 0.22 });
+/** Embers of the Cinderling, each flying its own way, in degrees off the aim. */
+const emberFan = (one: Stamp, turns: readonly number[]): Phase => ({ stamps: spread(one, turns) });
 const stormEdge = held(more(under('arc', radii(1), 5, INK), { spin: 5 }));
+// The Storm-Nib's violet. Its nibs, their lines and Ruled Bolt's charge and beam are the web app's (nib-fx.ts): the
+// cast event's delay is shorter than that charge.
+const setNibWind: Phase = { stamps: [upright('nibfly', 'self', 0.28, UNTIL_RELEASE, 2, VIOLET)] };
+const lunge: Phase = {
+  stamps: [line('lane', 0, 0.5, 0.35, VIOLET)],
+  scatter: scatter('spark', 'self', 5, VIOLET, 0.4, 1.6, 1.4, 3, 0.14, 0.3),
+};
 
 // Strider: fine graphite and ruler lines; poison green and violet.
 const nockWind: Phase = { stamps: [upright('caret', 'self', 0.2, UNTIL_RELEASE, 1.3, INK)] };
 const arrow = more(flat('streak', 'self', 0.12, 0, INK), { fly: true });
 const arrowHit: Phase = { stamps: [upright('burst', 'self', 0.3, 0.15, 1, INK)] };
-/** A star over a struck foe: a crosshair or a stun. */
-const foeStar = (life: number, color: Vec3, size = 0.3): Stamp => upright('asterisk', 'self', size, life, 2.4, color);
 const FAN = [-18, -9, 0, 9, 18] as const;
 const fan: Phase = { stamps: spread(line('dots', 6, 0.08, UNTIL_RELEASE, INK), FAN) };
 const fanShot: Phase = { stamps: spread(arrow, FAN) };
-const crossed = (turn: number): Stamp =>
-  more(worn('strike', 0.1, UNTIL_RELEASE, 1.1, INK), { tall: 2.5, rot: turn * DEG });
-const cutWind: Phase = { stamps: [crossed(45), crossed(-45)] };
-const cuts = (color: Vec3): Stamp[] => [
-  flat('slash', 'self', 1.6, 0.2, color),
-  more(flat('slash', 'self', 1.6, 0.2, color), { t: 60, turn: 90 * DEG }),
-];
-const thornWind: Phase = { stamps: [upright('spikes', 'self', 0.2, UNTIL_RELEASE, 1.3, POISON)] };
-const thorn = more(flat('streak', 'self', 0.14, 0, POISON), { fly: true });
-const drip: Phase = { stamps: [], scatter: scatter('mote', 'self', 4, POISON, 0.3, 1.6, 1.2, 4, 0.08, 0.6) };
-const drawLine: Phase = { stamps: [line('dots', 12, 0.1, UNTIL_RELEASE, INK)] };
-const ruled = line('laser', 12, 0.12, 0.3, INK);
-const groove: Phase = { stamps: [line('strike', 12, 0.1, 0.9, ASH)] };
-const pierceHit: Phase = { stamps: [upright('burst', 'self', 0.35, 0.16, 1, INK)] };
-const fangWind: Phase = { stamps: [worn('arc', 0.7, UNTIL_RELEASE, 1, VIOLET)] };
-/** `n` quick cuts 90 ms apart (the sim's swings), each turned a third of the way round. */
-const flurry = (colors: readonly Vec3[], n: number): Stamp[] =>
-  Array.from({ length: n }, (_, i) =>
-    more(flat('slash', 'self', 1.8, 0.18, colors[i % colors.length]), { t: 90 * i, turn: 120 * i * DEG }),
-  );
-/** A trap's loop, `side` metres across the aim, armed for the content's twelve seconds. */
-const snare = (side: number): Stamp => held(more(flat('loop', 'aim', 0.8, 12, INK), { side }));
-const snaretrap = (sides: readonly number[]): SkillFxRecipe => ({
-  release: { stamps: sides.map(snare) },
-  sprung: {
-    stamps: [flat('links', 'aim', 0.6, 0.9, INK), upright('asterisk', 'aim', 0.3, 2, 2.4, INK)],
-    sides,
-    to: 12000,
-  },
-});
+// The Needle: dark steel and mustard thread. What it does to whoever it strikes, and every thread that stays, are
+// strider-needle.ts's held quads.
+const { STEEL, THREAD } = STRIDER_COLORS;
+/** Two stitching strokes on the ground toward the foe, one after the other. */
+const cuts: Stamp[] = [-0.28, 0.28].map((side, i) =>
+  more(line('ndlneedle', 1.5, 0.085, 0.18, STEEL), { side, t: 60 * i }),
+);
+/** A loose end of thread, `len` metres out from the caster (0: as far as the aim). */
+const looseEnd = (len: number, life: number): Stamp => line('ndlthread', len, 0.11, life, THREAD);
+// The Bramble: dark green vines and violet venom. What lies on the ground, flies or falls for as long as the sim says is
+// strider-bramble.ts's held quads, which know whose it is: here the leaves, the burst of the flask and the closing cane.
+const { VINE, VENOM } = STRIDER_COLORS;
+const leaves = (at: At, count: number, spread: number): Scatter =>
+  scatter('leaf', at, count, VINE, spread, 1.4, 1.2, 4, 0.12, 0.45);
+const thornWind: Phase = { stamps: [upright('spikes', 'self', 0.2, UNTIL_RELEASE, 1.3, VINE)] };
+const loosedThorn: Phase = { stamps: [], scatter: leaves('self', 2, 0.2) };
+const drip: Phase = { stamps: [], scatter: scatter('mote', 'self', 3, VENOM, 0.3, 1.6, 1.2, 6, 0.09, 0.5) };
+// The Wind-Bow: folded paper and moving air. Its arrows in flight, lines of air, volley and eye are strider-wind.ts's
+// held quads, which know whose they are: here the shreds of paper and the dust.
+const { TEAL, PAPER } = STRIDER_COLORS;
+/** Shreds of paper flung off a point. */
+const shreds = (count: number, color: Vec3 = PAPER): Scatter =>
+  scatter('bit', 'self', count, color, 0.35, 1.8, 1.5, 4, 0.11, 0.45);
+const nocked: Phase = { stamps: [], scatter: scatter('puff', 'self', 2, WHITE, 0.3, 0.6, 0.5, 0, 0.14, 0.35) };
+const snapped: Phase = { stamps: [], scatter: shreds(4) };
+const windHit: Phase = { stamps: [], scatter: shreds(3, TEAL) };
+/** A trap is set down: leaves off the vine. The loop, its springing and what Dead End does with it are the part's. */
+const trapLaid: SkillFxRecipe = { release: { stamps: [], scatter: leaves('aim', 5, 1.2) } };
 const caltrops = (at: At): SkillFxRecipe => ({
-  release: {
-    stamps: [held(flat('spikes', at, 0, 5, ASH))],
-    scatter: scatter('bit', at, 6, ASH, 1.6, 1.6, 1, 4, 0.1, 0.4),
-  },
-  pulse: { stamps: [], scatter: scatter('spark', 'self', 2, ASH, 0.3, 1.6, 1.2, 3, 0.1, 0.25), to: 5000, every: 500 },
+  release: { stamps: [], scatter: scatter('bit', at, 6, VINE, 1.6, 1.6, 1, 4, 0.11, 0.45) },
+  pulse: { stamps: [], scatter: scatter('spark', 'self', 2, VINE, 0.3, 1.6, 1.2, 3, 0.1, 0.25), to: 7000, every: 500 },
 });
 const mist: Scatter = scatter('puff', 'self', 3, WHITE, 0.5, 0.6, 0.8, 0, 0.15, 0.5);
 const tumbleMarks: Stamp[] = [
@@ -528,32 +534,27 @@ const tumbleMarks: Stamp[] = [
   line('lane', 5.5, 0.4, 0.35, WHITE),
   more(line('dots', 6, 0.08, 0.6, INK), { own: true }),
 ];
-const hookLine: Phase = { stamps: [line('links', 0, 0.1, 0.3, INK)] };
-/** A hook's flight is 350 ms: what lands comes then. */
+/** A leap lands 450 ms on: dust where the hero comes down. The hook, its line and the ring are strider-needle.ts's. */
 const hookLand: Phase = {
   stamps: [],
-  scatter: { ...scatter('puff', 'aim', 4, WHITE, 0.6, 0.7, 1.2, 0, 0.15, 0.5), t: 350 },
+  scatter: { ...scatter('puff', 'aim', 4, WHITE, 0.6, 0.7, 1.2, 0, 0.15, 0.5), t: 450 },
 };
-/** Where the arrows of a rain fall, metres past and across the aim. */
-const RAIN_AT: readonly (readonly [number, number])[] = [
-  [0, 0],
-  [1.8, -1.2],
-  [-1.4, 1.6],
-  [0.6, 2.4],
-  [-2.2, -0.8],
-  [2.4, 0.9],
-  [-0.5, -2.3],
-  [1.1, -0.3],
-  [-1, 0.4],
-  [0.2, 1.2],
-];
-/** An arrow coming down out of the air. */
-const falling = (at: At, color: Vec3): Stamp => more(upright('streak', at, 0.14, 0.35, 0.3, color), { fall: 4.9 });
-const rainShafts = (count: number, color: Vec3): Phase => ({
-  stamps: RAIN_AT.slice(0, count).map(([ahead, side], i) => more(falling('aim', color), { ahead, side, t: 40 * i })),
+/** Taut Line: a needle left standing where the leap began, for as long as it can pull the hero back. */
+const hookPin: Phase = {
+  stamps: [
+    held(more(upright('ndlneedle', 'self', 0.13, 3.45, 0.6, STEEL), { tall: 5, rot: Math.PI })),
+    held(flat('ndlstitch', 'self', 0.75, 3.45, THREAD)),
+  ],
+};
+/** The thorns of a rain fall for as long as it does (strider-bramble.ts): here its ring and the venom where it begins. */
+const thornRain = (extra: Stamp[]): SkillFxRecipe => ({
+  wind: { stamps: [aimRing(UNTIL_RELEASE, VENOM)] },
+  release: { stamps: [] },
+  impact: {
+    stamps: [more(flat('inkblot', 'aim', radii(0.8), 1.4, VENOM), { alpha: 0.4 }), ...extra],
+    scatter: scatter('bit', 'aim', 6, VINE, 2.4, 0, 0, 0, 0.12, 0.6),
+  },
 });
-const stuck = (color: Vec3): Scatter => ({ ...scatter('bit', 'aim', 6, color, 2.4, 0, 0, 0, 0.12, 0.6), t: 400 });
-const rainWind = (color: Vec3): Phase => ({ stamps: [aimRing(UNTIL_RELEASE, color)] });
 /** Four ticks closing on the quarry, then the mark that rides it for the content's eight seconds. */
 const markWind: Phase = {
   stamps: [
@@ -573,32 +574,42 @@ const huntersMark = (ring: number): SkillFxRecipe => ({
   },
 });
 /** The string drawn. A SkillCast's hit delay stops at 630 ms and the draw takes longer: the shot comes 200 ms on. */
-const stringWind: Phase = {
-  stamps: [line('dots', 14, 0.12, 0.83, WHITE)],
-  scatter: scatter('puff', 'self', 2, WHITE, 0.3, 0.6, 0.5, 0, 0.14, 0.4),
-};
-const loosed: Phase = {
-  stamps: [
-    more(line('laser', 14, 0.2, 0.26, INK), { t: 200 }),
-    more(flat('ripple', 'self', 1.4, 0.3, WHITE), { t: 200, light: true }),
-  ],
-};
-const flask = more(upright('burst', 'self', 0.25, 0, 1, POISON), { fly: true });
+const stringWind: Phase = { stamps: [], scatter: scatter('puff', 'self', 3, WHITE, 0.9, 0.4, 0.3, 0, 0.16, 0.55) };
+const loosed: Phase = { stamps: [more(flat('ripple', 'self', 1.8, 0.35, PAPER), { t: 200, light: true })] };
+const flask = more(upright('burst', 'self', 0.25, 0, 1, VENOM), { fly: true });
 /** A Venom Burst's circle falls 350 ms after the release. */
-const venom = (flasks: Stamp[], size: number, extra: Stamp[]): SkillFxRecipe => ({
-  wind: { stamps: [aimRing(UNTIL_RELEASE, POISON)] },
-  release: { stamps: flasks },
+const venom = (extra: Stamp[], drops: number): SkillFxRecipe => ({
+  wind: { stamps: [aimRing(UNTIL_RELEASE, VENOM)] },
+  release: { stamps: [flask] },
   impact: {
-    stamps: [more(flat('inkblot', 'aim', radii(size), 1.1, POISON), { t: 350 }), ...extra],
-    scatter: { ...scatter('mote', 'aim', 6, POISON, 1, 2.4, 1.6, 6, 0.1, 0.5), t: 350 },
+    stamps: [
+      more(flat('brsplash', 'aim', radii(1), 0.8, VENOM), { t: 350, light: true }),
+      more(flat('inkblot', 'aim', radii(0.7), 1.2, VENOM), { t: 350, alpha: 0.45 }),
+      ...extra,
+    ],
+    scatter: { ...scatter('mote', 'aim', drops, VENOM, 1, 2.8, 2, 7, 0.11, 0.55), t: 350 },
   },
 });
-const dusk: Phase = { stamps: [more(flat('ring', 'self', 0, UNTIL_RELEASE, INK), { grow: -0.5 })] };
+const dusk: Phase = { stamps: [more(flat('ring', 'self', 0, UNTIL_RELEASE, STEEL), { grow: -0.5 })] };
+/** A needle falling point down, `turn` degrees round the caster and `ahead` metres out. */
+const needleFall = (turn: number, ahead: number, t: number): Stamp => ({
+  ...upright('ndlneedle', 'line', 0.1, 0.36, 0.7, STEEL),
+  ahead,
+  turn: turn * DEG,
+  tall: 6,
+  rot: Math.PI,
+  fall: 4,
+  t,
+});
 const nightRelease: Phase = {
-  stamps: [more(flat('zone', 'self', 0, 1.6, VIOLET), { alpha: 0.6 })],
-  scatter: scatter('bit', 'self', 5, WHITE, 4, 1.2, 0.4, 0, 0.1, 0.8),
+  stamps: [
+    flat('zone', 'self', 0, 1.6, STEEL),
+    // Every other needle is the player's own: another's dusk is thinner.
+    ...[20, 80, 140, 200, 260, 320].map((turn, i) =>
+      more(needleFall(turn, i & 1 ? 4.4 : 2.7, ((i * 5) % 6) * 40), { own: (i & 1) === 1 }),
+    ),
+  ],
 };
-const nightStars: Phase = { stamps: [foeStar(1.2, WHITE)] };
 
 // Tamer: ochre and charcoal. The companions draw themselves (pet-archetypes.js); these are the strokes around them.
 const lash = (len: number): SkillFxRecipe => ({
@@ -608,22 +619,8 @@ const lash = (len: number): SkillFxRecipe => ({
   onHit: { stamps: [upright('caret', 'self', 0.3, 1.2, 2.4, CHAR)] },
 });
 const sketching = (...stamps: Stamp[]): SkillFxRecipe => ({ wind: { stamps }, release: { stamps: [] } });
-const featherTick = (side: number): Stamp =>
-  more(upright('strike', 'self', 0.06, UNTIL_RELEASE, 1.6, OCHRE), { side, tall: 3.3, rot: side });
 /** A stroke from a companion toward the pack's aim. */
 const tug = line('streak', 1.2, 0.15, 0.3, OCHRE);
-/** Three ticks at one end of a swap. */
-const scamperTicks = (at: At): Stamp[] =>
-  [-0.4, 0, 0.4].map((side) => more(upright('streak', at, 0.2, 0.25, 1, OCHRE), { side }));
-/** A Bound is 500 ms in the air. */
-const boundLand = (extra: Stamp[]): Phase => ({
-  stamps: [more(flat('ripple', 'aim', 1.6, 0.4, CHAR), { t: 500 }), ...extra],
-  scatter: { ...dustUp('aim', 6), t: 500 },
-});
-const bound: SkillFxRecipe = {
-  release: { stamps: [aimRing(0.5, OCHRE, 1.4), flat('streak', 'self', 0.35, 0.3, OCHRE)] },
-  impact: boundLand([]),
-};
 
 // Glossator: indigo ink and the red pen. The player's own Words are held quads of resource-fx.ts.
 /** The bold loop: the hand of Night (`word`'s variant 0). */
@@ -641,14 +638,14 @@ const nibWind: Phase = {
     more(upright('strike', 'self', 0.06, UNTIL_RELEASE, 1.1, ASH), { side, tall: 5, rot: side * 3 }),
   ),
 };
-const nibArcs = (size: number, life: number): Stamp[] => [
-  flat('slash', 'self', size, life, ASH),
-  more(flat('slash', 'self', size, life, ASH), { t: 70, turn: 70 * DEG }),
+// Two slashes, the Red-Pen's cut sign: red ink on the blade's stroke.
+const nibArcs = (size: number, life: number, color: Vec3 = ASH): Stamp[] => [
+  flat('slash', 'self', size, life, color),
+  more(flat('slash', 'self', size, life, color), { t: 70, turn: 70 * DEG }),
 ];
 const nibHit: Phase = { stamps: [upright('strike', 'self', 0.08, 0.4, 1.1, ASH)] };
 const redBead: Phase = { stamps: [upright('mote', 'self', 0.12, UNTIL_RELEASE, 1.3, RED)] };
 const redStreak = more(upright('streak', 'self', 0.18, 0, 1, RED), { fly: true });
-const redBurst = upright('burst', 'aim', 0.6, 0.18, 1, RED);
 const penWind: Phase = { stamps: [more(worn('strike', 0.6, UNTIL_RELEASE, 1.6, INDIGO), { tall: 0.2 })] };
 const struckLine = line('strike', 9, 0.35, 0.7, INDIGO);
 /** The Blot a finisher with 80 ink leaves: the sim's own blast, a moment after the strike. */
@@ -706,10 +703,18 @@ const circled = (rings: Stamp[]): SkillFxRecipe => ({
 const circleRing = held(flat('loop', 'aim', radii(1), 9, RED));
 /** One jump of a red line, for Redline and the free ones of The Red Pen. */
 const redJump: Chain = { shape: 'strike', size: 0.06, life: 0.25, color: RED };
-const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, ASH)] };
+// The Sketch-Guard: graphite and blueprint blue (gloss-guard.ts draws the soldiers' own marks).
+const BLUEPRINT: Vec3 = [0.29, 0.455, 0.68];
+const GRAPHITE: Vec3 = [0.36, 0.34, 0.33];
+// The Blank Page: green-ochre ink on paper white (gloss-kit.ts's PAGE_GREEN is the same ink for the Words).
+const GREEN: Vec3 = [0.42, 0.5, 0.17];
+const sketchWind: Phase = { stamps: [flat('scrawl', 'self', 0.8, UNTIL_RELEASE, GRAPHITE)] };
 const draft: SkillFxRecipe = {
   wind: sketchWind,
-  release: { stamps: [], scatter: scatter('bit', 'self', 4, ASH, 0.8, 1.4, 1.2, 3, 0.1, 0.5) },
+  release: {
+    stamps: [flat('dashring', 'self', 1.6, 0.8, BLUEPRINT)],
+    scatter: scatter('bit', 'self', 4, GRAPHITE, 0.8, 1.4, 1.2, 3, 0.1, 0.5),
+  },
   falls: { stamps: [blotted(0.9, 1.2)], from: 100, to: 700 },
 };
 /** Palimpsest's two readings come 600 and 1100 ms after the release. */
@@ -855,6 +860,17 @@ const benchmark = (size: number, extra: Stamp[]): SkillFxRecipe => ({
 });
 
 /** Skills with their own drawing, by content id. */
+// The Debt Ledger: ruled lines and red pencil.
+/** The entry struck through over a foe another hero collects from; the player's own collecting is branch-fx.ts's. */
+const redRule = more(upright('strike', 'self', 0.75, 0.4, 1.2, RED), { tall: 0.15, rot: Math.PI / 2, others: true });
+const ledgerCuts = (size: number): Stamp[] => [
+  more(line('strike', size, 0.11, 0.3, RED), { turn: -0.35 }),
+  more(line('strike', size, 0.11, 0.3, RED), { turn: 0.35, t: 90 }),
+];
+/** Page-Ripper's cone: its reach, and half its angle. */
+const PAGE_REACH = 9;
+const PAGE_HALF = 0.6;
+
 export const SKILL_FX: Record<string, SkillFxRecipe> = {
   // Warden
   strike: {
@@ -863,10 +879,14 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     impact: { stamps: [flat('mark', 'aim', 0.6, 0.5, ASH)] },
     onHit: chalkDust(4),
   },
+  // Pommel Check: the blunt end.
   'strike:a': {
     wind: strikeWind,
-    release: { stamps: [chalkArc(2), line('strike', 2.2, 0.1, 0.3, RED)] },
-    onHit: { stamps: [], scatter: scatter('mote', 'self', 4, RED, 0.3, 2, 1.4, 9, 0.1, 0.4) },
+    release: { stamps: [chalkArc(1.6), line('strike', 2, 0.16, 0.3, ASH)] },
+    onHit: {
+      stamps: [flat('ripple', 'self', 0.9, 0.35, ASH)],
+      scatter: scatter('puff', 'self', 3, WHITE, 0.4, 1.2, 1.2, 3, 0.12, 0.35),
+    },
   },
   'strike:b': { wind: strikeWind, release: { stamps: [chalkArc(2.8)] }, onHit: chalkDust(3) },
   bash: { wind: bashWind, release: bashRelease, onHit: { stamps: [BANG] } },
@@ -912,34 +932,57 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     release: {
       stamps: [flat('slash', 'self', 2.8, 0.32, RED), more(flat('slash', 'self', 2.5, 0.28, WHITE), { t: 40 })],
     },
-    onHit: { stamps: [], scatter: scatter('mote', 'self', 4, RED, 0.4, 1.4, 1.2, 6, 0.1, 0.6) },
+    onHit: { stamps: [redRule], scatter: scatter('mote', 'self', 4, RED, 0.4, 1.4, 1.2, 6, 0.1, 0.6) },
   },
-  pyreline: {
-    wind: pyreWind,
-    release: { stamps: [line('lane', 7, 0.5, 0.7, FLAME), ...pyreFlames] },
-    impact: { stamps: [scorchLine(7, 0.4)] },
+  // Broad Scythe: all the way round.
+  'reaping:b': {
+    wind: { stamps: [flat('arc', 'self', 1.6, UNTIL_RELEASE, RED)] },
+    release: { stamps: [flat('shock', 'self', 2.8, 0.36, RED), flat('slash', 'self', 2.8, 0.3, WHITE)] },
+    onHit: { stamps: [redRule], scatter: scatter('mote', 'self', 3, RED, 0.4, 1.4, 1.2, 6, 0.1, 0.6) },
   },
+  // The Debt Ledger. The tally, what is collected and what it is worth are branch-fx.ts's.
+  debt_cut: {
+    wind: { stamps: [line('dots', 1.8, 0.07, UNTIL_RELEASE, RED)] },
+    release: { stamps: ledgerCuts(1.9) },
+    onHit: { stamps: [more(upright('strike', 'self', 0.08, 0.3, 1.2, RED), { tall: 4 })] },
+  },
+  call_in: {
+    wind: { stamps: [line('underline', 3, 0.5, 0.3, RED)] },
+    release: {
+      stamps: [line('lane', 8, 0.75, 0.4, RED), more(line('strike', 8, 0.13, 0.55, RED), { t: 60 })],
+      scatter: scatter('bit', 'line', 6, WHITE, 0.4, 1.8, 0.8, 4, 0.12, 0.6),
+    },
+    onHit: { stamps: [redRule] },
+  },
+  page_ripper: {
+    wind: { stamps: [more(flat('tornpage', 'self', 3, 0.5, RED), { fan: PAGE_HALF, alpha: 0.5 })] },
+    release: {
+      stamps: [
+        more(flat('tornpage', 'self', PAGE_REACH, 1, RED), { fan: PAGE_HALF, light: true }),
+        ...[2.4, 4.4, 6.4].map((ahead, i) =>
+          more(out('sheet', ahead, 0.55, 0.9, WHITE), { up: 1.1, side: i % 2 ? 1.3 : -1.1, t: 120 * i }),
+        ),
+      ],
+      scatter: { ...scatter('bit', 'line', 8, WHITE, 1.2, 2.6, 1, 4, 0.14, 0.9), t: 100 },
+    },
+    onHit: { stamps: [redRule] },
+    shake: 0.18,
+  },
+  // Cinder Oath. The lines, the waves and what is taken up are branch-fx.ts's, from the sim's own events.
+  pyreline: { wind: pyreWind, release: { stamps: [line('lane', 7, 0.5, 0.4, FLAME)] } },
+  // Three Pyres: a fan of short ones.
   'pyreline:a': {
-    wind: { stamps: spread(line('dots', 7, 0.25, UNTIL_RELEASE, FLAME), [-20, 0, 20]) },
-    release: {
-      stamps: [
-        ...spread(line('lane', 7, 0.4, 0.6, FLAME), [-20, 0, 20]),
-        ...spread(out('flames', 4, 0.6, 0.6, FLAME), [-20, 0, 20]),
-      ],
-    },
-    impact: { stamps: [scorchLine(7, 0.4)] },
+    wind: { stamps: spread(line('dots', 5, 0.25, UNTIL_RELEASE, FLAME), [-15, 0, 15]) },
+    release: { stamps: spread(line('lane', 5, 0.4, 0.4, FLAME), [-15, 0, 15]) },
   },
-  // Firebreak: the flames stand for the wall's three seconds.
-  'pyreline:b': {
-    wind: pyreWind,
+  take_fire: {
     release: {
-      stamps: [
-        line('lane', 7, 0.5, 0.7, FLAME),
-        ...[0, 1, 2, 3].map((i) => held(more(out('flames', 0.9 + 1.7 * i, 0.7, 3, FLAME), { up: 0.7 }))),
-      ],
+      stamps: [line('lane', 8, 0.6, 0.45, FLAME), more(under('ring', 1.6, 0.45, FLAME), { grow: -1.6 })],
+      scatter: flakes('self', 5, ASH),
     },
-    impact: { stamps: [scorchLine(7, 0.4)] },
   },
+  // Its boards and its shove are branch-fx.ts's.
+  keep_door: { release: { stamps: [], scatter: dustUp('self', 5) } },
   rally: {
     wind: { stamps: [worn('caret', 0.5, UNTIL_RELEASE, 1.4, WHITE)] },
     release: {
@@ -977,10 +1020,10 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     onHit: { stamps: [BANG, line('streak', 0.8, 0.15, 0.3, ASH)] },
   },
   earthsplitter: split(faultLine, []),
-  // Fault Line: the crack stays for the zone's four seconds.
-  'earthsplitter:a': split(held({ ...faultLine, life: 4, color: ASH }), []),
-  // Aftershock.
-  'earthsplitter:b': split(faultLine, [more(flat('shock', 'aim', radii(0.7), 0.38, WHITE), { t: 850 })]),
+  // Fault Line: a lane ahead, from the feet.
+  'earthsplitter:a': split(line('crack', 6, 0.8, 1.3, WHITE), []),
+  // Chalk Counter: the Barrier it breaks goes with the blow.
+  'earthsplitter:b': split(faultLine, [more(flat('doorfoot', 'aim', radii(0.9), 0.5, WHITE), { t: 450 })]),
   brand: {
     wind: { stamps: [worn('sigil', 0.3, UNTIL_RELEASE, 1, FLAME)] },
     release: { stamps: [held(worn('flames', 0.6, 8, 1, FLAME))] },
@@ -989,18 +1032,31 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   laststand: lastStand(10000),
   // Lasting.
   'laststand:a': lastStand(15000),
+  // The boulders fall along the lines, where the sim says: each Blast is one.
   avalanche: {
-    wind: { stamps: boulders('dashring', 0.9, 0.7, ASH, 0, 0) },
+    wind: { stamps: [worn('spikes', 1.1, UNTIL_RELEASE, 1.6, FLAME)] },
     release: { stamps: [flat('slash', 'self', 1.8, 0.25, WHITE)] },
-    impact: {
-      stamps: [...boulders('shock', 1.6, 0.38, ASH, 600, 220), ...boulders('crack', 0.8, 0.9, ASH, 600, 220)],
-      scatter: { ...flakes('line', 6, ASH), t: 900 },
+    falls: {
+      stamps: [
+        flat('shock', 'aim', radii(0.9), 0.38, ASH),
+        flat('crack', 'aim', 1.2, 0.9, CHAR),
+        more(upright('flames', 'aim', 1.1, 0.6, 0.9, FLAME), { light: true }),
+      ],
+      scatter: flakes('aim', 4, ASH),
+      from: 200,
+      to: 3200,
     },
     shake: 0.15,
   },
-  hauling: hauling([]),
-  // Close Ranks: the end draws shut.
-  'hauling:a': hauling([more(flat('shock', 'aim', radii(0.6), 0.35, WHITE), { t: 2000, grow: -1 })]),
+  // One hard drag: a chain out and back.
+  hauling: {
+    wind: { stamps: [aimRing(UNTIL_RELEASE, WHITE)] },
+    release: { stamps: [line('links', 0, 0.16, 0.35, WHITE)] },
+    impact: {
+      stamps: [flat('ring', 'aim', radii(1), 0.35, WHITE), more(line('streak', 0, 0.3, 0.3, WHITE), { t: 60 })],
+    },
+    onHit: { stamps: [line('links', 2.2, 0.12, 0.4, WHITE)] },
+  },
   // Emberwright
   spark: { wind: sparkWind, release: { stamps: [bolt] }, impact: { stamps: [boltBurst] } },
   // Forked Spark.
@@ -1028,21 +1084,20 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     impact: { stamps: [rimeStar] },
     onHit: { stamps: [flat('snowflake', 'self', 0.35, 0.35, FROST)] },
   },
+  // Three embers; Wide Spark six smaller ones in a half circle, Single Coal one great one.
   cinderling: {
     wind: moteWind,
-    release: { stamps: [ember] },
-    impact: { stamps: [emberStain], scatter: emberSparks(3) },
+    release: emberFan(ember, [-24, 0, 24]),
+    impact: { stamps: [], scatter: emberSparks(2) },
   },
-  // Twin Motes.
   'cinderling:a': {
     wind: moteWind,
-    release: { stamps: spread(ember, [-8, 8]) },
-    impact: { stamps: [emberStain], scatter: emberSparks(2) },
+    release: emberFan(littleEmber, [-79, -47, -16, 16, 47, 79]),
+    impact: { stamps: [emberStain] },
   },
-  // Kindle.
   'cinderling:b': {
     wind: moteWind,
-    release: { stamps: [ember] },
+    release: { stamps: [more(ember, { size: 0.45 })] },
     impact: {
       stamps: [emberStain, more(upright('burst', 'aim', 0.6, 0.22, 1, FLAME), { light: true })],
       scatter: emberSparks(2),
@@ -1075,13 +1130,11 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   },
   // Shatterpoint.
   'icelance:b': { wind: lanceWind, release: lance, onHit: { stamps: [flat('hex', 'self', 0.6, 0.9, FROST)] } },
-  chainlightning: { wind: chainWind, release: chainArc, onHit: chainHit },
-  // Grounding: a bolt comes down where the chain was aimed.
-  'chainlightning:b': {
+  chainlightning: {
     wind: chainWind,
     release: chainArc,
-    impact: { stamps: [more(pillar('aim', 0.5, 0.3, 4, INK), { t: 200, light: true })] },
     onHit: chainHit,
+    chain: { shape: 'arc', size: 0.35, life: 0.25, color: VIOLET },
   },
   // Cauterize. The Heat under the hero goes by itself as it is vented (resource-fx.ts).
   mend: { wind: cauterWind, release: { stamps: [cauterTwist], scatter: cauterHeal(6) } },
@@ -1131,16 +1184,29 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     },
   },
   inkfall: inkfall(1, flat('inkblot', 'aim', 0, 1.4, CHAR)),
-  // Downpour: three smaller drops. The first falls on the aim; the Blast events ring where the others fall.
-  'inkfall:a': inkfall(0.7, flat('inkblot', 'aim', radii(0.7), 1.4, CHAR)),
-  // Ink Lake.
-  'inkfall:b': inkfall(1, held(flat('inkblot', 'aim', 0, 6, CHAR)), {
-    stamps: [],
-    scatter: scatter('spark', 'self', 2, FLAME, 0.3, 1.8, 1.4, 3, 0.12, 0.3),
-    from: 900,
-    to: 6900,
-    every: 500,
-  }),
+  // Thick Blot: one wide drop at the caster's feet, whose ground burns on.
+  'inkfall:a': {
+    wind: { stamps: [flat('dashring', 'self', radii(1.4), 1.1, CHAR), flat('mark', 'self', radii(1.4), 1.1, FLAME)] },
+    release: { stamps: [] },
+    impact: {
+      stamps: [
+        more(held(flat('inkblot', 'self', radii(1.4), 5, CHAR)), { t: 900 }),
+        more(flat('flames', 'self', radii(1.1), 0.5, FLAME), { t: 900, light: true }),
+      ],
+      scatter: { ...flakes('self', 6, CHAR), t: 900 },
+    },
+    pulse: {
+      stamps: [],
+      scatter: scatter('spark', 'self', 2, FLAME, 0.3, 1.8, 1.4, 3, 0.12, 0.3),
+      from: 900,
+      to: 5900,
+      every: 500,
+    },
+    shake: 0.1,
+    shakeAt: 900,
+  },
+  // Split Ink: each drop finds its foe; the Blast events ring where they fall.
+  'inkfall:b': inkfall(1, flat('inkblot', 'aim', 0, 1.4, CHAR)),
   vent: {
     wind: ventWind,
     release: {
@@ -1152,31 +1218,29 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     },
     shake: 0.2,
   },
-  // Frost Vent: the fork changes the element, which the cast does not carry.
+  // Backdraft: all or nothing, so the ground cracks wider. A shut door's Vent is drawn over this (kiln-fx.ts).
   'vent:a': {
     wind: ventWind,
     release: {
       stamps: [
-        more(flat('shock', 'self', 0, 0.5, FROST), { light: true }),
-        flat('snowflake', 'self', radii(0.7), 0.6, FROST),
+        more(flat('shock', 'self', 0, 0.5, FLAME), { light: true }),
+        flat('crack', 'self', radii(0.8), 0.8, CHAR),
       ],
       scatter: flakes('self', 8, ASH),
     },
-    onHit: { stamps: [flat('hex', 'self', 0.6, 0.9, FROST)] },
     shake: 0.2,
   },
-  // Chimney: a column toward the aim, not a ring.
+  // Residual Heat: a ring of it stays warm about the feet.
   'vent:b': {
     wind: ventWind,
     release: {
       stamps: [
-        line('lane', 6, 1.2, 0.5, FLAME),
-        more(pillar('self', 1, 0.7, 3, FLAME), { light: true }),
-        upright('flames', 'self', 0.9, 0.6, 1, FLAME),
+        more(flat('shock', 'self', 0, 0.5, FLAME), { light: true }),
+        more(flat('ring', 'self', radii(0.45), 1.4, OCHRE), { alpha: 0.7 }),
       ],
-      scatter: flakes('self', 8, ASH),
+      scatter: flakes('self', 6, ASH),
     },
-    shake: 0.2,
+    shake: 0.15,
   },
   firestorm: firestorm(1, []),
   // Wide.
@@ -1194,9 +1258,9 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   // The strikes fall one by one over the next seconds: each foe struck gets its bolt from the pulse.
   stormcall: {
     wind: { stamps: [more(flat('cloud', 'aim', 4, UNTIL_RELEASE, INK), { alpha: 0.5 })] },
-    release: { stamps: [more(flat('sigil', 'self', 2.2, 1, SKY), { light: true })] },
+    release: { stamps: [more(flat('sigil', 'self', 2.2, 1, VIOLET), { light: true })] },
     pulse: {
-      stamps: [pillar('self', 0.3, 0.25, 8, SKY), flat('spikes', 'self', 0.5, 0.4, INK)],
+      stamps: [pillar('self', 0.3, 0.25, 8, VIOLET), flat('spikes', 'self', 0.5, 0.4, INK)],
       from: 200,
       to: 2800,
       every: 150,
@@ -1205,14 +1269,53 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   },
   stormring: {
     wind: stormWind,
-    release: { stamps: [held(under('ring', radii(1.3), 5, SKY)), stormEdge] },
-    pulse: { stamps: [upright('burst', 'self', 0.3, 0.16, 1, SKY)], to: 5000, every: 400 },
+    release: { stamps: [held(under('ring', radii(1.3), 5, VIOLET)), stormEdge] },
+    pulse: { stamps: [upright('burst', 'self', 0.3, 0.16, 1, VIOLET)], to: 5000, every: 400 },
   },
-  // Pull of the Storm.
+  // Arc Trap: a still, broken ring that waits ten seconds where it was laid, and one burst when it is stepped in.
   'stormring:b': {
     wind: stormWind,
-    release: { stamps: [held(more(under('vortex', radii(1), 5, SKY), { spin: -5, alpha: 0.6 })), stormEdge] },
-    pulse: { stamps: [line('streak', 1, 0.12, 0.25, SKY)], to: 5000, every: 400 },
+    release: {
+      stamps: [
+        held(flat('dashring', 'self', radii(1), 10, VIOLET)),
+        held(more(flat('sigil', 'self', radii(0.55), 10, INK), { alpha: 0.7 })),
+      ],
+    },
+    sprung: {
+      stamps: [
+        more(upright('burst', 'aim', 1.2, 0.3, 1.2, VIOLET), { light: true }),
+        flat('spikes', 'aim', radii(1), 0.35, VIOLET),
+      ],
+      sides: [0],
+      to: 10000,
+    },
+  },
+  crackle_glaze: { wind: glazeWind, release: glazeSet },
+  set_nib: { wind: setNibWind, release: { stamps: [] } },
+  ruled_bolt: { release: { stamps: [] } },
+  back_to_nib: { release: lunge, onHit: { stamps: [upright('burst', 'self', 0.4, 0.18, 1, VIOLET)] } },
+  // The lines, the crossings and what the hammer eats are the Emberwright's own layer.
+  frost_rule: { wind: ruleWind, release: ruleRelease },
+  // Snap Frost: the ice already creaks where the line is drawn.
+  'frost_rule:a': { wind: ruleWind, release: { ...ruleRelease, stamps: [flat('frostcrack', 'aim', 0.8, 0.5, FROST)] } },
+  // Crossbar: the second stroke.
+  'frost_rule:b': {
+    wind: ruleWind,
+    release: { ...ruleRelease, stamps: [upright('frostchime', 'aim', 0.6, 0.35, 0.9, FROST)] },
+  },
+  hammer_tap: {
+    wind: hammerWind,
+    release: { stamps: [flat('frostsweep', 'self', 4.5, 0.38, FROST)], scatter: frostChips(4) },
+    onHit: hammerHit(0.55),
+  },
+  // Full Swing: no arc, the whole weight on one.
+  'hammer_tap:a': {
+    wind: hammerWind,
+    release: {
+      stamps: [upright('frosthammer', 'aim', 0.8, 0.28, 1.4, FROST), flat('shock', 'aim', 1.2, 0.35, FROST)],
+      scatter: frostChips(4),
+    },
+    onHit: hammerHit(0.9),
   },
   // Strider
   quickshot: { wind: nockWind, release: { stamps: [arrow] }, onHit: arrowHit },
@@ -1222,64 +1325,50 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     release: { stamps: [more(arrow, { side: -0.15 }), more(arrow, { side: 0.15 })] },
     onHit: arrowHit,
   },
-  twincut: {
-    wind: cutWind,
-    release: { stamps: cuts(INK) },
-    onHit: { stamps: [flat('asterisk', 'self', 0.35, 0.45, INK)] },
-  },
+  twincut: { release: { stamps: cuts } },
   // Viper Cuts.
   'twincut:a': {
-    wind: cutWind,
-    release: { stamps: cuts(POISON) },
+    release: { stamps: cuts },
     onHit: { stamps: [], scatter: scatter('mote', 'self', 3, POISON, 0.3, 1.8, 1.2, 6, 0.08, 0.5) },
   },
-  // Lunge.
-  'twincut:b': {
-    wind: cutWind,
-    release: { stamps: [line('dots', 3, 0.12, 0.15, INK), ...cuts(INK)] },
-    onHit: { stamps: [flat('asterisk', 'self', 0.35, 0.45, INK)] },
-  },
-  thornshot: { wind: thornWind, release: { stamps: [thorn] }, onHit: drip },
-  // Thorn Spray.
-  'thornshot:a': { wind: thornWind, release: { stamps: spread(thorn, [-12, 0, 12]) }, onHit: drip },
-  // Burst Pod: the Blast event rings where a pod goes off.
-  'thornshot:b': {
-    wind: thornWind,
-    release: { stamps: [thorn] },
-    impact: { stamps: [flat('inkblot', 'aim', 0.7, 0.9, POISON)] },
-    onHit: drip,
-  },
+  // Lunge: the thread it darts along.
+  'twincut:b': { release: { stamps: [looseEnd(0, 0.35), ...cuts] } },
+  thornshot: { wind: thornWind, release: loosedThorn, onHit: drip },
   arrowfan: { wind: fan, release: fanShot, onHit: arrowHit },
   // Hobble.
   'arrowfan:b': { wind: fan, release: fanShot, onHit: { stamps: [flat('links', 'self', 0.3, 0.7, ASH)] } },
-  piercingshot: { wind: drawLine, release: { stamps: [ruled] }, impact: groove, onHit: pierceHit },
-  // Exposing.
+  piercingshot: { wind: nocked, release: snapped, onHit: windHit },
+  // Exposing. Twin Draw's second arrow is strider-wind.ts's.
   'piercingshot:a': {
-    wind: drawLine,
-    release: { stamps: [ruled] },
-    impact: groove,
+    wind: nocked,
+    release: snapped,
     onHit: { stamps: [upright('caret', 'self', 0.3, 1.5, 2.4, RED)] },
   },
-  // Twin Draw.
-  'piercingshot:b': {
-    wind: drawLine,
-    release: { stamps: [ruled, more(ruled, { life: 0.25, color: ASH, t: 250 })] },
-    impact: groove,
-    onHit: pierceHit,
-  },
+  // The paper snaps off the string. The arrow, its wait, its way home and what it cuts are strider-wind.ts's.
+  folded_arrow: { wind: nocked, release: snapped },
+  // The strokes at the boots and the bow are strider-wind.ts's.
+  run_wind: { release: { stamps: [flat('ripple', 'self', 1.6, 0.4, PAPER)], scatter: shreds(4, TEAL) } },
+  // The pouch bursts: steel-grey smoke and the ends of its drawstring. The stitched ring is the Stun's reach
+  // (strider-needle.ts).
   smokepouch: {
     release: {
-      stamps: [more(flat('cloud', 'self', 0, 1.4, ASH), { alpha: 0.6 })],
-      scatter: scatter('puff', 'self', 6, ASH, 2, 0.8, 0.8, 0, 0.3, 0.9),
+      stamps: [flat('cloud', 'self', 0, 1.4, STEEL), ...spread(more(looseEnd(1.6, 0.9), { ahead: 1 }), [25, 150, 265])],
+      scatter: scatter('puff', 'self', 5, ASH, 2, 0.8, 0.8, 0, 0.3, 0.9),
     },
-    onHit: { stamps: [upright('loop', 'self', 0.3, 0.9, 2.2, ASH)] },
   },
-  snaretrap: snaretrap([0]),
-  // Noose Line: three traps 2.4 m apart.
-  'snaretrap:a': snaretrap([-2.4, 0, 2.4]),
+  snaretrap: trapLaid,
   // Dropped at the hero's feet; the Scatter fork throws them to the aim.
   caltrops: caltrops('self'),
   'caltrops:b': caltrops('aim'),
+  // The cord itself is event 50's: here the leaves where it is tied.
+  trip_cord: { release: { stamps: [], scatter: leaves('aim', 4, 0.4) } },
+  // A cane closes round the archer; the brambles round what lies are the part's.
+  dead_end: {
+    release: {
+      stamps: [more(flat('brbramble', 'self', 2.4, 1.1, VINE), { light: true })],
+      scatter: leaves('self', 10, 2),
+    },
+  },
   tumble: { release: { stamps: tumbleMarks, scatter: mist } },
   // Caltrop Roll: what it leaves lies for the trail's three seconds.
   'tumble:b': {
@@ -1288,66 +1377,65 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
       scatter: mist,
     },
   },
-  grapple: { release: hookLine, impact: hookLand },
-  // Reel In: each foe hooked is drawn back along a stroke.
-  'grapple:a': { release: hookLine, impact: hookLand, onHit: { stamps: [line('streak', 1, 0.15, 0.3, INK)] } },
-  // Hooked: the stun.
-  'grapple:b': { release: hookLine, impact: hookLand, onHit: { stamps: [foeStar(0.9, WHITE)] } },
-  rainofarrows: {
-    wind: rainWind(INK),
-    release: rainShafts(10, INK),
-    impact: { stamps: [], scatter: stuck(INK) },
-  },
-  // Fire Arrows.
-  'rainofarrows:b': {
-    wind: rainWind(FLAME),
-    release: rainShafts(8, FLAME),
-    impact: {
-      stamps: [-1.4, 1.4].map((side) => more(flat('flames', 'aim', 0.5, 0.4, FLAME), { side, t: 400 })),
-      scatter: stuck(FLAME),
+  grapple: { release: { stamps: [] }, impact: hookLand },
+  // Backstep Hook: a row of stitches over the head while an Opening struck readies the hook again.
+  'grapple:a': {
+    release: {
+      stamps: [more(worn('ndlstitch', 0.36, 1.5, 2.45, THREAD), { tall: 0.5, own: true, t: 450 })],
     },
+    impact: hookLand,
+  },
+  'grapple:b': { release: hookPin, impact: hookLand },
+  // The thread and the stroke through the foe are strider-needle.ts's: here the dust of the step.
+  thread_through: {
+    release: { stamps: [], scatter: scatter('puff', 'self', 3, WHITE, 0.4, 0.6, 0.8, 0, 0.15, 0.4) },
+  },
+  rainofarrows: thornRain([]),
+  // Venom Rain: all venom.
+  'rainofarrows:a': thornRain([flat('brsplash', 'aim', radii(1), 0.9, VENOM)]),
+  // Trap Shower: it falls on what lies, which only the part knows.
+  'rainofarrows:b': {
+    wind: { stamps: [aimRing(UNTIL_RELEASE, VENOM)] },
+    release: { stamps: [flat('ripple', 'self', 2, 0.4, VINE)], scatter: leaves('self', 4, 0.6) },
   },
   huntersmark: huntersMark(0.9),
   // Pack Hunt: all within 4 m are Marked.
   'huntersmark:a': huntersMark(4),
-  longdraw: { wind: stringWind, release: loosed, onHit: { stamps: [upright('burst', 'self', 0.6, 0.2, 1, INK)] } },
+  longdraw: { wind: stringWind, release: loosed, onHit: { stamps: [], scatter: shreds(6) } },
   // Pinning.
-  'longdraw:b': { wind: stringWind, release: loosed, onHit: { stamps: [flat('pin', 'self', 0.35, 0.9, INK)] } },
-  // The volley follows the hero; each foe it strikes has an arrow fall on it.
+  'longdraw:b': { wind: stringWind, release: loosed, onHit: { stamps: [flat('pin', 'self', 0.35, 0.9, TEAL)] } },
+  // The volley follows the hero: its air and its arrows are strider-wind.ts's.
   hundredarrows: {
-    wind: { stamps: [under('ring', 1, UNTIL_RELEASE, INK)] },
-    release: { stamps: [held(more(under('zone', 0, 3, INK), { alpha: 0.2 }))] },
-    pulse: { stamps: [falling('self', INK)], to: 3000, every: 150 },
+    wind: nocked,
+    release: { stamps: [flat('ripple', 'self', 3.5, 0.5, TEAL)], scatter: shreds(6) },
   },
+  // The eye over the head is strider-wind.ts's.
   hawkseye: {
-    wind: { stamps: [worn('caret', 0.3, UNTIL_RELEASE, 1.8, GOLD)] },
-    release: { stamps: [flat('ripple', 'self', 2, 0.4, GOLD), held(worn('caret', 0.25, 8, 2.6, GOLD))] },
+    release: { stamps: [flat('ripple', 'self', 2, 0.4, TEAL)] },
     // Its crits Mark.
     pulse: { stamps: [upright('caret', 'self', 0.3, 1.2, 2.4, RED)], to: 8000, crit: true },
   },
-  venomburst: venom([flask], 1, []),
-  // Three Vials: the first falls on the aim; the Blast events ring where the others fall.
-  'venomburst:a': venom(spread(flask, [-12, 0, 12]), 0.75, []),
-  // Lingering: the pool's six seconds.
-  'venomburst:b': venom([flask], 1, [held(more(flat('cloud', 'aim', 0, 6, POISON), { t: 350, alpha: 0.5 }))]),
-  shadowfang: {
-    wind: fangWind,
-    release: { stamps: flurry([INK], 3) },
-    onHit: { stamps: [upright('inkblot', 'self', 0.3, 0.4, 1, VIOLET)] },
-  },
-  // Flurry.
-  'shadowfang:a': {
-    wind: fangWind,
-    release: { stamps: flurry([INK, RED], 6) },
-    onHit: { stamps: [], scatter: scatter('mote', 'self', 2, RED, 0.3, 2, 1.4, 8, 0.1, 0.4) },
-  },
-  nightfall: { wind: dusk, release: nightRelease, onHit: nightStars },
+  venomburst: venom([], 6),
+  // Acid Splash: wider, to where the doses are passed on.
+  'venomburst:a': venom([more(flat('brsplash', 'aim', radii(1.5), 0.7, VENOM), { t: 460, alpha: 0.6 })], 9),
+  // Trigger Flask: what it touches goes off.
+  'venomburst:b': venom([more(flat('brbramble', 'aim', radii(1), 0.8, VINE), { t: 350 })], 5),
+  // The needles drawn back, and each cut through its foe, are strider-needle.ts's: here the thread that follows them.
+  shadowfang: { release: { stamps: [looseEnd(2.4, 0.3)] } },
+  // Flurry: two ends of it.
+  'shadowfang:a': { release: { stamps: spread(looseEnd(2.4, 0.3), [-22, 22]) } },
+  // The dusk falls like a cloth full of needles; the stitched ring and the foes sewn shut are strider-needle.ts's.
+  nightfall: { wind: dusk, release: nightRelease },
   // Dusk Echo.
   'nightfall:b': {
     wind: dusk,
     release: nightRelease,
-    impact: { stamps: [more(flat('shock', 'self', 0, 0.4, VIOLET), { t: 350 })] },
-    onHit: nightStars,
+    impact: {
+      stamps: [
+        more(flat('shock', 'self', 0, 0.4, STEEL), { t: 350 }),
+        more(flat('ndlstitch', 'self', 0, 0.7, THREAD), { t: 350 }),
+      ],
+    },
   },
   // Tamer
   lash: lash(3.6),
@@ -1359,75 +1447,13 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     pack: { release: { stamps: [tug] } },
   },
   sketch_mastiff: sketching(flat('inkblot', 'self', 0.6, UNTIL_RELEASE, CHAR)),
-  sketch_finch: sketching(...[-0.4, 0, 0.4].map(featherTick)),
-  sketch_beetle: sketching(flat('scrawl', 'self', 0.6, UNTIL_RELEASE, POISON)),
-  sketch_moth: sketching(more(upright('inkblot', 'self', 0.3, UNTIL_RELEASE, 1.4, ASH), { alpha: 0.6 })),
-  whipcrack: {
-    wind: { stamps: [more(flat('arc', 'self', 3.4, UNTIL_RELEASE, OCHRE), { alpha: 0.5 })] },
-    release: { stamps: [flat('slash', 'self', 3.4, 0.28, CHAR)] },
-    onHit: { stamps: [upright('asterisk', 'self', 0.25, 0.7, 2.2, CHAR)] },
-    pack: { release: { stamps: [upright('burst', 'self', 0.35, 0.18, 1, OCHRE)] } },
-  },
-  // The pack leaps as the order lands, so the ring is drawn with it.
-  pounce: {
-    release: {
-      stamps: [flat('ring', 'aim', 1.4, 0.5, CHAR)],
-      scatter: dustUp('aim', 5),
-    },
-    pack: { wind: { stamps: [line('dots', 0, 0.06, UNTIL_RELEASE, OCHRE)] } },
-    shake: 0.1,
-  },
   heel: {
     wind: { stamps: [more(flat('ring', 'self', 1, UNTIL_RELEASE, CHAR), { grow: -0.5 })] },
     release: { stamps: [flat('ring', 'self', 1.4, 0.6, OCHRE)] },
     pack: { home: true, release: { stamps: [tug, flat('ring', 'self', 0.8, 0.6, OCHRE)] } },
   },
-  redraw: {
-    wind: { stamps: [flat('scrawl', 'self', 1, UNTIL_RELEASE, ASH)] },
-    release: { stamps: [] },
-    pack: {
-      release: { stamps: [flat('ring', 'self', 0.8, 0.6, LEAFY), upright('heal', 'self', 0.14, 0.7, 1, LEAFY)] },
-    },
-  },
-  scamper: {
-    release: {
-      stamps: [
-        line('links', 0, 0.08, 0.3, CHAR),
-        flat('ripple', 'aim', 1.6, 0.4, CHAR),
-        ...scamperTicks('self'),
-        ...scamperTicks('aim'),
-      ],
-    },
-  },
-  bound,
-  // Stampede: the stun lands with the pack.
-  'bound:a': {
-    ...bound,
-    impact: boundLand([more(flat('shock', 'aim', 2.2, 0.4, CHAR), { t: 500 })]),
-    onHit: { stamps: [foeStar(0.9, WHITE)] },
-    lands: 500,
-  },
-  // The pawprints on the Tamer's own hero rush in with the wind-up (resource-fx.ts).
-  bold_strokes: {
-    wind: { stamps: [more(flat('ring', 'self', 1.2, UNTIL_RELEASE, OCHRE), { grow: -1 })] },
-    release: { stamps: [] },
-    pack: { release: { stamps: [held(under('ring', 0.9, 8, CHAR))] } },
-  },
-  crowded_margin: {
-    wind: { stamps: [flat('scrawl', 'self', 1.6, UNTIL_RELEASE, OCHRE)] },
-    release: { stamps: [flat('shock', 'self', 2.5, 0.5, MUSTARD)] },
-    pack: { release: { stamps: [], scatter: scatter('spark', 'self', 3, GOLD, 0.4, 2, 1.4, 3, 0.14, 0.6) } },
-  },
-  // One companion, drawn great.
-  great_sketch: {
-    release: { stamps: [] },
-    pack: {
-      solo: true,
-      wind: { stamps: [flat('sigil', 'self', 1.6, UNTIL_RELEASE, CHAR)] },
-      release: { stamps: [more(flat('shock', 'self', 2, 0.5, CHAR), { light: true })] },
-    },
-    shake: 0.15,
-  },
+  // The Tamer's branch skills: tamer-*-recipes.ts.
+  ...TAMER_RECIPES,
   // Glossator
   inkflick: {
     wind: beadWind,
@@ -1445,17 +1471,18 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     release: { stamps: [bead] },
     impact: { stamps: [more(blotted(0.7, 2), { alpha: 0.6 })], scatter: drops(3, INDIGO) },
   },
-  nibstroke: { wind: nibWind, release: { stamps: nibArcs(1.7, 0.2) }, onHit: nibHit },
+  nibstroke: { wind: nibWind, release: { stamps: nibArcs(1.7, 0.2, RED) }, onHit: nibHit },
   'nibstroke:a': {
     wind: nibWind,
-    release: { stamps: nibArcs(1.7, 0.2) },
+    release: { stamps: nibArcs(1.7, 0.2, RED) },
     onHit: { stamps: [upright('asterisk', 'self', 0.3, 0.5, 1.1, RED)] },
   },
-  'nibstroke:b': { wind: nibWind, release: { stamps: nibArcs(2.6, 0.24) }, onHit: nibHit },
+  'nibstroke:b': { wind: nibWind, release: { stamps: nibArcs(2.6, 0.24, RED) }, onHit: nibHit },
   rubric: {
     wind: redBead,
     release: { stamps: [redStreak] },
-    impact: { stamps: [redBurst] },
+    // The red drop, where it lands.
+    impact: { stamps: [blotted(0.6, 0.6, RED)], scatter: drops(3, RED) },
     onHit: { stamps: [], scatter: scatter('spark', 'self', 3, FLAME, 0.3, 1.8, 1.4, 3, 0.1, 0.3) },
   },
   // Red Spill.
@@ -1477,6 +1504,21 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     { stamps: [flat('ripple', 'self', 0.6, 0.3, INDIGO)], from: 400, to: 5400, every: 500 },
   ),
   write_word: written(0.9, []),
+  // A mending Word: a pen mark at the aim and a ripple where it is written. The Word itself is gloss-blank.ts's (the
+  // others') or resource-fx.ts's (the hero's), so no held word is drawn here.
+  word_mending: {
+    wind: { stamps: [flat('mark', 'aim', 0.6, UNTIL_RELEASE, GREEN)] },
+    release: { stamps: [flat('ripple', 'aim', 2.4, 0.5, GREEN)] },
+  },
+  // Stand By You: the dots close in on the figure as it is wound up, and at the release a ring and paper bits. The
+  // ring that holds is gloss-blank.ts's stetring.
+  stet_other: {
+    wind: { stamps: [line('dots', 1.4, 0.1, UNTIL_RELEASE, GREEN)] },
+    release: {
+      stamps: [more(under('ring', 1, 0.5, GREEN), { grow: -0.4 })],
+      scatter: scatter('bit', 'self', 4, WHITE, 0.6, 2.6, 0.2, 0, 0.1, 0.5),
+    },
+  },
   // Bold Type.
   'write_word:a': written(1.3, []),
   // Living Word: the tripwire is drawn as it is written.
@@ -1494,6 +1536,12 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
   circle: circled([circleRing]),
   // Ring Twice: the second ring is at the fork's radius.
   'circle:a': circled([circleRing, more(held(flat('loop', 'aim', 5, 9, RED)), { t: 150 })]),
+  // Hand It Back: a red stroke along the dash, and the stamp where it ends.
+  hand_back: {
+    wind: { stamps: [line('dots', 7, 0.1, UNTIL_RELEASE, RED)] },
+    release: { stamps: [line('strike', 7, 0.2, 0.6, RED)] },
+    impact: { stamps: [flat('burst', 'aim', 0.6, 0.2, RED)] },
+  },
   redline: {
     wind: { stamps: [upright('caret', 'aim', 0.2, UNTIL_RELEASE, 2.2, RED)] },
     release: { stamps: [flat('underline', 'aim', 0.8, 0.5, RED)] },
@@ -1501,15 +1549,26 @@ export const SKILL_FX: Record<string, SkillFxRecipe> = {
     onHit: { stamps: [upright('caret', 'self', 0.25, 0.7, 2.2, RED)] },
   },
   // The Words themselves flare and burst (resource-fx.ts).
-  read_aloud: { release: { stamps: [flat('ripple', 'self', 6, 0.45, INDIGO)] } },
+  read_aloud: {
+    release: { stamps: [flat('ripple', 'self', 6, 0.45, INDIGO), upright('sheet', 'self', 0.8, 0.5, 1, WHITE)] },
+  },
   draft_sword: draft,
   draft_archer: draft,
   first_draft: {
-    wind: { stamps: [flat('scrawl', 'self', 2.2, UNTIL_RELEASE, ASH)] },
+    wind: { stamps: [flat('scrawl', 'self', 2.2, UNTIL_RELEASE, GRAPHITE)] },
     release: {
-      stamps: [flat('shock', 'self', 2.5, 0.4, ASH)],
-      scatter: scatter('bit', 'self', 10, ASH, 2, 2, 1.6, 3, 0.12, 0.7),
+      stamps: [flat('dashring', 'self', 2.5, 0.9, BLUEPRINT)],
+      scatter: scatter('bit', 'self', 10, GRAPHITE, 2, 2, 1.6, 3, 0.12, 0.7),
     },
+  },
+  // Form Up: a blueprint ruled line flashes ahead, where the Wall is ruled.
+  form_up: {
+    wind: { stamps: [line('dots', 6, 0.08, UNTIL_RELEASE, BLUEPRINT)] },
+    release: { stamps: [line('laser', 10, 0.12, 0.3, BLUEPRINT)] },
+  },
+  // Rub Out: the eraser's crumbs at the caster, and no shock (the sweep is gloss-guard.ts's).
+  rub_out: {
+    release: { stamps: [], scatter: scatter('bit', 'self', 5, GRAPHITE, 0.6, 1.4, 1.2, 3, 0.1, 0.6) },
   },
   palimpsest: palimpsest(INDIGO, RED),
   // Overwritten.
@@ -1822,6 +1881,7 @@ function paintMark(fx: PencilFx, c: SkillCastFx, s: Stamp, wind: boolean): void 
     // The rotation that turns a mark's own +y toward the aim.
     o.rot = s.shape === 'word' ? (s.rot ?? 0) : Math.atan2(dirX, dirZ);
     if (half > 0) o.aspect = half / size;
+    if (s.fan !== undefined) o.aspect = 1 + s.fan / 10;
   } else {
     py += s.up;
     if (s.tall !== undefined) o.aspect = s.tall;

@@ -1,0 +1,508 @@
+[
+  {
+    "id": "wall",
+    "class": "warden",
+    "basic": "bash",
+    "first": "shieldwall",
+    "resource_rules": [
+      {
+        "on_hurt": {
+          "per_pct": 1.2
+        }
+      },
+      {
+        "on_soak": {
+          "per_pct": 0.6
+        }
+      },
+      {
+        "decay": {
+          "after": 6,
+          "per_s": 4
+        }
+      },
+      {
+        "on_spend": {
+          "barrier": 0.001,
+          "duration": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "debt_ledger",
+    "class": "warden",
+    "basic": "debt_cut",
+    "first": "reaping",
+    "resource_rules": [
+      {
+        "on_hurt": {
+          "per_pct": 1.2
+        }
+      },
+      {
+        "decay": {
+          "after": 6,
+          "per_s": 4
+        }
+      },
+      {
+        "on_spend": {
+          "barrier": 0.001,
+          "duration": 4
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.3 }
+  },
+  {
+    "id": "cinder_oath",
+    "class": "warden",
+    "basic": "cinderstroke",
+    "first": "pyreline",
+    "resource_rules": [
+      {
+        "on_hurt": {
+          "per_pct": 0.6
+        }
+      },
+      {
+        "decay": {
+          "after": 6,
+          "per_s": 4
+        }
+      },
+      {
+        "on_spend": {
+          "barrier": 0.001,
+          "duration": 4
+        }
+      }
+    ],
+    "pvp": { "taken": 0.95 }
+  },
+  {
+    "id": "kiln",
+    "class": "emberwright",
+    "basic": "cinderling",
+    "first": "flamewreath",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "overheat_hold": {
+          "end_at_hp": 0.3,
+          "burn_step": 0.01,
+          "heal_less": 0.5
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.8 }
+  },
+  {
+    "id": "frost_ink",
+    "class": "emberwright",
+    "basic": "frostshard",
+    "first": "icelance",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 5,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      },
+      {
+        "vent_boost": {
+          "per_point": 0.01,
+          "max": 0.4
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.55, "taken": 0.75 }
+  },
+  {
+    "id": "storm_nib",
+    "class": "emberwright",
+    "basic": "spark",
+    "first": "chainlightning",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2,
+          "per_s": 8,
+          "idle": "cast"
+        }
+      },
+      {
+        "overflow": {
+          "status": "overheat",
+          "seconds": 4,
+          "burn": 0.03
+        }
+      },
+      {
+        "point_crit": {
+          "element": "storm",
+          "per_point": 0.0015
+        }
+      }
+    ],
+    "pvp": { "dealt": 1.4, "taken": 0.7 }
+  },
+  {
+    "id": "sketch_guard",
+    "class": "glossator",
+    "basic": "inkflick",
+    "first": "draft_sword",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      },
+      {
+        "reserve_soldier": {
+          "reserve": 10,
+          "hold_decay": true
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.35, "taken": 0.8 }
+  },
+  {
+    "id": "red_pen",
+    "class": "glossator",
+    "basic": "nibstroke",
+    "first": "rubric",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.4 }
+  },
+  {
+    "id": "blank_page",
+    "class": "glossator",
+    "basic": "inkflick",
+    "first": "write_word",
+    "resource_rules": [
+      {
+        "decay": {
+          "after": 2.5,
+          "per_s": 10,
+          "idle": "cast"
+        }
+      },
+      {
+        "dry_soak": {
+          "per_point": 0.005,
+          "max": 0.5
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.4, "taken": 0.85 }
+  },
+  {
+    "id": "needle",
+    "class": "strider",
+    "basic": "twincut",
+    "first": "shadowfang",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 12
+        }
+      },
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "on_opening": {
+          "amount": 20
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.65 }
+  },
+  {
+    "id": "wind_bow",
+    "class": "strider",
+    "basic": "quickshot",
+    "first": "piercingshot",
+    "resource_rules": [
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "run": {
+          "per_m": 1.8,
+          "max_per_s": 14
+        }
+      },
+      {
+        "basic_run": {
+          "share": 0.85
+        }
+      }
+    ]
+  },
+  {
+    "id": "bramble",
+    "class": "strider",
+    "basic": "thornshot",
+    "first": "venomburst",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 12
+        }
+      },
+      {
+        "unhurt": {
+          "after": 2,
+          "mul": 2
+        }
+      },
+      {
+        "hurt_loss": {
+          "amount": 10
+        }
+      },
+      {
+        "steady": {
+          "above": 0.8,
+          "crit": 0.15,
+          "pierce": 1,
+          "status": "steady"
+        }
+      },
+      {
+        "reserve_trap": {
+          "reserve": 12,
+          "spring_gen": 20,
+          "max": 4
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.7, "taken": 0.8 }
+  },
+  {
+    "id": "pack",
+    "class": "tamer",
+    "basic": "lash",
+    "first": "sketch_finch",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 2
+        }
+      },
+      {
+        "on_pet_hit": {
+          "amount": 2,
+          "icd": 0.2
+        }
+      }
+    ],
+    "effects": [
+      {
+        "param": {
+          "skill": "lash",
+          "key": "callIn",
+          "op": "set",
+          "value": 40
+        }
+      },
+      {
+        "stat": {
+          "stat": "attackSpeed",
+          "value": 0.2
+        }
+      }
+    ],
+    "pvp": { "dealt": 0.85 }
+  },
+  {
+    "id": "great_beast",
+    "class": "tamer",
+    "basic": "lash",
+    "first": "ram",
+    "resource_rules": [
+      {
+        "on_tandem": {
+          "amount": 30
+        }
+      }
+    ],
+    "effects": [
+      {
+        "stat": {
+          "stat": "greatBeast",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "soloPoint",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "petSolo",
+          "value": 0.8
+        }
+      },
+      {
+        "stat": {
+          "stat": "petCleave",
+          "value": 0.6
+        }
+      },
+      {
+        "stat": {
+          "stat": "petLife",
+          "value": 0.3,
+          "more": true
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgBasic",
+          "value": 0.3
+        }
+      },
+      {
+        "stat": {
+          "stat": "attackSpeed",
+          "value": 0.25,
+          "when": "beside_beast"
+        }
+      }
+    ]
+  },
+  {
+    "id": "lead_lash",
+    "class": "tamer",
+    "basic": "lash",
+    "first": "the_lead",
+    "resource_rules": [
+      {
+        "regen": {
+          "per_s": 2
+        }
+      },
+      {
+        "on_pet_hit": {
+          "amount": 2,
+          "icd": 0.2
+        }
+      },
+      {
+        "on_tether_hit": {
+          "amount": 12,
+          "icd": 0.4
+        }
+      }
+    ],
+    "effects": [
+      {
+        "stat": {
+          "stat": "petMost",
+          "value": 1
+        }
+      },
+      {
+        "stat": {
+          "stat": "petSolo",
+          "value": 0.8
+        }
+      },
+      {
+        "stat": {
+          "stat": "petCleave",
+          "value": 0.6
+        }
+      },
+      {
+        "stat": {
+          "stat": "tandem",
+          "value": 0.6
+        }
+      },
+      {
+        "stat": {
+          "stat": "dmgBasic",
+          "value": 0.65
+        }
+      },
+      {
+        "param": {
+          "skill": "lash",
+          "key": "heldMore",
+          "op": "add",
+          "value": 0.5
+        }
+      }
+    ]
+  }
+]

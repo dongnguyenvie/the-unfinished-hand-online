@@ -334,6 +334,270 @@ body.contrast .chat-bubble::after {
   border-width: 2px;
 }
 
+/* Who wrote Debt on the player (debt-ui.tsx). */
+#debts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  justify-self: start;
+  width: fit-content;
+  padding: 4px 12px 5px 8px;
+  border-color: var(--red-ink);
+  pointer-events: none;
+}
+#debts > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  line-height: 1.1;
+}
+#debts svg {
+  height: 18px;
+  fill: none;
+  stroke: var(--red-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+#debts b {
+  min-width: 18px;
+  font-size: 17px;
+  color: var(--red-ink);
+  text-align: center;
+}
+#debts .five svg {
+  stroke-width: 3;
+}
+#debts .ten b {
+  border: 2px solid var(--red-ink);
+  border-radius: 50%;
+}
+#debts .fading {
+  opacity: 0.75;
+}
+#debts .fading svg {
+  stroke-dasharray: 4 3;
+}
+/* A Bramble's waiting doses: violet drops, not tally strokes. */
+#debts.doses {
+  border-color: #6d3b8f;
+}
+#debts .venom svg {
+  fill: #8a55ab;
+  stroke: #3f2153;
+  stroke-width: 1.2;
+}
+#debts .venom b {
+  border-color: #6d3b8f;
+  color: #6d3b8f;
+}
+#debts .venom.fading svg {
+  fill-opacity: 0.4;
+  stroke-dasharray: 2 2;
+}
+
+/* The Emberwright's plate (ember-ui.tsx): what its branch has to be read in a fight. */
+#ember {
+  display: grid;
+  gap: 3px;
+  justify-self: start;
+  width: fit-content;
+  max-width: 226px;
+  padding: 4px 12px 5px 9px;
+  border-color: var(--pen);
+  pointer-events: none;
+}
+#ember h4 {
+  margin: 0;
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 1.1;
+  color: var(--dim);
+}
+#ember p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.15;
+}
+#ember .gain {
+  color: var(--ink);
+}
+#ember .cost {
+  color: var(--dim);
+}
+#ember .kiln,
+#ember .temper,
+#ember .nibs {
+  display: grid;
+  gap: 2px;
+}
+/* The Kiln: a brick of fired clay for each cast that burned. */
+#ember .bricks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+#ember .bricks i {
+  width: 9px;
+  height: 12px;
+  border: 1.4px solid var(--pen);
+  border-radius: 2px 1px 2px 1px;
+  background: #d9753a;
+}
+#ember .bricks b {
+  margin-left: 4px;
+  font-size: 17px;
+  color: #a8481c;
+}
+#ember .kiln.full .gain {
+  color: var(--red-ink);
+  text-decoration: underline;
+}
+#ember .kiln .warn {
+  color: var(--red-ink);
+  animation: low 1.9s ease-in-out infinite;
+}
+/* Frost-Ink: a chalk ring for each change of element it takes. */
+#ember .pips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#ember .pips i {
+  width: 13px;
+  height: 13px;
+  border: 1.8px solid #3f6f8f;
+  border-radius: 50%;
+}
+#ember .pips i.on {
+  background: #a9d3e6;
+}
+#ember .temper.ready .pips i:not(.on) {
+  border-style: dashed;
+  animation: low 0.9s ease-in-out infinite;
+}
+#ember .temper.held .cost {
+  color: var(--red-ink);
+}
+#ember .element {
+  margin-left: 4px;
+  font-size: 13px;
+  line-height: 1;
+  border-bottom: 3px solid;
+}
+#ember .element.fire {
+  border-color: #d9753a;
+}
+#ember .element.frost {
+  border-color: #7fbcd8;
+}
+#ember .element.storm {
+  border-color: #8b6cc4;
+}
+#ember .temper .left,
+#ember .nib {
+  height: 4px;
+  overflow: hidden;
+}
+#ember .temper .left i,
+#ember .nib i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: #7fbcd8;
+}
+#ember .vent {
+  border-bottom: 2px dashed #7fbcd8;
+}
+/* Storm-Nib: the two nibs, their time under them, and whether the line stands between them. */
+#ember .pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#ember .nib {
+  width: 34px;
+  height: 7px;
+  border: 1.4px dashed var(--faint);
+  border-radius: 1px 4px 4px 1px;
+}
+#ember .nib.on {
+  border: 1.4px solid var(--pen);
+}
+#ember .nib i {
+  background: #5b5568;
+}
+#ember .pair.p1 .nib {
+  box-shadow: 0 0 0 1.5px #8b6cc4;
+}
+#ember .pair em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--dim);
+}
+#ember .pair.p1 em {
+  color: #5f3fa0;
+}
+#ember .nibs.steady .gain {
+  color: #5f3fa0;
+}
+
+/* The corrections written on the player (gloss-ui.tsx): under the Debt, the same frame in bright red. */
+#marks {
+  display: grid;
+  gap: 2px;
+  justify-self: start;
+  width: fit-content;
+  padding: 4px 12px 5px 8px;
+  border-color: var(--red-ink);
+  pointer-events: none;
+}
+#marks > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.1;
+}
+#marks svg {
+  height: 18px;
+  width: auto;
+}
+#marks .disc {
+  stroke: var(--red-ink);
+  stroke-width: 1.4;
+}
+#marks .held .disc {
+  fill: var(--red-ink);
+}
+#marks .held path {
+  fill: none;
+  stroke: #f1ebdc;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+#marks .missing .disc {
+  fill: none;
+  stroke: #8a847c;
+  stroke-dasharray: 3 2;
+}
+#marks .missing path {
+  fill: none;
+  stroke: #8a847c;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 2 2;
+  opacity: 0.6;
+}
+#marks span {
+  color: var(--red-ink);
+  font-size: 15px;
+}
+#marks .fading {
+  opacity: 0.75;
+}
+
 /* The party frame (social-ui.tsx PartyFrame, client.md §11.1): on screen whenever the hero is in a party, a party of
    one too. A header (the count, a leader star, an invite badge, the ⋯ of the player's own actions), a row per other
    member, and the hint with Invite while alone. */
@@ -1750,6 +2014,96 @@ body:not(.touch) .hud-left {
   border: 1.2px dashed var(--red-ink);
   border-radius: var(--wobble);
 }
+/* A class with branches (docs/content/class-branches.md): the tree's foldable groups, and the choice's three cards. */
+.tree-group > summary {
+  min-height: 32px;
+  font: 400 22px/1.3 var(--hand);
+  color: var(--red-ink);
+  cursor: pointer;
+}
+.tree-group > summary small {
+  font-size: 15px;
+  color: var(--dim);
+}
+.branch-screen > p {
+  margin: 0;
+  font-size: 17px;
+}
+.branch-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.branch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  background: var(--paper);
+  border: 1.4px solid var(--faint);
+  border-radius: var(--wobble);
+}
+.branch-card.main {
+  border: 2px solid var(--pen);
+  background: #fff6dc;
+}
+.branch-card.second {
+  border: 1.6px dashed var(--pen);
+}
+.branch-card h3,
+.branch-card p {
+  margin: 0;
+}
+.branch-card p {
+  font-size: 16px;
+  line-height: 1.35;
+}
+.branch-card small {
+  font-size: 14px;
+  color: var(--dim);
+}
+.branch-card ul {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.branch-card li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.branch-card li small {
+  display: block;
+}
+.branch-card .ico {
+  width: 36px;
+  height: 36px;
+}
+.branch-confirm {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1.2px dashed var(--faint);
+}
+body.touch .tree-group > summary {
+  min-height: 44px;
+  line-height: 44px;
+}
+body.touch .branch-card .btn {
+  min-height: 44px;
+}
+/* One card under the other where three would be too narrow to read. */
+@media (max-width: 700px) {
+  .branch-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .skill-flow {
   flex: none;
   padding: 4px 8px 6px;
@@ -1844,6 +2198,32 @@ body.touch #hotbar .slot .cost {
   bottom: -5px;
   transform: translateX(-50%);
   border: 1.2px solid var(--pen);
+}
+/* A companion order's badge (the pack out or in, the roster drawn): across the slot's lower edge, above the cost. */
+.slot .order-tag {
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: var(--paper);
+  border: 1.2px solid var(--pen);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.slot .order-tag.is-out {
+  background: #d3e6f2;
+}
+.slot .order-tag.is-in {
+  background: #ffe08f;
+  font-weight: 700;
+}
+body:not(.touch) #hotbar .slot .order-tag {
+  top: auto;
+  bottom: -7px;
 }
 .slot.ready {
   animation: slot-ready 0.5s ease-out;
@@ -2006,6 +2386,36 @@ body.touch #hotbar .slot .cost {
   border: 1.5px solid var(--pen);
   border-radius: var(--wobble);
   padding: 3px 8px 4px;
+}
+.sketch-roster {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  padding: 4px 8px 6px;
+  background: var(--paper);
+  border: 1.2px dashed var(--faint);
+  border-radius: var(--wobble);
+}
+.sketch-roster .picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.sketch-roster select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px solid var(--pen);
+  border-radius: var(--wobble);
+  padding: 2px 4px 3px;
+  text-overflow: ellipsis;
+}
+body.touch .sketch-roster select {
+  min-height: 44px;
 }
 .mmo-signs {
   position: fixed;
@@ -2316,6 +2726,40 @@ body.touch #hotbar .slot .cost {
 }
 .mmo-pet .bar.hp i {
   background: #8cb44e;
+}
+/* A great beast's plate: a companion's green life under its name, a little wider than a hero's. */
+.np.beast .mini {
+  width: 72px;
+}
+.np.beast .mini i {
+  background: #8cb44e;
+}
+/* The pack's stance over the frames, and the one bar of a pack that shares its life. */
+.mmo-pet-stance {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+.mmo-pet-stance.in {
+  font-weight: 700;
+}
+.mmo-pet.pack .who {
+  flex-wrap: wrap;
+}
+.mmo-pet.pack .bar {
+  height: 10px;
+}
+/* The wait of a fallen pack, or of a beast that took the blow, is the news: only the rest of its frame fades. */
+.mmo-member.mmo-pet.pack.away {
+  opacity: 1;
+}
+.mmo-pet.pack.away .who > :first-child,
+.mmo-pet.pack.away .bar {
+  opacity: 0.55;
+}
+.mmo-pet.pack.away .who > .dim {
+  color: var(--ink);
 }
 /* The story companion's frame (companion-ui.tsx) is one button that opens its sheet. */
 #companion {
@@ -3942,6 +4386,97 @@ body.touch #tracker .mmo-tracker-line {
   }
 }
 
+body.touch #debts {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 8px;
+  max-width: 118px;
+  padding: 2px 8px 3px 6px;
+}
+/* As narrow as the Debt's: the target frame stands at the middle of a phone's top edge. */
+body.touch #ember {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 8px;
+  max-width: 118px;
+  gap: 1px;
+  padding: 2px 8px 3px 6px;
+}
+body.touch #ember .pair {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+body.touch #ember .nib {
+  width: 30px;
+}
+body.touch #ember h4 {
+  display: none;
+}
+body.touch #ember p,
+body.touch #ember .pair em,
+body.touch #ember .element {
+  font-size: 12px;
+}
+/* An Emberwright who also owes: the Debt under the own plate. */
+body.touch #ember ~ #debts {
+  top: 124px;
+}
+/* The strokes stand over the writer's head; here the number and the name have the room. */
+body.touch #debts svg {
+  display: none;
+}
+body.touch #debts > div {
+  min-width: 0;
+  gap: 5px;
+  font-size: 13px;
+}
+/* A phone has no room for the row: one drop beside the number says what it counts. */
+body.touch #debts .venom b::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 0 50% 50% 50%;
+  background: #8a55ab;
+  transform: rotate(45deg);
+}
+body.touch #debts span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.touch #debts .fading b {
+  border-bottom: 2px dashed var(--red-ink);
+}
+body.touch #marks {
+  position: absolute;
+  left: calc(196px + var(--sl));
+  top: 58px;
+  max-width: 118px;
+  padding: 2px 8px 3px 6px;
+}
+/* An Emberwright with corrections written on them: under the own plate, and under the Debt there. */
+body.touch #ember ~ #marks {
+  top: 124px;
+}
+body.touch #ember ~ #debts ~ #marks {
+  top: 174px;
+}
+body.touch #marks > div {
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+body.touch #marks svg {
+  height: 14px;
+}
+body.touch #marks span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
 /* Party and pet frames: under the menu row, the tracker after them. */
 body.touch #party,
 body.touch #pets,
@@ -4020,8 +4555,34 @@ body.touch #pets:has(.mmo-pet:not(.empty) ~ .mmo-pet:not(.empty)) .mmo-pet.away 
 body.touch #pets .mmo-pet .bar {
   height: 5px;
 }
+body.touch .mmo-pet-stance {
+  flex: 0 0 100%;
+  font-size: 12px;
+  line-height: 14px;
+}
+body.touch #pets .mmo-pet.pack {
+  flex: 1 0 100%;
+}
+/* The one frame keeps its second line, the names or the wait, on a line of its own that wraps. */
+body.touch #pets .mmo-pet.pack .who {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+body.touch #pets .mmo-pet.pack .who > .dim,
+body.touch #pets .mmo-pet.pack.away .who > .dim {
+  display: block;
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+}
+body.touch #pets .mmo-pet.pack.away > .bar {
+  opacity: 1;
+}
 body.touch #pets .mmo-pet.away > * {
   opacity: 0.55;
+}
+body.touch #pets .mmo-pet.pack.away > .who {
+  opacity: 1;
 }
 /* A free slot says so only while no companion is out, and once. */
 body.touch #pets:has(.mmo-pet:not(.empty)) .mmo-pet.empty,
@@ -4576,7 +5137,7 @@ body.touch .overlay.menu .btn {
     display: contents;
   }
   body.touch.hud-compact #status #pname,
-  body.touch.hud-compact #status .meter > :not(.bar, b) {
+  body.touch.hud-compact #status .meter > :not(.bar, b, .res-signs) {
     display: none;
   }
   body.touch.hud-compact #status .meter {
@@ -5712,7 +6273,7 @@ body.touch .scrim > .panel .mmo-install-done {
     display: contents;
   }
   body.touch.upright #status #pname,
-  body.touch.upright #status .meter > :not(.bar, b) {
+  body.touch.upright #status .meter > :not(.bar, b, .res-signs) {
     display: none;
   }
   body.touch.upright #status .meter {
@@ -6285,8 +6846,8 @@ body.touch .scrim > .panel .mmo-install-done {
 }
 
 /* Upright sheets (client.md §9.5 "Upright", "Sheets"): a sheet is the phone's width, so what sits side by side held
-   sideways stacks here. The skill tree: a compact header (the title and ✕ on the first row, the two tabs as one
-   segmented row with the points as a small badge on the second), the tree on top at the full width in a tighter grid,
+   sideways stacks here. The skill tree: a compact header (the title and ✕ on the first row, the tabs as one
+   segmented row with the points as a small badge on the second, or beside the title where there are three tabs), the tree on top at the full width in a tighter grid,
    and the chosen node's card under it (at most 46 % of the sheet, scrolling on its own, the tree always in view), its
    two buttons on one line and the four bar slots as small buttons with the slot's skill icon. */
 @media (orientation: portrait) {
@@ -6353,6 +6914,27 @@ body.touch .scrim > .panel .mmo-install-done {
     white-space: nowrap;
     font-size: 14px;
     padding-inline: 8px;
+  }
+  /* A class with branches has a third tab, which leaves the points no room beside the tabs: they go up beside the
+     title, and the tabs and the Sage's buttons share the second row. */
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) h2 {
+    grid-column: 1;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) [data-testid='skill-points'] {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) .tabs {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) .btn.small {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
   body.touch.upright .skilltree .tree-layout {
     display: flex;
@@ -6531,6 +7113,24 @@ body.touch .scrim > .panel .mmo-install-done {
   );
   box-shadow: inset -2px 0 0 color-mix(in srgb, var(--res, #4f86b4) 70%, var(--pen));
 }
+/* Wet Ink left idle: the fill dries pale and cracked, its edge broken (gloss-fx.ts). */
+#status .bar.res.dry {
+  border-style: dashed;
+}
+#status .bar.res.dry i {
+  opacity: 0.6;
+  background: repeating-linear-gradient(118deg, var(--res, #4f86b4) 0 3px, transparent 3px 5px);
+}
+/* The Sketch-Guard's soldiers hold ink back from the maximum: the held part hatched at the bar's right end (gloss-guard.ts). */
+#status .bar.res .held {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: repeating-linear-gradient(-45deg, #4a74ad 0 2px, transparent 2px 4px);
+  opacity: 0.85;
+  pointer-events: none;
+}
 #status .bar.res .mark {
   position: absolute;
   top: -1px;
@@ -6563,6 +7163,54 @@ body.touch .scrim > .panel .mmo-install-done {
   #status .bar.res.over {
     animation: none;
   }
+}
+
+/* The signs of a branch's states by the resource bar (mmo.md §15.16): the openings the hero could take now, with their
+   number, and a shot loaded and waiting. On a desktop they hang off the plate's side at the bar's height; on a touch
+   page, where the plate has no room beside it, they sit small on the bar's right end. Nothing else moves for them. */
+#status .meter:has(> .res-signs) {
+  position: relative;
+}
+#status .res-signs {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  display: flex;
+  gap: 4px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+#status .res-signs .sign {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 4px;
+  border: 1.6px solid var(--pen);
+  border-radius: 7px 9px 6px 10px;
+  background: var(--paper);
+  color: var(--pen);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+#status .res-signs .sign .ico {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+body.touch #status .res-signs {
+  left: auto;
+  right: -3px;
+  gap: 2px;
+}
+body.touch #status .res-signs .sign {
+  padding: 0 3px;
+  font-size: 12px;
+}
+body.touch #status .res-signs .sign .ico {
+  width: 15px;
+  height: 15px;
 }
 
 /* Chat and the keyboard (chat-keyboard.ts, client.md §9.5): while the chat field has the focus and a keyboard covers
@@ -6638,4 +7286,14 @@ body.touch.kb-up.kb-compact #chat.open .chat-kb-close {
   min-height: 44px;
   padding: 0 0 2px;
   font-size: 20px;
+}
+
+/* The Tamer's Tandem blow (tamer-fx.ts): the word over the foe both hands hit. */
+.fl.crit.tandem {
+  color: #f0a416;
+  font-size: 27px;
+  font-style: italic;
+}
+body.touch .fl.crit.tandem {
+  font-size: 22px;
 }

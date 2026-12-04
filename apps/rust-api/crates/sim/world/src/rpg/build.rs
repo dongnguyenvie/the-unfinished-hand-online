@@ -8,11 +8,12 @@ use core::ops::Deref;
 use rb_sim_content::ContentDb;
 use rb_sim_content::combat::{ParamOp, SkillDef, TriggerOn, When};
 use rb_sim_content::common::{Element, Rarity, SkillCategory, SkillTag};
-use rb_sim_content::ids::{BoonId, ClassId, ParamId, SkillId, StatusId};
+use rb_sim_content::ids::{BoonId, BranchId, ClassId, ParamId, SkillId, StatusId};
 use rb_sim_content::items::MAX_ITEM_SETS;
 use rb_sim_content::num::Params;
 use rb_sim_rng::Pcg32;
 
+use crate::rpg::branch::Branches;
 use crate::rpg::damage::StatusInstance;
 use crate::rpg::inventory::{EQUIP_SLOT_COUNT, Equipment, Inventory, slots_for};
 use crate::rpg::items::{
@@ -49,6 +50,8 @@ const fn when_bit(when: When) -> u8 {
         When::Injured => 1 << 3,
         When::Barrier => 1 << 4,
         When::ResourceFull => 1 << 5,
+        When::PetsGone => 1 << 6,
+        When::BesideBeast => 1 << 7,
     }
 }
 
@@ -322,6 +325,8 @@ pub struct BuildInput<'a> {
     pub mastery: MasteryAlloc,
     pub equipment: &'a Equipment,
     pub boon: Option<BoonId>,
+    /// The main branch, whose resource rules count.
+    pub main: Option<BranchId>,
     pub statuses: &'a [StatusInstance],
     pub when: WhenState,
 }
@@ -342,6 +347,7 @@ impl<'a> BuildInput<'a> {
             mastery: MasteryAlloc::new(),
             equipment,
             boon: None,
+            main: None,
             statuses: &[],
             when: WhenState::default(),
         }
@@ -361,6 +367,7 @@ pub struct CharacterSheet {
     pub mastery_level: u16,
     pub mastery: MasteryAlloc,
     pub tree: TreeAllocation,
+    pub branches: Branches,
     pub bar: [Option<SkillId>; BAR_SIZE],
     pub inventory: Inventory,
     pub boon: Option<BoonId>,
@@ -385,6 +392,7 @@ impl CharacterSheet {
                 mastery_level: 0,
                 mastery: MasteryAlloc::new(),
                 tree: TreeAllocation::new(),
+                branches: Branches::default(),
                 bar: [None; BAR_SIZE],
                 inventory: Inventory::new(),
                 boon: None,
@@ -446,6 +454,7 @@ impl CharacterSheet {
             mastery_level: 0,
             mastery: MasteryAlloc::new(),
             tree,
+            branches: Branches::default(),
             bar,
             inventory,
             boon: None,
@@ -462,6 +471,7 @@ impl CharacterSheet {
             mastery: self.mastery,
             equipment: &self.inventory.equipment,
             boon: self.boon,
+            main: self.branches.main,
             statuses: &[],
             when: WhenState::default(),
         }
@@ -509,6 +519,15 @@ pub fn gather_effects(db: &ContentDb, tree: &Tree, input: &BuildInput<'_>) -> Ga
                     1.0
                 };
                 out.push(resolved, scale);
+            }
+        }
+    }
+
+    // What the main branch itself brings.
+    if let Some(branch) = input.main.and_then(|b| db.branches.get(b.index())) {
+        for e in &branch.effects {
+            if let Some(resolved) = resolve_effect(db, e, 0.0) {
+                out.push(resolved, 1.0);
             }
         }
     }
@@ -793,7 +812,7 @@ pub fn compile_build_with_tree(db: &ContentDb, tree: &Tree, input: &BuildInput<'
             resource_max: 100.0,
             resource_regen: 0.0,
         },
-        ClassNumbers::from_class,
+        |cls| ClassNumbers::new(cls, db.resource_rules(input.class_id, input.main)),
     );
     let main_weapon = weapon_of(
         db,

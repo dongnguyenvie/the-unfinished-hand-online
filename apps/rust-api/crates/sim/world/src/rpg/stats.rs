@@ -5,13 +5,13 @@
 use core::ops::Deref;
 
 use rb_sim_content::ContentDb;
-use rb_sim_content::combat::ClassDef;
+use rb_sim_content::combat::{ClassDef, ResourceRule, regen_of};
 use rb_sim_content::common::{Attr, Element, SkillTag};
 use rb_sim_content::ids::StatId as ContentStatId;
 use rb_sim_math::powf;
 
 /// Number of real character stats in [`StatId`] (excludes the content pseudo-stat `ranks`).
-pub const STAT_COUNT: usize = 98;
+pub const STAT_COUNT: usize = 119;
 
 /// Character level cap before mastery (`mmo.md` §13.1).
 pub const LEVEL_CAP: u8 = 99;
@@ -159,6 +159,49 @@ pub enum StatId {
     /// Bonded Hand: you and a companion hitting one foe close together lands a Tandem strike of
     /// this weapon share.
     Tandem = 97,
+    /// Unbroken: Barriers add up and do not time out, up to this share of max life.
+    BarrierAdds = 98,
+    /// With `barrierAdds`: the cap in a fight with players.
+    BarrierPvp = 99,
+    /// Life regeneration, life on hit and tonics heal this share less.
+    HealLess = 100,
+    /// What the avatar wrote on a foe within this many metres does not lapse (`tally`).
+    TallyHold = 101,
+    /// When a foe dies, what the avatar wrote on it moves to the nearest foe this near.
+    TallyMove = 102,
+    /// Every Word both mends and strikes at full value, whatever its ink.
+    FullWords = 103,
+    /// Above 0: reading Words reaches only those within this many metres.
+    ReadReach = 104,
+    /// Above 0: `inscribe` Words without a fixed ink take Night, Fire and Iron in turn.
+    WordCycle = 105,
+    /// The avatar never enters Overheat.
+    NeverOverheat = 106,
+    /// Time limit in seconds for an element change to count toward alternating element.
+    AlternateWindow = 107,
+    /// Number of element changes needed to trigger the alternating-element payoff.
+    AlternateTarget = 108,
+    /// Seconds of Freeze applied by the alternating-element payoff.
+    AlternateFreeze = 109,
+    /// Cooldown in seconds between alternating-element payoffs.
+    AlternateIcd = 110,
+    /// Drafted sketch soldiers do not fade with time while this is above 0.
+    SoldiersHold = 111,
+    /// Above 0 the roster shares one life bar; at zero all fall for this many seconds.
+    SharedLife = 112,
+    /// Above 0 the roster is one great beast, of a kind whose summon skill has `greatSize`.
+    GreatBeast = 113,
+    /// A blow that would kill the avatar fells its first companion instead, which is then gone
+    /// this many seconds.
+    BeastInstead = 114,
+    /// A `decay` rule waits this many seconds longer (Frost-Ink's Pendulum).
+    DecayWait = 115,
+    /// Drying ink grows the oldest Word this share faster (`dry_soak`).
+    DrySoak = 116,
+    /// Foes stay open to the avatar this many seconds longer (`openings`).
+    OpenLonger = 117,
+    /// Above 0 the roster holds at most this many companions, whatever opens places.
+    PetMost = 118,
 }
 
 impl StatId {
@@ -261,6 +304,27 @@ impl StatId {
         StatId::CommandThrift,
         StatId::SoloPoint,
         StatId::Tandem,
+        StatId::BarrierAdds,
+        StatId::BarrierPvp,
+        StatId::HealLess,
+        StatId::TallyHold,
+        StatId::TallyMove,
+        StatId::FullWords,
+        StatId::ReadReach,
+        StatId::WordCycle,
+        StatId::NeverOverheat,
+        StatId::AlternateWindow,
+        StatId::AlternateTarget,
+        StatId::AlternateFreeze,
+        StatId::AlternateIcd,
+        StatId::SoldiersHold,
+        StatId::SharedLife,
+        StatId::GreatBeast,
+        StatId::BeastInstead,
+        StatId::DecayWait,
+        StatId::DrySoak,
+        StatId::OpenLonger,
+        StatId::PetMost,
     ];
 
     #[inline]
@@ -368,6 +432,27 @@ impl StatId {
             StatId::CommandThrift => "commandThrift",
             StatId::SoloPoint => "soloPoint",
             StatId::Tandem => "tandem",
+            StatId::BarrierAdds => "barrierAdds",
+            StatId::BarrierPvp => "barrierPvp",
+            StatId::HealLess => "healLess",
+            StatId::TallyHold => "tallyHold",
+            StatId::TallyMove => "tallyMove",
+            StatId::FullWords => "fullWords",
+            StatId::ReadReach => "readReach",
+            StatId::WordCycle => "wordCycle",
+            StatId::NeverOverheat => "neverOverheat",
+            StatId::AlternateWindow => "alternateWindow",
+            StatId::AlternateTarget => "alternateTarget",
+            StatId::AlternateFreeze => "alternateFreeze",
+            StatId::AlternateIcd => "alternateIcd",
+            StatId::SoldiersHold => "soldiersHold",
+            StatId::SharedLife => "sharedLife",
+            StatId::GreatBeast => "greatBeast",
+            StatId::BeastInstead => "beastInstead",
+            StatId::DecayWait => "decayWait",
+            StatId::DrySoak => "drySoak",
+            StatId::OpenLonger => "openLonger",
+            StatId::PetMost => "petMost",
         }
     }
 
@@ -471,6 +556,27 @@ impl StatId {
             "commandThrift" => Some(StatId::CommandThrift),
             "soloPoint" => Some(StatId::SoloPoint),
             "tandem" => Some(StatId::Tandem),
+            "barrierAdds" => Some(StatId::BarrierAdds),
+            "barrierPvp" => Some(StatId::BarrierPvp),
+            "healLess" => Some(StatId::HealLess),
+            "tallyHold" => Some(StatId::TallyHold),
+            "tallyMove" => Some(StatId::TallyMove),
+            "fullWords" => Some(StatId::FullWords),
+            "readReach" => Some(StatId::ReadReach),
+            "wordCycle" => Some(StatId::WordCycle),
+            "neverOverheat" => Some(StatId::NeverOverheat),
+            "alternateWindow" => Some(StatId::AlternateWindow),
+            "alternateTarget" => Some(StatId::AlternateTarget),
+            "alternateFreeze" => Some(StatId::AlternateFreeze),
+            "alternateIcd" => Some(StatId::AlternateIcd),
+            "soldiersHold" => Some(StatId::SoldiersHold),
+            "sharedLife" => Some(StatId::SharedLife),
+            "greatBeast" => Some(StatId::GreatBeast),
+            "beastInstead" => Some(StatId::BeastInstead),
+            "decayWait" => Some(StatId::DecayWait),
+            "drySoak" => Some(StatId::DrySoak),
+            "openLonger" => Some(StatId::OpenLonger),
+            "petMost" => Some(StatId::PetMost),
             _ => None,
         }
     }
@@ -827,12 +933,19 @@ pub struct ClassNumbers {
 
 impl ClassNumbers {
     #[inline]
-    pub fn from_class(cls: &ClassDef) -> Self {
+    /// `rules`: the character's resource rules (`ContentDb::resource_rules`).
+    pub fn new(cls: &ClassDef, rules: &[ResourceRule]) -> Self {
         Self {
             primary: cls.primary,
             resource_max: cls.resource.max,
-            resource_regen: cls.resource.regen(),
+            resource_regen: regen_of(rules),
         }
+    }
+
+    /// The numbers of a character without a main branch.
+    #[inline]
+    pub fn from_class(cls: &ClassDef) -> Self {
+        Self::new(cls, &cls.resource.rules)
     }
 }
 

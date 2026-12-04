@@ -3,11 +3,13 @@
 import { content } from '@repo/contract';
 
 import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
-
-const PEN = '#623c1e';
-const PAPER = '#f1ebdc';
-const RED = '#d64634';
-const INK = '#4a4d94';
+import { FROST_ICONS } from './frost-icons';
+import { GLOSS_BRANCH_COLORS, GLOSS_ICONS } from './gloss-icons';
+import { INK, PAPER, PEN, RED, type IconSet } from './icon-ink';
+import { KILN_ICONS } from './kiln-icons';
+import { NIB_ICONS } from './nib-icons';
+import { STRIDER_ICONS } from './strider-icons';
+import { TAMER_BRANCH_COLORS, TAMER_ICONS } from './tamer-icons';
 
 const ELEMENTS = [
   ELEMENT_PENCIL.physical,
@@ -18,7 +20,11 @@ const ELEMENTS = [
   ELEMENT_PENCIL.shadow,
 ] as const;
 
-const OWN: Record<string, (c: string) => string> = {
+const OWN: IconSet = {
+  // The Emberwright's branches.
+  ...KILN_ICONS,
+  ...FROST_ICONS,
+  ...NIB_ICONS,
   // Warden
   brandblade: (c) =>
     `<path d="M9 31L28 9l5-2-1 6-20 21z" fill="${c}"/><path d="M7 26l8 8"/><path d="M27 22c5 3 7 7 4 10-4 3-9 0-6-5 1 2 2 2 2 0 0-2-1-3 0-5z" fill="${RED}"/>`,
@@ -30,6 +36,37 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M5 12h10v20L10 35l-5-3zM25 12h10v20l-5 3-5-3z" fill="${c}"/><path d="M14 7h12v24l-6 4-6-4z" fill="${c}"/><path d="M20 11v20M15 18h10" stroke-width="1.4"/>`,
   chainhook: (c) =>
     `<ellipse cx="9" cy="10" rx="4" ry="3" transform="rotate(40 9 10)"/><ellipse cx="15" cy="16" rx="4" ry="3" transform="rotate(40 15 16)"/><ellipse cx="21" cy="21" rx="4" ry="3" transform="rotate(40 21 21)"/><path d="M24 24l6 5c4 3 7-3 3-6M30 29c-2 5-9 6-10 1" stroke="${c}" stroke-width="3.6"/><path d="M24 24l6 5c4 3 7-3 3-6M30 29c-2 5-9 6-10 1"/>`,
+  // The Warden's branches (class-branches.md): boards and chalk, red tally strokes, fire on the ground. The new skills
+  // and passives are named by their content key, so a row needs no icon name of its own.
+  keep_door: (c) =>
+    `<path d="M8 34V9c4-5 20-5 24 0v25z" fill="${c}"/><path d="M16 6v28M24 6v28M8 14h24M8 28h24" stroke-width="1.5"/><path d="M9 27L31 15" stroke="${PAPER}" stroke-width="5"/><path d="M9 27L31 15M9 24L31 12M9 30L31 18" stroke-width="1.2"/>`,
+  debt_cut: () =>
+    `<path d="M7 5h26v30H7z" fill="${PAPER}"/><path d="M12 10v19M18 10v19M24 10v19M30 10v19" stroke="${RED}" stroke-width="3"/><path d="M5 30L36 9" stroke="${RED}" stroke-width="3.4"/><path d="M5 30L36 9" stroke-width="1"/>`,
+  call_in: (c) =>
+    `<path d="M4 13h17M2 20h17M6 27h15" stroke="${RED}" stroke-width="2.4"/><path d="M20 8h14v24H20z" fill="${PAPER}"/><path d="M24 13v8M27 13v8M30 13v8M23 25h8" stroke-width="1.5"/><path d="M14 35l22-30" stroke="${RED}" stroke-width="4"/><path d="M36 5l-1 8-5-4z" fill="${c}"/>`,
+  page_ripper: () =>
+    `<path d="M5 4h13l-3 6 4 5-5 6 4 5-4 5 2 5H5z" fill="${PAPER}"/><path d="M23 4h12v32H21l2-5-4-5 4-5-4-6 4-5z" fill="${PAPER}"/><path d="M8 11h6M8 17h7M8 23h5M8 29h6M27 11h5M27 17h5M27 23h5M27 29h5" stroke-width="1.3"/><path d="M3 31L37 10" stroke="${RED}" stroke-width="3.4"/>`,
+  take_fire: (c) =>
+    `<path d="M4 36h32" stroke-dasharray="5 3" stroke-width="2.4"/><path d="M8 33c-3-5 2-7 2-12 4 4 4 8 2 12zM29 33c-2-5 3-7 3-12 4 4 3 9 1 12z" fill="${c}"/><path d="M20 35V15M14 20l6-8 6 8" stroke-width="2.6"/><path d="M20 13c-5-3-4-8 0-11 4 3 5 8 0 11z" fill="${RED}"/>`,
+  wall_mortar: (c) =>
+    `<path d="M4 12h32v22H4z" fill="${c}"/><path d="M4 19h32M4 27h32M14 12v7M26 12v7M9 19v8M20 19v8M31 19v8M14 27v7M26 27v7" stroke-width="1.6"/><path d="M20 2v12M14 8h12" stroke="${RED}" stroke-width="3.4"/>`,
+  wall_echo: (c) =>
+    `<path d="M9 5h12l-4 9 5 7-5 14C10 31 7 25 7 18V8z" fill="${c}"/><path d="M24 12c5 5 5 13 0 18M30 8c7 8 7 18 0 26" stroke-width="2"/>`,
+  ledger_ink: () =>
+    `<path d="M10 15h20v18c0 3-20 3-20 0z" fill="${PAPER}"/><path d="M10 23h20v10c0 3-20 3-20 0z" fill="${RED}"/><path d="M14 15V9h12v6"/><path d="M28 12l8-9" stroke-width="3"/><path d="M15 27v5M20 27v5M25 27v5" stroke="${PAPER}" stroke-width="2"/>`,
+  ledger_swift: (c) =>
+    `<path d="M14 6h20v26H14z" fill="${PAPER}"/><path d="M20 12v9M25 12v9M30 12v9M18 24l14-13" stroke="${RED}" stroke-width="2.4"/><path d="M2 12h9M4 19h7M2 26h9" stroke="${c}" stroke-width="3"/><path d="M2 12h9M4 19h7M2 26h9" stroke-width="1"/>`,
+  cinder_reach: (c) =>
+    `<path d="M4 25h32" stroke-width="2.4"/><path d="M12 24c-3-6 3-8 2-14 5 4 5 9 3 14zM23 24c-3-6 3-8 2-14 5 4 5 9 3 14z" fill="${c}"/><path d="M4 33h32M8 29l-5 4 5 4M32 29l5 4-5 4" stroke="${RED}" stroke-width="2"/>`,
+  cinder_stoke: (c) =>
+    `<path d="M5 20c4-10 10-14 18-15-4 4-4 8 2 9-5 1-5 5 1 7-8 0-9 6-1 12C14 33 7 29 5 20z" fill="${c}"/><path d="M28 12h8M30 20h8M28 28h8" stroke="${RED}" stroke-width="2.4"/>`,
+  // The three branches.
+  branch_wall: (c) =>
+    `<path d="M6 35V12h5V7h5v5h8V7h5v5h5v23z" fill="${c}"/><path d="M16 35V24c0-5 8-5 8 0v11M6 19h28" stroke-width="1.8"/>`,
+  branch_ledger: () =>
+    `<path d="M6 7c5-3 10-3 14 0 4-3 9-3 14 0v26c-5-3-10-3-14 0-4-3-9-3-14 0z" fill="${PAPER}"/><path d="M20 7v26"/><path d="M9 13v12M12 13v12M15 13v12M8 22l9-7M24 13v12M27 13v12" stroke="${RED}" stroke-width="2"/>`,
+  branch_cinder: (c) =>
+    `<path d="M3 34h34" stroke-width="3"/><path d="M20 32c-9-3-9-12-3-17 1 4 3 5 4 5 2-6 0-10-3-16 10 4 15 13 11 21-2 4-5 7-9 7z" fill="${c}"/><path d="M6 33c-2-4 2-6 2-10 4 4 4 7 2 10zM31 33c-1-4 3-6 3-10 3 4 3 7 1 10z" fill="${RED}"/>`,
   // Emberwright
   ember: (c) =>
     `<path d="M24 30c-6 0-9-4-7-9 1-3 5-5 4-10 5 3 9 8 9 12 0 4-2 7-6 7z" fill="${c}"/><circle cx="10" cy="31" r="2.4" fill="${RED}"/><circle cx="7" cy="22" r="1.6" fill="${c}"/><path d="M14 36l2-3" stroke-width="1.4"/>`,
@@ -128,7 +165,17 @@ const OWN: Record<string, (c: string) => string> = {
     `<path d="M8 5h24v30H8z" fill="${PAPER}"/><circle cx="14" cy="14" r="3" fill="${c}"/><circle cx="26" cy="14" r="3" fill="${c}"/><circle cx="20" cy="23" r="3.6" fill="${c}"/><path d="M14 17v10M26 17v10M20 27v6" stroke-width="1.8"/><path d="M4 38l32-34" stroke="${RED}" stroke-width="2.2" stroke-dasharray="6 3"/>`,
   redpen: (c) =>
     `<path d="M11 29L28 6l6 5-17 23-8 3z" fill="${RED}"/><path d="M24 11l6 5M11 29l6 5" stroke-width="1.4"/><path d="M4 36c6-4 9 3 15-1s9 1 15-2" stroke="${c}" stroke-width="2.4"/>`,
+  // The Glossator's branches; a key that is one of those above is theirs.
+  ...GLOSS_ICONS,
+  // The Tamer's branches.
+  ...TAMER_ICONS,
+  ...STRIDER_ICONS,
 };
+
+/** The one Sketch button (companion orders): a pencil drawing a paw. */
+export const SKETCH_ICON = iconFrame(
+  `<path d="M5 27l3-9L21 5l7 7-13 13z" fill="#e2bc82"/><path d="M18 8l7 7M8 18l7 7" stroke-width="1.4"/><path d="M5 27l4-3" stroke-width="3"/><path d="M20 33c0-5 3-7 7-7s7 2 7 7c0 3-3 4-7 3-4 1-7 0-7-3z" fill="${INK}"/><circle cx="20" cy="25" r="2.4" fill="${INK}"/><circle cx="26" cy="21" r="2.4" fill="${INK}"/><circle cx="33" cy="24" r="2.4" fill="${INK}"/>`,
+);
 
 /** The icon content names `name`: one of ours, else the reference's. */
 export function namedIcon(name: string, color: string): string {
@@ -140,8 +187,32 @@ export function namedIcon(name: string, color: string): string {
 export const skillColor = (skill: number): string =>
   ELEMENTS[content.SKILL_INFO[skill]?.[1] ?? 0] ?? ELEMENT_PENCIL.physical;
 
+/** The icon of a content row: ours under its own key, else the one it names. */
+export function rowIcon(key: string | undefined, name: string, color: string): string {
+  return namedIcon(key !== undefined && OWN[key] ? key : name, color);
+}
+
 /** The icon of a skill row, filled with its element's pencil. */
 export function skillIcon(skill: number): string {
   const info = content.SKILL_INFO[skill];
-  return namedIcon(info?.[0] ?? 'slash', skillColor(skill));
+  return rowIcon(content.SKILL_KEYS[skill], info?.[0] ?? 'slash', skillColor(skill));
+}
+
+/** The pencil a branch's own icon is filled with, for those that are of an element. */
+const BRANCH_PENCIL: Readonly<Record<string, string>> = {
+  branch_cinder: ELEMENT_PENCIL.fire,
+  branch_kiln: ELEMENT_PENCIL.fire,
+  branch_frost: ELEMENT_PENCIL.frost,
+  branch_nib: ELEMENT_PENCIL.storm,
+};
+
+/** The icon of a class branch by its content key, or '' for one without. */
+export function branchIcon(key: string): string {
+  const name = Object.keys(OWN).find((n) => n.startsWith('branch_') && key.includes(n.slice('branch_'.length)));
+  return name
+    ? namedIcon(
+        name,
+        GLOSS_BRANCH_COLORS[name] ?? TAMER_BRANCH_COLORS[name] ?? BRANCH_PENCIL[name] ?? ELEMENT_PENCIL.physical,
+      )
+    : '';
 }

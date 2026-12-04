@@ -35,10 +35,10 @@ export async function level(p, ms) {
 }
 
 /**
- * A monster beside the hero; resolves with its probe row: of those new to the view, the nearest (a dungeon's own
- * monsters may come into view at the same time).
+ * A monster beside the hero (`within` metres); resolves with its probe row: of those new to the view, the nearest (a
+ * dungeon's own monsters may come into view at the same time).
  */
-export async function spawn(c, p, fields) {
+export async function spawn(c, p, fields, { within = 8 } = {}) {
   // A slot is reused: only with its generation does it name one monster.
   const id = (m) => `${m.slot}:${m.gen}`;
   const before = new Set((await p.probe()).mobs.map(id));
@@ -46,7 +46,7 @@ export async function spawn(c, p, fields) {
   return untilTrue('the spawned monster in view', async () => {
     const at = await p.probe();
     const far = (m) => Math.hypot(m.x - at.x, m.z - at.z);
-    const fresh = at.mobs.filter((m) => m.kind === 'monster' && !before.has(id(m)) && far(m) < 8);
+    const fresh = at.mobs.filter((m) => m.kind === 'monster' && !before.has(id(m)) && far(m) < within);
     return fresh.sort((a, b) => far(a) - far(b))[0] ?? null;
   });
 }

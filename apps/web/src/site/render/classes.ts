@@ -1,7 +1,7 @@
 // The classes page: every class from content/classes.json with its text, resource, weapons, first skills, ultimates
 // and its whole skill tree (content/skills.json), and a picture of a geared hero of that class.
 import { fillSkillParams } from '../../shared/skill-params.ts';
-import type { ClassDef, SkillDef } from '../build/data.ts';
+import type { BranchDef, ClassDef, SkillDef } from '../build/data.ts';
 import { esc, fill, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
 
@@ -22,6 +22,26 @@ function skillLine(c: Ctx, s: SkillDef): string {
   return `<li><strong>${esc(c.ct(`skill.${s.id}.name`))}</strong> ${esc(desc)}</li>`;
 }
 
+/** Skills under their group's name, in the tree's order. */
+function grouped(c: Ctx, skills: SkillDef[]): string {
+  return CATEGORIES.map((cat) => {
+    const group = skills.filter((s) => s.category === cat);
+    if (!group.length) return '';
+    return `<h4>${esc(c.ct(`cluster.${cat}.name`))}</h4><ul class="skills">${group.map((s) => skillLine(c, s)).join('')}</ul>`;
+  }).join('');
+}
+
+/** A class's branches with their lines; nothing for a class without any. */
+function branchList(c: Ctx, branches: BranchDef[]): string {
+  if (!branches.length) return '';
+  const rows = branches.map(
+    (b) => `<li><strong>${esc(c.ct(`branch.${b.id}.name`))}</strong> ${esc(c.ct(`branch.${b.id}.line`))}</li>`,
+  );
+  return `<h3>${esc(c.s.classes.branches)}</h3>
+    <p>${prose(c.s.classes.branchesNote)}</p>
+    <ul class="skills">${rows.join('')}</ul>`;
+}
+
 function classCard(c: Ctx, cls: ClassDef): string {
   const t = c.s.classes;
   const name = c.ct(`class.${cls.id}.name`);
@@ -36,11 +56,20 @@ function classCard(c: Ctx, cls: ClassDef): string {
     [t.starts, cls.start.map((id) => c.ct(`skill.${id}.name`)).join(', ')],
   ];
   const ultimates = skills.filter((s) => s.category === 'ultimate');
-  const tree = CATEGORIES.map((cat) => {
-    const group = skills.filter((s) => s.category === cat);
-    if (!group.length) return '';
-    return `<h4>${esc(c.ct(`cluster.${cat}.name`))}</h4><ul class="skills">${group.map((s) => skillLine(c, s)).join('')}</ul>`;
-  });
+  const branches = c.data.branches.filter((b) => b.class === cls.id);
+  const trunk = skills.filter((s) => !s.branch);
+  const tree = branches.length
+    ? [
+        `<h3>${esc(t.trunk)}</h3>${grouped(c, trunk)}`,
+        ...branches.map(
+          (b) =>
+            `<h3>${esc(c.ct(`branch.${b.id}.name`))}</h3>${grouped(
+              c,
+              skills.filter((s) => s.branch === b.id),
+            )}`,
+        ),
+      ]
+    : [grouped(c, trunk)];
   const locked = LOCKED_CLASSES.has(cls.id);
   return `<article class="plate class-card${locked ? ' locked' : ''}" id="${cls.id}" aria-labelledby="${cls.id}-name">
   <figure class="class-pic">${pic(c, `class-${cls.id}`, fill(c.s.alt.class, { name }))}</figure>
@@ -50,6 +79,7 @@ function classCard(c: Ctx, cls: ClassDef): string {
     ${locked ? `<p class="note">${prose(t.locked)}</p>` : ''}
     <p>${esc(c.ct(`class.${cls.id}.about`))}</p>
     <dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+    ${branchList(c, branches)}
     <h3>${esc(t.signature)}</h3>
     <ul class="skills">${ultimates.map((s) => skillLine(c, s)).join('')}</ul>
     <details class="tree">

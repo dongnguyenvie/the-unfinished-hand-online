@@ -26,8 +26,8 @@ use serde::ser::SerializeSeq;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use combat::{
-    BoonDef, ClassDef, ClusterDef, CompanionDef, KeyPassiveDef, ParamDef, PassiveDef, PetDef,
-    SkillDef, StatDef, StatusDef,
+    BoonDef, BranchDef, ClassDef, ClusterDef, CompanionDef, KeyPassiveDef, ParamDef, PassiveDef,
+    PetDef, PvpRules, ResourceRule, SkillDef, StatDef, StatusDef,
 };
 use dialogue::DialogueDef;
 use endgame::{BossDef, KeyAffixDef, NemesisRules, RiftRules, WorldTierDef};
@@ -47,7 +47,7 @@ use world::{
 
 /// Bumped when the shape of [`ContentDb`] or of any table changes: an old `content.bin` then
 /// fails to load instead of decoding into the wrong fields.
-pub const CONTENT_FORMAT_VERSION: u32 = 39;
+pub const CONTENT_FORMAT_VERSION: u32 = 47;
 
 /// The first four bytes of `content.bin`.
 pub const MAGIC: [u8; 4] = *b"RBCT";
@@ -78,6 +78,7 @@ keyed!(
     SkillDef,
     PassiveDef,
     KeyPassiveDef,
+    BranchDef,
     StatusDef,
     BoonDef,
     ItemBaseDef,
@@ -225,6 +226,8 @@ pub struct ContentDb {
     pub skills: Table<SkillDef>,
     pub passives: Table<PassiveDef>,
     pub key_passives: Table<KeyPassiveDef>,
+    /// Class branches (`docs/content/class-branches.md`); a class without rows has none.
+    pub branches: Table<BranchDef>,
     pub statuses: Table<StatusDef>,
     pub boons: Table<BoonDef>,
     pub item_bases: Table<ItemBaseDef>,
@@ -286,6 +289,26 @@ pub struct ContentDb {
     pub nemesis: NemesisRules,
     /// The ink flood.
     pub ink_flood: InkFloodRules,
+    /// The scales and switches of fights between players.
+    pub pvp: PvpRules,
+}
+
+impl ContentDb {
+    /// The resource rules of a character: its main branch's own, else its class's.
+    pub fn resource_rules(
+        &self,
+        class: ids::ClassId,
+        main: Option<ids::BranchId>,
+    ) -> &[ResourceRule] {
+        main.and_then(|b| self.branches.get(b.index()))
+            .and_then(|b| b.resource_rules.as_deref())
+            .or_else(|| {
+                self.classes
+                    .get(class.index())
+                    .map(|c| c.resource.rules.as_slice())
+            })
+            .unwrap_or(&[])
+    }
 }
 
 /// What went wrong loading `content.bin`.

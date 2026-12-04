@@ -3,7 +3,7 @@
 // has none of it. It reads the game; it never changes a rule: moves, targets and casts go out as the same zone actions
 // a click sends, and the server's `/debug/*` routes (not this file) do the cheating.
 import type { Signal } from '@preact/signals';
-import type { NetFaultOp } from '@repo/engine';
+import { TALLIES_ON, TALLY_SLOTS, ZONE_EVENT_WORDS, type NetFaultOp } from '@repo/engine';
 import type { MeshFiguresInfo, PencilGraphics, PencilView, RenderProfile } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
@@ -16,6 +16,22 @@ import type { Social } from '../mmo/social';
 import type { DebugEntity, MmoZoneHandle } from '../mmo/mmo-zone';
 
 /** What the boot shell lends the kit; getters, because the zone and the stores change at every transfer. */
+/** One zone event for `zoneEvents`. */
+/** A tally entry for `__debug.tally`: wire id, count, about to lapse, correction bits. */
+export type DebugTally = [number, number, boolean, number?];
+
+export interface DebugZoneEvent {
+  kind: number;
+  flags?: number;
+  actor?: number;
+  other?: number;
+  x: number;
+  z: number;
+  a?: number;
+  b?: number;
+  value?: number;
+}
+
 export interface DebugContext {
   zone(): MmoZoneHandle | null;
   /** A zone's figures are being warmed before it starts (D3D11, issue 168): the hitch log calls it `zone-load`. */
@@ -102,8 +118,9 @@ export interface DebugApi {
   moveTo(x: number, z: number): boolean;
   /** Where a world point (`y`, default 1, above the ground) is on the page in client pixels, -1 off screen: a flow taps there. */
   screenAt(x: number, z: number, y?: number): { sx: number; sy: number };
-  /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. */
-  target(who: number | string): DebugEntity | null;
+  /** Targets an entity by wire slot, or by (part of) its name; `nearest` takes the closest monster. As a click does it
+   * walks up and attacks, unless `pursue` is false. */
+  target(who: number | string, pursue?: boolean): DebugEntity | null;
   /** Presses a hotbar slot (0..7), or the slot whose title contains the text. */
   cast(skill: number | string): boolean;
   /** Clicks an NPC by wire slot or by (part of) its name. */
@@ -165,6 +182,16 @@ export interface DebugApi {
    * in the hero's worn gear. 0 removes them.
    */
   crowd(n: number, geared?: boolean): number;
+  /**
+   * Plays zone events as if the server had sent them: the pictures of what a lone hero cannot have round it (an enemy's
+   * fire line, sixty of them). `kind` is a `ZoneEventKind`, `actor` and `other` wire ids.
+   */
+  zoneEvents(list: DebugZoneEvent[]): number;
+  /**
+   * Draws a tally (mmo.md §15.14) in place of the server's until null: `[wire id, count, fading, kinds]` each, `kinds`
+   * the three correction bits (cut 1, red 2, ring 4).
+   */
+  tally(mine: DebugTally[] | null, onMe?: DebugTally[]): void;
   /** Draws the world at `hour` of the day (0 to 24) for pictures (`pnpm e2e site-shots`); a negative hour unpins. */
   pinHour(hour: number): number;
   /** Sets the camera's pitch (0.2 to 1.35 rad, low is level), distance (7 to 42) and turn (yaw), for pictures. */
@@ -440,9 +467,9 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       h.moveTo(x, z);
       return true;
     },
-    target: (who) => {
+    target: (who, pursue = true) => {
       const e = find(who, who === 'nearest' ? ['monster'] : undefined);
-      if (!e || !hooks()?.target(e.slot, true)) return null;
+      if (!e || !hooks()?.target(e.slot, pursue)) return null;
       return e;
     },
     cast: (skill) => {
@@ -610,6 +637,35 @@ export function installDebugKit(ctx: DebugContext): DebugApi {
       if (!h) return 0;
       const me = h.where();
       return h.crowd(n, me.x, me.z, geared);
+    },
+    zoneEvents: (list) => {
+      const words = new Uint32Array(list.length * ZONE_EVENT_WORDS);
+      const f32 = new Float32Array(words.buffer);
+      list.forEach((e, i) => {
+        const at = i * ZONE_EVENT_WORDS;
+        words[at] = e.kind | ((e.flags ?? 0) << 8);
+        words[at + 1] = ((e.actor ?? 0xffff) | ((e.other ?? 0xffff) << 16)) >>> 0;
+        f32[at + 2] = e.x;
+        f32[at + 3] = e.z;
+        f32[at + 4] = e.a ?? 0;
+        f32[at + 5] = e.b ?? 0;
+        words[at + 6] = (e.value ?? 0) >>> 0;
+      });
+      hooks()?.events(words, list.length);
+      return list.length;
+    },
+    tally: (mine, onMe = []) => {
+      if (!mine) {
+        hooks()?.tally(null);
+        return;
+      }
+      const words = new Uint32Array(1 + TALLY_SLOTS + TALLIES_ON);
+      const word = ([id, count, fading, kinds = 0]: DebugTally): number =>
+        (id | (count << 16) | (kinds << 24) | (fading ? 1 << 31 : 0)) >>> 0;
+      words[0] = mine.length | (onMe.length << 8);
+      mine.forEach((e, i) => (words[1 + i] = word(e)));
+      onMe.forEach((e, i) => (words[1 + TALLY_SLOTS + i] = word(e)));
+      hooks()?.tally(words);
     },
     pinHour: (hour) => {
       hooks()?.pinHour(hour);

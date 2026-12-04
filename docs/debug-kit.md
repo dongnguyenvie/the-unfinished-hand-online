@@ -82,6 +82,7 @@ run: ops are fire and forget over `mmo:gm:<character_id>`, so read the result fr
 | `clearDrops`            |                                                         | the hero's drops off the ground (`pnpm perf:bench`'s boss fight)               |
 | `ageDrops`              |                                                         | the hero's drops are in their last half minute: expiring, their label blinks (issue 306) |
 | `reset`                 |                                                         | level 1, empty bags, no quests, no gold, tier I                                |
+| `build`                 | `build`                                                 | a finished character by name (`BUILDS` in the sim's `systems/debug.rs`): level, branches, skill and stat points, bar, through the rules of play |
 | `warp`                  | `ms` (negative goes back)                               | moves the **room's** world clock: event windows, the game day, `now_ms`        |
 
 Content keys are the ids in `content/` (an unknown key answers `Unknown` in the game log). An op is fire-and-forget:
@@ -92,7 +93,31 @@ room's sim: it does not follow the hero into the next zone, so a flow that fight
 
 **Presets** (each starts with `reset` and ends with `heal`): `fresh`; `ch1-done` (level 10, chapter 1 and 2 quests
 done, 500 gold); `lvl30-geared` (level 30, chapter 2, equipped rare gear, 5 000 gold); `lvl60-tier3` (level 60,
-chapter 3, world tier 3, equipped epic gear, 50 000 gold).
+chapter 3, world tier 3, equipped epic gear, 50 000 gold); `warden-wall`, `warden-ledger`, `warden-cinder`,
+`emberwright-kiln`, `emberwright-frost`, `emberwright-storm`, `strider-needle`, `strider-wind`, `strider-bramble`,
+`glossator-guard`, `glossator-red`, `glossator-blank`, `tamer-pack`, `tamer-beast`, `tamer-lash` (the same hero with the op
+`build` of that name: a level 60 hero of the branch with all its points spent, the key passive, six skills on the bar and,
+for a Tamer, the Sketch button's roster; of another class only the gear and level).
+
+To play one by hand: start a stack that stays up (about 20 s once built). It prints the web and the API address.
+
+```sh
+E2E_ONLY='Level 14' pnpm e2e warden-branches --keep
+```
+
+Open `http://localhost:<web port>/play/?api=http://127.0.0.1:<api port>/v1`, choose to sign in with a code, as `me@example.test`,
+make a Warden and enter the game. Then:
+
+```sh
+API=http://127.0.0.1:<api port>; MAIL=me@example.test
+curl "$API/debug/otp?email=$MAIL"                                  # the sign-in code, after asking for one on the page
+ID=$(curl -s "$API/debug/characters?email=$MAIL" | jq -r '.characters[0].id')
+curl -X POST "$API/debug/characters/$ID/preset/warden-ledger"      # or warden-wall, warden-cinder; again as often as you like
+curl -X POST "$API/debug/characters/$ID/op/teleport" -H 'content-type: application/json' -d '{"x":90,"z":60}'   # out of the town
+curl -X POST "$API/debug/characters/$ID/op/spawn" -H 'content-type: application/json' -d '{"monster":"cragling","level":60,"count":8}'
+```
+
+Afterwards stop `rb_bin_api`, `rb_bin_game` and vite, and remove the two `rbe2e-*` containers it named.
 
 ## `window.__debug` (web, `VITE_DEBUG_TOOLS=1`)
 
@@ -100,11 +125,11 @@ All calls are cheap and safe to repeat; none runs per frame.
 
 | Call                            | Returns / does                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId`, `interpMs` `snapJitterMs` `corrections` `rttMs` `leadMs` `moveSpeed` (the own hero's prediction), `lateSamples` `heldSamples` (remote entities' draw delay, snapshot jitter, samples past the newest snapshot and past the extrapolation cap; also on the F9 overlay), `mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `dead`, net state, `walk` (auto-walk, [client.md §9.6](specs/client.md#96-auto-walk): mode, label, via, points, next, toGate, pin, `ended` `arrived`/`failed`, `follow` `going`/`following`, `followDist`, `resume`, `hops` gates left, `nextZone` behind the gate walked to, `goalZone` the target's, `carried`) |
+| `probe()`                       | the old `__mmo.zone.probe()`: `x, z, tick, ownId`, `interpMs` `snapJitterMs` `corrections` `rttMs` `leadMs` `moveSpeed` (the own hero's prediction), `lateSamples` `heldSamples` (remote entities' draw delay, snapshot jitter, samples past the newest snapshot and past the extrapolation cap; also on the F9 overlay), `mobs` (monsters and players: slot, gen, kind, name, x, z), `npcs` (slot, key, role, def, name, x, z), `target`, `openings` (the wire ids marked as open to the hero), `loadedShot`, `dead`, net state, `walk` (auto-walk, [client.md §9.6](specs/client.md#96-auto-walk): mode, label, via, points, next, toGate, pin, `ended` `arrived`/`failed`, `follow` `going`/`following`, `followDist`, `resume`, `hops` gates left, `nextZone` behind the gate walked to, `goalZone` the target's, `carried`) |
 | `snapshot()`                    | `screen`, `character`, `zone{key,name}`, `hud{level,gold,hp,xp,slots,toast,clock,...}`, `panels`, `economy`, `social`, `endgame`, `probe`, `quests` (slots, done, open, talk, marks, prompt, hint, offers, bounties, cutscene, props: the story objects standing) |
 | `pose(out)`                     | writes six numbers into a `Float64Array`: the drawn hero's `x`, `z`, the camera's `x`, `z`, the corrections and the tick; allocates nothing, for a script that reads every frame |
 | `moveTo(x, z)`                  | walks the hero (the same steering as a canvas click); poll `probe()` for the arrival                              |
-| `target(slot or name or key or 'nearest')` | targets an entity in view; returns it or null                                                         |
+| `target(slot or name or key or 'nearest', pursue)` | targets an entity in view; returns it or null. It walks up and attacks, unless `pursue` is false |
 | `cast(index or title)`          | uses a hotbar slot                                                                                                 |
 | `talk(npc)`, `choose(option)`   | the click on a town NPC; picks a dialogue choice (`[data-dialogue-choice]`) by index or text                        |
 | `openPanel(name \| false)`      | `bag`, `character`, `skills`, `journal`, `shop`, `market`, `tier`, `rift`, `ladder`, `social`, `house`, `pk`, `menu`, `map`, `settings` |
@@ -119,6 +144,8 @@ All calls are cheap and safe to repeat; none runs per frame.
 | `heldCheck(n?)`                  | compares held frames with whole ones: the seventh frame in a row drawn held is drawn again whole and the two canvases compared, up to `n` (30) frames; resolves with `frames`, `tried`, `mean` (a channel's mean difference, 0 to 255), `over8` (the share of pixels more than 8 apart) and `max` |
 | `graphics(mode)`                | switches the Graphics setting (`auto`, `high`, `medium`, `low`) without saving it                                  |
 | `world()`                       | what of the world the last frame drew: ground `patches`, the props' `kinds`, `instances`, `draws` and `triangles`, and the sun's shadow map's builds so far (`shadowBuilds`) |
+| `zoneEvents(list)`              | plays zone events (`{kind, actor, other, x, z, a, b, value}`) as if the server had sent them: an enemy's fire line, sixty of them |
+| `tally(mine, onMe?)`            | draws a tally in place of the server's until `null`: `[wire id, count, fading, kinds]` each, `kinds` the corrections (cut 1, red 2, ring 4; with them the count is 0) |
 | `crowd(n, geared?)`             | `n` client-only figures (avatars of every class and tamer pets) walking round the hero, `geared` in the hero's worn gear; `0` removes them |
 | `minimap(on)`                   | hides or shows the minimap, to measure it                                                                          |
 | `audio(reset?)`                 | what the sound engine did ([audio.md](audio.md)): `status` (`locked` until the first gesture, then the AudioContext state), `mix`, `scape`, `night`, `counts` and `heard` per sound (`heard`: it started a voice; a `skill` is also counted as `skill:<key>`), the last 80 `events` and the mix's `peak` level; `reset` clears them. `snapshot().audio` holds the same |
@@ -157,8 +184,9 @@ E2E_RELEASE=1 pnpm e2e zone-change  # optimized API and game server (a flow that
 ```
 
 Needs Docker, Chrome (`E2E_CHANNEL`, default `chrome`; `E2E_SOFTWARE_GL=1` on a machine without a GPU; `E2E_CHROME_ARGS` adds
-flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 60 Hz cap away), `nvm use`,
-and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
+flags, e.g. `'--disable-gpu-vsync --disable-frame-rate-limit'` to take Chrome's 60 Hz cap away; `E2E_ENTER_MS`, default
+60000, is how long entering the game may take, raised on a Windows machine where a headless page draws its first frame
+late), `nvm use`, and `pnpm generate` once. Without Docker, set `E2E_DATABASE_URL` and `E2E_REDIS_URL` to a Postgres database and a
 Redis of your own, both throwaway: the kit writes test data into them. One run:
 
 0. checks that what `pnpm generate` writes (the contract layout, the content tables, the sim as wasm) is made from the
@@ -233,6 +261,11 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `auth-phone` | the sign-in card and the hero cards on the **production web build**, held sideways at 844x390 and 667x375 (touch), upright at 390x844 (the phone's own layout, no tap before the card) and on a 1280x720 desktop: Sign in, Create account (username, email), the code steps, Forgot password, the realm, create and hero cards; each card measured (fits or scrolls, inputs 16 px, taps 40 px) in a table in the report |
 | `sage-panel` | the Sage's panel (a click on Alder): the three rows, a skill refund through the tree and back, an attribute reset with its confirm, desktop and 390x844, Show the way from the skill tree (a pin on Alder), and from another zone (the guide walk to the nearest sage's zone) |
 | `skill-trees` | one hero per class, all six (Cyborg refused, then unlocked by the kit): K, a point spent by clicks, the class’s mastery boards |
+| `warden-branches` | the Warden's branches (class-branches.md): read at 14, the Wall chosen at 15 by clicks, then the Debt Ledger and the Cinder Oath at the sage, free; with each six slots filled and every skill used on elites; level 30 with Avalanche, a paid change, Page-Ripper, two skills borrowed and a third refused; a reload; the three level 60 presets |
+| `emberwright-branches` | the same flow (`scripts/e2e/lib/class-branches.mjs`) with the Emberwright's rows: the Kiln, Frost-Ink and Storm-Nib, Call the Storm at 30, Deep Freeze after a paid change, two skills borrowed from the Kiln; the three level 60 presets |
+| `strider-branches` | the Strider's branches, the same steps (`scripts/e2e/lib/class-branches.mjs`): the Bramble at 15, the Needle and Wind-Bow at the sage; level 30 with Hundred Arrows, a paid change, Nightfall, two skills borrowed from the Bramble and a third refused; a reload; the three level 60 presets |
+| `glossator-branches` | the same flow with the Glossator's rows: Sketch-Guard at 15, Red-Pen and Blank Page at the sage, every skill used, Palimpsest at 30, a paid change back to Red-Pen with The Red Pen, two skills borrowed and a third refused, a reload, the three level 60 presets |
+| `tamer-branches` | the Tamer's branches (class-branches.md), the steps of `warden-branches` (`lib/class-branches.mjs`, one flow for any class with branches): the Pack with the Sketch button's roster picked on the skill screen, the Great Beast and the Lead-Lash, each used on elites; The Whole String; a paid change and The Great Sketch; two skills borrowed and a third refused; a reload; the three level 60 presets, and each of them on an 844x390 touch screen in Vietnamese |
 | `bounty-board` | the offers at Bram, one taken, hunted and paid, the board posting again, and the board in Vietnamese |
 | `allies`     | Linnet and Dunstan in the cellar: they follow, kill blots while the hero casts nothing, fight the boss and leave |
 | `cutscenes`  | the opening beats by Space, Next and Escape; the hero stands; a beat passing by itself with the camera on its place; Skip in Vietnamese |
@@ -255,6 +288,12 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `transfer-loop` | zone changes in a loop (Hearthmere, Larkmeadow, Kitefield, the smooth-play route) with level 30 fights between, god mode only in the first room so the hero falls now and then; any change over 30 s fails (`LOOP_ROUNDS`, default 8; `LOOP_FIGHT_MS`, default 8000) |
 | `night-look` | the night look (issue 106) in Vietnamese: Hearthmere and a Larkmeadow field at noon, dusk, midnight and dawn (`pinHour`) with Dark nights off (the night drawn light) and on (the full night), the Settings panel with the toggle, a hoarwood dungeon at midnight and noon |
 | `monster-moves` | a monster's moves frame by frame, pictures only: `E2E_MOVES=monster[:rank][:take+take],...` with takes `hit` and `miss` (from 6 m), `near` and `dodge` (beside it), `still` (from afar, unnoticed) and `end` (its death); per take a folder of frames with `frames.json` and a 4x4 strip. `E2E_PHONE=1` is 844x390, `E2E_HUD=1` keeps the HUD and the minimap |
+| `warden-fx` | the Warden's branch mechanics (issue 403), pictures of each: Debt growing, lapsing, collected and on the hero; fire lines laid, crossed, taken up, a stranger's and an enemy's, sixty in view; waves; Keep the Door with a blow caught in its free time; a duel of two heroes; Avalanche. 1280x720, or `E2E_PHONE=1` for 844x390; `E2E_MESHFIGS=0/1`, `E2E_GRAPHICS`, `E2E_ONLY` (a pattern of step names), `E2E_FIELDS`, `E2E_FOE` |
+| `emberwright-fx` | the Emberwright's branches (issue 403), pictures of each: nibs joined, apart and running out; Ruled Bolt with its forks; Back to the Nib; the Living Storm's triangle; the Temper counted and the Freeze; Frost Rule crossed; Hammer-Tap; vented Heat; Crackle Glaze whole and broken; the Kiln's shut door and its Vent; whose nibs are whose, forty in view; a duel; the icons. The settings of `warden-fx` (the stage of both is `scripts/e2e/lib/class-fx.mjs`) |
+| `strider-fx` | the Strider's branches (issue 403), pictures of each: Thread Through and the Needle's other skills, an Opening taken; the Folded Arrow out, hanging and home, Run the Wind, a loaded shot, the legs of a hero that runs one way and shoots another; venom doses, trip cords, traps and Dead End; a stranger's and an enemy's. Same harness and variables as `warden-fx` (`scripts/e2e/lib/class-fx.mjs`); `E2E_ENTER_MS` for a machine where a headless page is slow to its first frame |
+| `glossator-fx` | the Glossator's branch mechanics (issue 403), pictures of each: corrections written, struck through, mixed, copied and on the hero, the final strikes, Blotch puddles; formations, a volley and Rub Out; mending Words, Stand By You, drying ink and other heroes' Words; a duel of two heroes; the skill panel of each branch. Same harness and variables as `warden-fx` (`scripts/e2e/lib/class-fx.mjs`, the class is a parameter) |
+| `tamer-fx` | the Tamer's branch mechanics (issue 403), pictures of each: the pack fanned out, called in, running dry and falling together; the ram, Pointed and Tandem blows, Back to Back's split blows and the beast falling in its Tamer's place (that one and the pack's fall played as events); The Lead slack and taut, Reel In, Set Them On, Whipcrack round a held foe and The Whole String; another Tamer's marks as a stranger's and in a duel; the skill panel of each branch. Same harness and variables as `warden-fx` |
+| `perf-crowd` | a measurement (run `--headed`): ten heroes of the classes with branches on one elite group, one page measured: frames, GPU, CPU and its GPU passes with one hero alone, ten standing, fighting, fighting with the other nine hardly drawing, and at Graphics auto pinned. `E2E_PHONE=1` is 844x390, `PERF_ONLY`, `PERF_MS`, `PERF_PIN` |
 | `hp-bars` | health bars over heroes (issue 110) in Vietnamese: own hero and another player at full and partial health with Settings > Health bars over heroes On and Off, and the Settings panel |
 | `drop-labels` | drop labels (issues 238 and 303), pictures and rules: a pack of tonics, gold and a material out of reach with one counted label each and two items with a label each, labelled at the drop; 8 s later every label has faded; while Alt is held (the mouse on a drop; Settings > Drop labels: Always on; Only when held shows a new drop's label only while Alt is held) they are back; no label for the auto-picked kinds inside the magnet with labels asked for; on a phone the menu's Drop labels row shows and hides them; the hero's own rare and legendary items with a minute left (`ageDrops`) show their label, blinking, once the others have hidden; a 1280x720 page and a phone held upright (390x844) |
 | `drop-beams` | great drops and upgrade glow (issue 192), pictures only: a rare, a legendary and a unique sword dropped beside a hero (beams, minimap marks) and the hero holding a +5 and a +7 sword, at Graphics Low and High, on a 1280x720 page and a phone held upright (390x844); the bag with a glowing +7 sword |
@@ -281,6 +320,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `straight-run` | does a long straight run stop (docs/performance.md "A long straight run"): a level 30 hero runs across a zone without letting go (W held, or a finger on the touch stick), on a way that nothing blocks (`lib/long-path.mjs`), 75 s a scene (`RUN_MS`): Hearthmere, Larkmeadow and Kitefield, on foot and on a mount, Graphics Low and Auto, the page 4x and 6x slower, a phone upright and sideways, and with the link quiet (`__debug.net('stall')`) or the game server stopped (SIGSTOP, not on Windows) for a moment. Per scene the long frames and, apart from them, the time in which the drawn hero came no farther, its steps back and the camera's, each with time, place and distance; to `straight-run.json`. Fails past a frame of 50 ms (100 with the page slowed) or a stand of 100 ms (`RUN_STRICT=0` only measures). The `far-` scenes run 3 minutes there and back on an upright phone's screen (docs/performance.md "A long run on a phone"): a 4G link (`lib/link.mjs`: a proxy on the game's socket that holds both ways for 200 to 600 ms after a loss and lets the burst go), the client's worker slowed and its timers late, the 30 fps cap with the page busy for an uneven time after each frame, WebKit, and `far-gate`, to and fro through a road gate with a finger that never moves. They also keep the page's own performance report with its `hitchCauses`. `RUN_SCENES=<regex>`, `RUN_MS`, `RUN_SERIES=1` (every frame), `RUN_PROFILE=1`, `RUN_TRACE=1`; `--headed` with `E2E_RELEASE=1`. The WebKit scenes need Playwright's WebKit (`pnpm exec playwright install webkit` in `apps/web`). `RUN_SIMULATOR=<udid>` adds the `far-ios` scenes: Safari in that iOS Simulator (`lib/simulator.mjs`; Xcode with an iOS runtime) |
 | `world-boss` | warps the room clock to the minute of the 20 minute warning (both heroes see it), sends both to the spill basin, warps into the window: the event raises the boss (an `inkwell` figure), two heroes kill it |
 | `intro-video` | the site's intro video (`apps/web/public/site/intro-vi.*`): a Vietnamese visitor at 1280x720 signs in and makes an Emberwright, then title and end cards, a quest at Bram, a walk, the map, a fight with four skills, the camera turned, zoomed and tilted with the real mouse (with drawn hints), a party and say bubbles with a second account, the market and the world boss. Each part is a clip (CDP screencast, the game's own sound tapped from WebAudio); the cut is described in [Re-recording the intro video](#re-recording-the-intro-video). Commit the media; the raw source stays in `.local/intro-video-source/` |
+| `class-video` | one class's video for the game's Facebook group (issue 403), `--class <id>`: an opening, one real fight per branch under captions, an end card; recorded and cut to `.local/class-videos/<class>.mp4` of the main checkout ([Class videos](#class-videos)). Not committed |
 
 The latest run of each flow is committed under `docs/playtest/runs/<flow>/` as evidence; a rerun replaces it.
 
@@ -333,6 +373,47 @@ the folder's master, soundtrack and captions, and leaves the clips as they are.
 The run's report, the poster and three stills go to `docs/playtest/runs/intro-video/`. The site embeds the video with
 `apps/web/src/site/render/video.ts` (home and How to play; its text is `video` in `site/text/<lang>.ts`): no track is
 `default` (it would double the burned text), and only English pages list the English track.
+
+### Class videos
+
+```sh
+pnpm e2e class-video --class warden               # records every part, then cuts (about 4 minutes)
+node scripts/e2e/lib/class-video/cut.mjs warden   # cuts again from the last recording, no stack needed
+```
+
+One short video per class (60 to 80 s, 1920x1080 at 30 fps, H.264 and AAC, Vietnamese game and captions, the game's own
+sound and music, no voice): 3 s of opening (the class's name and hook), a part of 17 to 22 s for each branch and a 3 s
+end card. Needs `ffmpeg` with libx264. It writes `<class>.mp4` and a contact sheet of one frame a second, `<class>.jpg`,
+to `.local/class-videos/` of the **main** checkout (`CLASS_VIDEO_DIR` for another folder). Neither is committed.
+
+- **Words** are read from `.local/class-videos/words/<class>.json`: `{hook, branches: [{id, name, idea, captions:
+  [{text, skills}]}], end, post}` (`post` is the Facebook text; the video does not show it). Without the file the names
+  and lines of `content/text/vi.json` stand in, and each caption is the names of the skills it shows.
+- **Scenes** are each class's own, `scripts/e2e/lib/class-video/scenes/<class>.mjs`: the hero's name, `opening`, `end`
+  and one part per branch with its `color`, `field`, an unfilmed `setup` (a level 60 build of the kit, gear, ranks, the
+  bar) and the filmed `play`. In `play`, `k.beat(skill, ...)` brings up the caption that names those skills, in time with
+  them, and `k.still({who, hold, zoom})` holds a small sign on screen, drawn nearer by the cut (`{on: selector}` looks at
+  a plate of the HUD instead). The kit is `lib/class-video/kit.mjs`. A class is added by writing its scenes file.
+- **Each class plays in its own lands** (the scenes' `zone`; the Warden's is Hearthmere), so the videos do not look
+  alike. The kit travels to a part's `field` before it pins the hour and the graphics, because another zone forgets both.
+  A change of zone also sends away what a class has left standing (the Sketch-Guard's soldiers).
+- **A scene must not depend on a damage number:** `k.far` brings fresh foes in before a beat that needs some,
+  `k.standing` replaces a foe that fell too soon, and `k.must` presses a skill again until its cooldown runs.
+- **Companions** are monsters to the page: the kit never aims at them. `k.sketch` draws them and `k.stance` fans them
+  out or calls them in, whatever the last take left. Foes stay on the field between takes of one session.
+- **A party** (`k.company`, `k.gather`, `k.fight`) is played by more heroes in a second, plain browser. Each wears a hood:
+  with a bare head, the renderer draws their class's headwear on the recorded hero's head as well.
+- **The picture** is recorded at 1920x900 from a headless Chrome window of its own scale (a screencast of an emulated
+  viewport comes out in CSS pixels), the HUD cut down to the status bars and the skill bar. The 180 px above it are the
+  caption band, so a caption never covers the hero or the fight; its letters are 1/18 of the height, two lines at most
+  (a longer one is refused). A branch's title card holds its first 3 s or so, and is gone before the first caption comes.
+- **What the kit does for the picture:** the build, the gear (the weakest, or the foes fall before a branch shows
+  anything), monsters of level 60 put down round the hero, cooldowns cleared before a cast, loot cleared, and a heal when
+  the hero falls under about half its life (the run's report counts them). Every blow is the game's own, and nothing is
+  sped up.
+- **The cut** (`lib/class-video/cut.mjs`) sets the sound to -16 LUFS with one gain and a limiter, and warns of a part or
+  a video outside its length, a caption faster than 18 characters a second, or a true peak over -1 dBFS.
+- Raw clips are in `node_modules/.cache/class-video/<class>/` (about 2 GB a class); delete them when the cut is good.
 
 ## The zone load test: `pnpm load:zone`
 

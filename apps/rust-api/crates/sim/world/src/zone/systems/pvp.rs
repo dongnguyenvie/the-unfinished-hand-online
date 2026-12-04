@@ -7,6 +7,7 @@
 //! this module is the only other writer.
 
 use crate::zone::systems::economy::{self, GoldReason};
+use rb_sim_content::combat::BranchPvp;
 use rb_sim_content::common::{Element, NpcRole, PvpPolicy, SkillTag};
 use rb_sim_content::world::AreaKind;
 use rb_sim_math::{len2, sqrt};
@@ -16,7 +17,9 @@ use crate::rpg::inventory::EquipSlot;
 use crate::rpg::stats::xp_to_next;
 use crate::zone::state::NONE;
 use crate::zone::systems::loot::{self, DropPayload};
-use crate::zone::systems::{arena, combat, minions, pets, progression, quests, zones};
+use crate::zone::systems::{
+    arena, combat, minions, openings, pets, progression, quests, riders, soak, tally, tether, zones,
+};
 use crate::zone::terrain::SiteNpcRole;
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 
@@ -288,6 +291,8 @@ pub struct PvpSlot {
     pub aggressor: f32,
     /// Respawn protection left.
     pub protect: f32,
+    /// Seconds until a player's root or stun can take it again (`riders`).
+    pub hold_cd: f32,
     /// Ticks toward the next point of decay.
     pub decay_ticks: u32,
     pub key: u64,
@@ -317,6 +322,7 @@ impl PvpSlot {
         idle: PEACE_IDLE_S,
         aggressor: 0.0,
         protect: 0.0,
+        hold_cd: 0.0,
         decay_ticks: 0,
         key: 0,
         guild: 0,
@@ -380,9 +386,11 @@ pub(crate) fn reset(w: &mut ZoneWorld, a: usize) {
     }
 }
 
-/// Forgets avatar `a` (it left): duels and invites with it end.
+/// Forgets avatar `a` (it left): duels and invites with it end, and what it put on others.
 pub(crate) fn forget(w: &mut ZoneWorld, a: usize) {
     for b in 0..w.pvp.per.len() {
+        // Before its slot goes to somebody else, who would get the credit.
+        riders::lift(w, a, b);
         if b != a && w.pvp.per[b].duel.with == a as u16 {
             w.pvp.per[b].duel = Duel::NONE;
         }
@@ -482,6 +490,27 @@ pub(crate) fn engaged(w: &ZoneWorld, a: usize) -> bool {
     w.pvp.per.get(a).is_some_and(|s| {
         s.aggressor > 0.0 || s.idle < PEACE_IDLE_S || s.duel.phase == DuelPhase::Fight
     })
+}
+
+/// The share of a heal avatar `a` gets: half in a fight with players, once `pvp.json` says so.
+#[inline]
+pub(crate) fn heal_share(w: &ZoneWorld, a: usize) -> f32 {
+    if w.db.pvp.halve_healing && engaged(w, a) {
+        0.5
+    } else {
+        1.0
+    }
+}
+
+/// No player's root or stun takes avatar `b` now.
+#[inline]
+pub(crate) fn hold_immune(w: &ZoneWorld, b: usize) -> bool {
+    w.pvp.per[b].hold_cd > 0.0
+}
+
+/// A player's root or stun took avatar `b`: none does again for `seconds`.
+pub(crate) fn held(w: &mut ZoneWorld, b: usize, seconds: f32) {
+    w.pvp.per[b].hold_cd = seconds;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -640,7 +669,8 @@ fn lawful(w: &ZoneWorld, a: usize, b: usize) -> Option<u8> {
 // Hits
 
 /// One hit of avatar `a` on avatar `b` (a skill's arc, missile, blast or area): resolved like a
-/// hero hit on a player defender, without statuses or knock. Duels stop at 1 hp.
+/// hero hit on a player defender, without statuses or knock (`riders` has those). Returns what it
+/// dealt, `None` when it did not land.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hit_avatar(
     w: &mut ZoneWorld,
@@ -651,13 +681,53 @@ pub(crate) fn hit_avatar(
     tags: &[SkillTag],
     more: f32,
     crit_bonus: f32,
-) {
+) -> Option<u32> {
+    hit_avatar_up_to(
+        w,
+        a,
+        b,
+        base,
+        element,
+        tags,
+        more,
+        crit_bonus,
+        0.0,
+        u32::MAX,
+    )
+}
+
+/// What the main branch of avatar `a` does in a fight with players (`pvp` of `branches.json`),
+/// nothing without one. Monsters never see it.
+#[inline]
+pub(crate) fn tuning(w: &ZoneWorld, a: usize) -> BranchPvp {
+    w.avatars.sheet[a]
+        .branches
+        .main
+        .and_then(|b| w.db.branches.get(b.index()))
+        .map_or_else(BranchPvp::default, |d| d.pvp)
+}
+
+/// [`hit_avatar`] of a blow that deals `most` at most (`riders::blow_max`).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn hit_avatar_up_to(
+    w: &mut ZoneWorld,
+    a: usize,
+    b: usize,
+    base: f32,
+    element: Element,
+    tags: &[SkillTag],
+    more: f32,
+    crit_bonus: f32,
+    crit_more: f32,
+    most: u32,
+) -> Option<u32> {
     if base <= 0.0 || !can_damage(w, a, b) {
-        return;
+        return None;
     }
     if w.avatars.life[b].invuln > 0.0 {
         combat::miss_avatar(w, b, miss::UNTOUCHED);
-        return;
+        openings::missed_by_avatar(w, b, a);
+        return None;
     }
     let (ma, mb) = (w.avatars.mv[a], w.avatars.mv[b]);
     let distance = sqrt(len2(mb.x - ma.x, mb.z - ma.z));
@@ -669,7 +739,7 @@ pub(crate) fn hit_avatar(
             totals: Some(&ba.totals),
             main_mult: ba.derived.main_mult,
             crit_chance: ba.derived.crit_chance,
-            crit_mult: ba.derived.crit_mult,
+            crit_mult: ba.derived.crit_mult * (1.0 + crit_more),
             hp_frac: frac(la.hp, la.max_hp),
             is_player: true,
         };
@@ -691,16 +761,51 @@ pub(crate) fn hit_avatar(
         let spec = HitSpec {
             crit_bonus,
             more,
-            ..HitSpec::new(base, element, tags, true)
+            ..HitSpec::new(base * tuning(w, a).dealt, element, tags, true)
         };
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
     if res.dodged {
         combat::miss_avatar(w, b, miss::DODGED);
-        return;
+        return None;
     }
+    pets::note_foe(w, a, b as u16);
+    pets::note_foe(w, b, a as u16);
+    let mut flags = event_flags::FROM_AVATAR;
+    if res.crit {
+        flags |= event_flags::CRIT;
+    }
+    if res.blocked {
+        flags |= event_flags::BLOCKED;
+    }
+    let amount = soak::guard(w, b, (ma.x, ma.z), res.amount, false).min(most);
+    land(w, a, b, amount, element, flags);
+    tally::touch(w, a, tally::Debtor::Avatar(b as u16));
+    Some(amount)
+}
+
+/// What every damage of a player on a player ends in: avatar `b` takes `amount` from avatar `a`
+/// (the caller asked [`can_damage`]), a duel stops at 1 life, and `a` acted.
+pub(crate) fn land(
+    w: &mut ZoneWorld,
+    a: usize,
+    b: usize,
+    amount: u32,
+    element: Element,
+    flags: u8,
+) {
     let duel = dueling(w, a, b);
-    let mut amount = res.amount;
+    // A shared line (`tether`) takes its part of a blow first.
+    let mut amount = if flags & event_flags::DOT == 0 {
+        tether::share_avatar(w, b, amount, a as u16, element, flags)
+    } else {
+        amount
+    };
+    // What `b`'s branch takes of it, after the cap on a blow.
+    let taken = tuning(w, b).taken;
+    if amount > 0 && taken < 1.0 {
+        amount = ((amount as f32 * taken).round() as u32).max(1);
+    }
     // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
     // so `hp <= 1` alone can miss the end).
     let mut finished = false;
@@ -713,15 +818,6 @@ pub(crate) fn hit_avatar(
     acted(w, a, b);
     // A blow dealt is combat too (§13.3); `damage_avatar` marks only the one hurt.
     progression::mark_combat(w, a);
-    pets::note_foe(w, a, b as u16);
-    pets::note_foe(w, b, a as u16);
-    let mut flags = event_flags::FROM_AVATAR;
-    if res.crit {
-        flags |= event_flags::CRIT;
-    }
-    if res.blocked {
-        flags |= event_flags::BLOCKED;
-    }
     combat::damage_avatar(w, b, amount, a as u16, element, flags);
     if duel && (finished || w.avatars.life[b].hp <= 1.0) {
         end_duel(w, a, b);
@@ -731,7 +827,7 @@ pub(crate) fn hit_avatar(
 /// One hit of a companion of avatar `a` on avatar `b` (`pets`): the same gate as every PvP hit
 /// ([`can_damage`]: area policy, safe spots, level floor, duel, PK modes), the owner takes the
 /// aggressor flag and the kill, and a duel stops at 1 hp. `base` is already scaled for PvP; the hit
-/// is the shared minion hit ([`minions::attacker`]).
+/// is the shared minion hit ([`minions::attacker`]), and takes `cap` at most. True when it landed.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn pet_hit_avatar(
     w: &mut ZoneWorld,
@@ -742,13 +838,14 @@ pub(crate) fn pet_hit_avatar(
     x: f32,
     z: f32,
     hp_frac: f32,
-) {
+    cap: u32,
+) -> bool {
     if base <= 0.0 || !can_damage(w, a, b) {
-        return;
+        return false;
     }
     if w.avatars.life[b].invuln > 0.0 {
         combat::miss_avatar(w, b, miss::UNTOUCHED);
-        return;
+        return false;
     }
     let mb = w.avatars.mv[b];
     let distance = sqrt(len2(mb.x - x, mb.z - z));
@@ -769,36 +866,21 @@ pub(crate) fn pet_hit_avatar(
             is_player: true,
             distance,
         };
-        let spec = HitSpec::new(base, element, &minions::TAGS, true);
+        let spec = HitSpec::new(base * tuning(w, a).dealt, element, &minions::TAGS, true);
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
     if res.dodged {
         combat::miss_avatar(w, b, miss::DODGED);
-        return;
+        return false;
     }
-    let duel = dueling(w, a, b);
-    let mut amount = res.amount;
-    // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
-    // so `hp <= 1` alone can miss the end).
-    let mut finished = false;
-    if duel {
-        let l = &w.avatars.life[b];
-        let room = (l.hp + l.barrier - 1.0).max(0.0);
-        finished = amount as f32 >= room;
-        amount = amount.min(room as u32);
-    }
-    acted(w, a, b);
-    // A blow dealt is combat too (§13.3); `damage_avatar` marks only the one hurt.
-    progression::mark_combat(w, a);
     pets::note_foe(w, b, a as u16);
     let mut flags = event_flags::FROM_AVATAR;
     if res.blocked {
         flags |= event_flags::BLOCKED;
     }
-    combat::damage_avatar(w, b, amount, a as u16, element, flags);
-    if duel && (finished || w.avatars.life[b].hp <= 1.0) {
-        end_duel(w, a, b);
-    }
+    let amount = soak::guard(w, b, (x, z), res.amount.min(cap), false);
+    land(w, a, b, amount, element, flags);
+    true
 }
 
 #[inline]
@@ -808,7 +890,7 @@ fn frac(hp: f32, max: f32) -> f32 {
 
 /// `a` hit `b`: both are in a PvP fight, `a` loses its respawn protection and, when `b` was not
 /// a lawful target, is flagged.
-fn acted(w: &mut ZoneWorld, a: usize, b: usize) {
+pub(crate) fn acted(w: &mut ZoneWorld, a: usize, b: usize) {
     let aggress = !dueling(w, a, b) && lawful(w, a, b).is_none();
     let s = &mut w.pvp.per[a];
     s.idle = 0.0;
@@ -946,9 +1028,14 @@ pub(crate) fn revived(w: &mut ZoneWorld, a: usize) {
 // ---------------------------------------------------------------------------------------------
 // The step
 
+/// Forgets the kills of the tick before. A tick starts with it: blows and statuses kill before
+/// [`run`], and the room reads [`kills`] once the tick is over.
+pub(crate) fn begin(w: &mut ZoneWorld) {
+    w.pvp.kills.clear();
+}
+
 /// Operations, timers, decay, duels, guards and jail transfers, after the status step.
 pub fn run(w: &mut ZoneWorld) {
-    w.pvp.kills.clear();
     let dt = w.dt;
     let hz = u32::from(w.cfg.tick_hz).max(1);
     let per_point = if w.cfg.jail { JAIL_DECAY_S } else { DECAY_S } * hz;
@@ -971,6 +1058,7 @@ pub fn run(w: &mut ZoneWorld) {
             s.protect = (s.protect - dt).max(0.0);
         }
         s.guard_cd = (s.guard_cd - dt).max(0.0);
+        s.hold_cd = (s.hold_cd - dt).max(0.0);
         if let Some(m) = s.pending {
             s.channel -= dt;
             if s.channel <= 0.0 {
@@ -1255,6 +1343,9 @@ fn step_duel(w: &mut ZoneWorld, a: usize) {
 fn end_duel(w: &mut ZoneWorld, winner: usize, loser: usize) {
     w.pvp.per[winner].duel = Duel::NONE;
     w.pvp.per[loser].duel = Duel::NONE;
+    // What they put on each other goes with the duel.
+    riders::lift(w, winner, loser);
+    riders::lift(w, loser, winner);
     w.events.push(
         ZoneEvent::new(ZoneEventKind::Duel, winner as u16, loser as u16).value(duel_code::WON),
     );
@@ -1355,6 +1446,7 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
         h.f32(s.channel);
         h.f32(s.aggressor);
         h.f32(s.protect);
+        h.f32(s.hold_cd);
         h.u32(s.decay_ticks);
         h.u32(
             u32::from(s.duel.with) | (s.duel.phase as u32) << 16 | u32::from(s.duel.ground) << 24,

@@ -166,6 +166,9 @@ export class Renderer {
     // that, which loses the context (docs/decisions.md "Phones make only the figures they show"): a figure's raymarched
     // program is made only for what a zone shows, one at a time, and not at all where its meshes are drawn.
     this.sparing = !!opts.sparing && !this.heavyFirstDraws;
+    // brushwild-online: there the effects are one program, not a few: its compiler takes no time to speak of, and each
+    // program is more for the GPU process to hold.
+    this.fxPass.whole = this.sparing;
     /**
      * brushwild-online: whether an archetype is drawn as meshes instead (PencilView sets it); null when not known yet.
      * @type {((id: string) => boolean | null) | null}
@@ -478,8 +481,14 @@ export class Renderer {
       if (!this.later && this.framesDrawn > 0) {
         this.later = true;
         if (!this.sparing) for (const id of this.wanted ?? ARCHETYPES.keys()) this.entityPass.program(id);
-        this.fxPass.program();
+        const effects = this.fxPass.programs();
+        if (this.heavyFirstDraws) {
+          const into = () => this.bindForEffect();
+          for (const p of effects) p.warmInto = into;
+        }
       }
+      // Only where asking whether a program is linked does not wait for it (gl.js Program.poll).
+      if (this.later && this.heavyFirstDraws && this.gl.parallel) this.warmEffect();
       if (this.sparing && this.later && !this.wantedDone) this.compileNext();
       if (this.later && !this.laterDone && this.gl.parallel) this.pollLater();
       return true;
@@ -682,6 +691,26 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
     return true;
+  }
+
+  /**
+   * brushwild-online: on ANGLE D3D11 a program's first draw compiles again for the GPU, up to 0.2 s for a page of the
+   * effects (0.6 s for one program of every shape, docs/performance.md): so each is drawn off screen once in the first
+   * frame that finds it linked, not at the first cast of one of its shapes. One a frame; allocates nothing. Not in
+   * warmNext()'s list: the loading screen takes a frame of about 0.6 s for each of those, and does not wait for effects.
+   */
+  warmEffect() {
+    const list = this.fxPass.list;
+    for (let i = 0; i < list.length; i++) if (this.warmProgram(list[i])) return;
+  }
+
+  /** brushwild-online: what an effect program draws into, for its warm-up: the entity target's colour, no texture read. */
+  bindForEffect() {
+    const gl = this.gl;
+    // Its sampler reads unit 0, which may still hold a texture of the target.
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.targets.ent.bind(1);
   }
 
   /**

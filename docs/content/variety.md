@@ -310,15 +310,18 @@ Beast** (lone companion bonus), Menagerie (companion and own damage).
 
 ### Three builds
 
-| Build | Keys | Bestiary (mastery) | How it plays |
-| ----- | ---- | ------------------ | ------------ |
-| One big pet | **Great Beast** (+60% lone companion damage and life, 30% more companion life) + One True Beast | Heavy Inks, Big Bones, **Titan Sketch** | one Blot Mastiff that holds every fight; The Great Sketch |
-| Swarm | **Pack Leader** (+1 companion, 10% more speed) + Full Page | Flock Feed, Swarm Nibs, **Crowded Page** (+1) | three finches (or two beetles and a moth); Crowded Margin |
-| Hybrid | **Bonded Hand** (25% more own damage, +15% companion damage, life on hit) | Sure Hand, Kin Lines, **Bond of Ink** | hound plus lash; Sic and Bold Strokes |
+The three branches ([class-branches.md](class-branches.md#the-tamer-as-built), #403); the keys are theirs.
 
-Slots: 2 + Full Page + Pack Leader + Crowded Page, at most 3 (#200: a tamer starts with two, so any one of the three
-fills the roster and the others add no slot). A summon on a full roster replaces the oldest companion
-of another kind; a kind at its cap re-sketches its weakest.
+| Branch | Key | Bestiary (mastery) | How it plays |
+| ------ | --- | ------------------ | ------------ |
+| Great Beast | **One Life Between Two** (a blow that would kill fells the beast instead) + One True Beast | Heavy Inks, Big Bones, **Titan Sketch** | one Blot Mastiff drawn large; Ram, Back to Back, The Great Sketch |
+| The Pack | **Pack Leader** (a third companion, one life bar for all) + Full Page | Flock Feed, Swarm Nibs, **Crowded Page** | three small animals; Fan Out, Pounce, Crowded Margin |
+| Lead-Lash | **Bonded Hand** (a held foe counts for Tandem, half of a blow on it splashes) | Sure Hand, Kin Lines, **Bond of Ink** | one companion and a foe on a line; The Lead, Set Them On, The Whole String |
+
+Slots: 2 + Full Page, Pack Leader or Crowded Page, at most 3 (#200: a tamer starts with two). The Great Beast fills the
+roster with one animal, and the Lead-Lash keeps one (`petMost`); an animal past the places waits on the bench until
+there is one again. The sketch skills share one bar button, which draws the roster picked in the skill panel. Without a
+pick, a summon on a full roster replaces the oldest companion of another kind; a kind at its cap re-sketches its weakest.
 
 ### PvP
 
@@ -327,7 +330,7 @@ of another kind; a kind at its cap re-sketches its weakest.
 - Its hits go through `pvp::pet_hit_avatar`: the owner takes the aggressor flag and the kill, a duel stops at 1 life.
 - Players hurt an enemy companion only when they may hurt its owner (area skills and melee swings).
 - A companion's hit on a player is the owner's hit like on a monster (build, crit, weapon share), scaled by
-  `pets::PVP_SCALE` = **0.17** (0.4 before #202, when it was the companion's own number alone and could not crit).
+  `pet` in `content/pvp.json` = **0.17** (0.4 before #202, when it was the companion's own number alone and could not crit).
 
 Measured (`tests/pets.rs` `a_starter_tamer_does_not_out_duel_a_starter_warden`, debug build, Apple M4): a
 tamer with its hound and lash against a warden with strike, both with starter gear, walking at each other and
@@ -339,7 +342,7 @@ swinging; 4 seeds per level, the duel ends at 1 life.
 | 30 | 1 / 4 | 191–211 | 652–718 / 982–1028 |
 | 40 | 3 / 4 | 211–255 | 840–925 / 1209–1327 |
 
-At `PVP_SCALE` 0.17 the tamer wins 4 of 12 (the table: after the #266 number pass, with Lash at 1.0 and Strike at 1.25).
+At a `pet` scale of 0.17 the tamer wins 4 of 12 (the table: after the #266 number pass, with Lash at 1.0 and Strike at 1.25).
 The scale was chosen on the numbers before it: 3 of 12 at 0.17, 5 of 12 at 0.2, 7 of 12 at 0.25 and 12 of 12 at 0.4 (the
 old value). The tamer's bigger life pool (Vigor primary: 692 life
 against 494 at level 20) is what keeps it in the fight; it deals less. The harness keeps both on starter gear, so the
@@ -420,19 +423,18 @@ passive and the class's own board. The shared boards are open to all.
 
 | Class       | Build                 | Core of it                                                                    |
 | ----------- | --------------------- | ----------------------------------------------------------------------------- |
-| Warden      | Red Ledger (bleed)    | Strike (Gash), Reaping; Open Veins; The Red Oath                              |
-| Warden      | Cinder Oath (fire)    | Cinder Stroke, Pyre Line; Ember Oath; key passive Cinder Oath                 |
-| Warden      | Wall (tank, control)  | Shield Wall, Gather the Line; Shield Arm; The Unbroken Vow                    |
+| Warden      | Debt Ledger (branch)  | Write It Down, Reaping, Call It In; Bloodletter; key passive Bloodrage; The Red Oath |
+| Warden      | Cinder Oath (branch)  | Cinder Stroke, Pyre Line, Take Up the Fire; Ember Oath; key passive Cinder Oath |
+| Warden      | The Wall (branch)     | Shield Bash, Keep the Door, Earthsplitter; Shield Arm; key passive Unbroken; The Unbroken Vow |
 | Emberwright | Fire                  | Cinderling, Flame Wreath, Ember Step; Ashfall; Scorch Mark                    |
 | Emberwright | Frost                 | Ice Lance (Rime) with the older frost skills; Rime Reader; Rime Note, Frost Flower |
 | Emberwright | Storm                 | Call the Storm, Static Margin; Live Wire; key passive Living Storm            |
-| Strider     | Longshot              | the older bow skills; True Fletching, Far Mark                                |
-| Strider     | Venom and traps       | Thorn Shot, Venom Burst, Caltrops; Snarecraft; Nettle Sap                     |
-| Strider     | Knife and shadow      | Shadow Fang, Nightfall; Umbral; key passive Night Walker                      |
-| Glossator   | Blot and shadow       | Flick of the Nib, Blot, Footnote, Circle It, Palimpsest; Dark Wash, Scholiast |
-| Glossator   | The Red Pen (fire)    | Rubric, Redline, Underline, The Red Pen; Red Ink; aspect Long Correction      |
-| Glossator   | Strikethrough duelist | Two Strokes, Strikethrough, Ditto, Stet; Hard Nib; Overwrite, Second Pass     |
-| Glossator   | Whiteout (control)    | Whiteout, Correction, Blank Page; Chalkcraft; White Space                     |
+| Strider     | Wind-Bow (branch)     | Folded Arrow, Run the Wind, Longdraw; Light Foot; key passive Precision       |
+| Strider     | The Bramble (branch)  | Thorn Shot, Venom Burst, Trip Cord; Toxicology; key passive Venomous; Nettle Sap |
+| Strider     | The Needle (branch)   | Shadow Fang, Thread Through, Nightfall; Umbral; key passive Weak Spot         |
+| Glossator   | Sketch-Guard (branch) | Draft: Swordsman, Draft: Archer, Form Up, Rub Out; Draftsmanship; key passive Pentimento |
+| Glossator   | Red-Pen (branch)      | Two Strokes, Rubric, Circle It, Strikethrough; Red Ink; key passive Overwrite |
+| Glossator   | Blank Page (branch)   | Write a Word, Word of Mending, Read Aloud, Stand By You; key passive Scholiast |
 
 The Cyborg stays overpowered on purpose and is not creatable by a new account. Its six skills give it a beam,
 swarm, collapse or brawler loadout.
@@ -446,7 +448,8 @@ second of cast time; the others show their resource cost or cooldown in seconds.
 
 #### Warden (6 new)
 
-Gash is now Strike's first fork (#260, [classes.md §3](classes.md#3-warden--hộ-vệ)); the table keeps the other five.
+The numbers when they were added. Gash became Strike's first fork (#260) and went with the branches (#403), which changed all
+five others: `content/skills.json` has today's ([class-branches.md](class-branches.md#the-warden-as-built)).
 
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
@@ -471,6 +474,9 @@ the other five. Call the Storm's numbers are today's in `content/skills.json`.
 
 #### Strider (6 new)
 
+The numbers when they were added. The branches (#403) changed all of them: `content/skills.json` has today's
+([class-branches.md](class-branches.md#the-strider-as-built)).
+
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
 | Thorn Shot (`thornshot`) | basic | projectile, poison | 0.75 × 1 | 0.35 | 1.01 | 0.58 s cast, +10, 1.75/s |
@@ -492,6 +498,9 @@ the other five. Call the Storm's numbers are today's in `content/skills.json`.
 | State of the Art (`benchmark`) | ultimate | zone, fire | 3 × 24 | 0.5 | 108.00 | cd 40 s |
 
 #### Glossator (18 new)
+
+The numbers when they were added. The branches (#403) changed most of them: `content/skills.json` has today's
+([class-branches.md](class-branches.md#the-glossator-as-built)).
 
 | Skill | Slot | Behaviour, element | Coef × pulses | DoT | Per cast | Price |
 |---|---|---|---|---|---|---|
@@ -558,9 +567,9 @@ Reading the numbers:
 
 | Class | New passives (3 ranks each) | New key passives |
 |---|---|---|
-| Warden | Ember Oath (+8% Fire damage per rank); Open Veins (+8% damage over time per rank); Shield Arm (+3% block chance per rank) | Cinder Oath: Your melee hits have a 30% chance to set foes Burning for 40% of the blow. |
+| Warden | Ember Oath (+8% Fire damage per rank); Open Veins, now Slow Embers (+8% damage over time per rank); Shield Arm (+3% block chance per rank) | Cinder Oath: Your melee hits have a 30% chance to set foes Burning for 40% of the blow. |
 | Emberwright | Live Wire (+3% critical chance per rank); Ashfall (+8% damage over time per rank); Rime Reader (+10% damage to Chilled foes per rank) | Living Storm: Storm damage is 20% higher (×), and you have +8% critical chance. |
-| Strider | Umbral (+10% Shadow damage per rank); Snarecraft (+8% area damage per rank) | Night Walker: Shadow damage is 20% higher (×). Evading grants Ambush. |
+| Strider | Umbral (+10% Shadow damage per rank); Snarecraft (+8% area damage per rank) | Night Walker, now Weak Spot (#403): only a blow on an Opening crits, and crit chance becomes crit damage. |
 | Cyborg | Ensemble (+25% Mastery skill damage per rank) | — |
 | Glossator | Steady Quill (+4% attack speed per rank); Dark Wash (+8% Shadow damage per rank); Red Ink (+8% Fire damage per rank); Hard Nib (+8% Physical damage per rank); Chalkcraft (+8% Frost damage per rank); Blotting Paper (Barriers are 15% stronger per rank); Wide Border (+4% to all resistances per rank); Light Pages (+4% move speed per rank); Close Reading (+10% damage to Marked foes per rank); Deep Inkwell (+10 maximum Wet Ink per rank); The Last Word (+5% damage per rank) | Scholiast: You deal 25% more damage (×) to Marked foes. Overwrite: Core skills have a 20% chance to cost nothing and empower your next one. Pentimento: Fallen foes show through again, bursting for 50% weapon damage. |
 

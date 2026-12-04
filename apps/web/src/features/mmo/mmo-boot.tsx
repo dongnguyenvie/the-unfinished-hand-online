@@ -40,13 +40,14 @@ import { Quests } from './quests';
 import { CutsceneOverlay } from './cutscene-ui';
 import { DialogueWindow, GuidePlate, JournalPanel, Prompt, QuestSheet, Tracker } from './quest-ui';
 import { heldSlot, SlotCard } from './slot-card';
-import { pointsEarned, pointsSpent } from './skill-rules';
+import { BRANCHES, pointsEarned, pointsSpent } from './skill-rules';
 import { SagePanel, RESPEC } from './sage-ui';
 import { markRespecHint } from './sage-rules';
 import { nearestSage } from './sage-way';
 import { SkillsPanel } from './skills-ui';
 import { content as ids, story } from '@repo/contract';
 import { MmoAuth } from './mmo-auth';
+import { choiceWaits, freePoints } from './branch-rules';
 import { Economy } from './economy';
 import { Endgame } from './endgame';
 import { EndgameOverlays } from './endgame-ui';
@@ -54,6 +55,9 @@ import { Pets } from './pets';
 import { PetFrames } from './pets-ui';
 import { Companion } from './companion';
 import { CompanionFrame, CompanionPanel } from './companion-ui';
+import { DebtsOnMe } from './debt-ui';
+import { EmberPlate } from './ember-ui';
+import { CorrectionsOnMe } from './gloss-ui';
 import { EconomyApi } from './economy-api';
 import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
@@ -103,6 +107,10 @@ const GROUND_BUDGET = 2;
 const GROUND_BUDGET_LOADING = 6;
 /** A warm-up's draws are waited for no longer than this. */
 const GPU_WAIT_MS = 10_000;
+/** The same under the first loading screen, where one draw's compile can take far longer on a cold cache. */
+const LOAD_WARM_WAIT_MS = 60_000;
+/** Warm-ups the GPU ran within this were quick (its shaders were cached): more go at once next. */
+const WARM_QUICK_MS = 60;
 /** How long a zone's start waits for its figure meshes (cached files: a few frames); past it they come in later. */
 const FIGURE_WAIT_MS = 3_000;
 
@@ -420,10 +428,13 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     hud.menuOn.value = panel === 'bag' ? 'inventory' : panel;
     const classId = (ids.CLASS_KEYS as readonly string[]).indexOf(eco.classKey);
     const tree = story.SKILL_TREES[classId] ?? [];
-    const left = pointsEarned(eco.level.value, eco.bonusPoints.value) - pointsSpent(tree, eco.tree.value);
+    const left =
+      pointsEarned(eco.level.value, eco.bonusPoints.value + freePoints(eco.branches.value)) -
+      pointsSpent(tree, eco.tree.value);
     const alerts: string[] = [];
     if (eco.points.value > 0) alerts.push('character');
-    if (eco.tree.value.length > 0 && left > 0) alerts.push('skills');
+    const choose = choiceWaits(BRANCHES, classId, eco.level.value, eco.branches.value);
+    if (eco.tree.value.length > 0 && (left > 0 || choose)) alerts.push('skills');
     // Touch mode keeps the social buttons in the menu sheet (client.md §9.5): the menu button says when they wait.
     const so = social.value;
     const o = so?.overview.value;
@@ -498,6 +509,24 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   const heroPreview = heroStage(view, titleFigures, (f) => {
     titleScene.focus = f;
   });
+  /**
+   * D3D11, under the loading screen: warm-ups sent at once. A figure's first draw compiles on the GPU process' main
+   * thread, which also paints the page, long after the page sent it: so one at a time while the GPU takes long over them
+   * (a cold shader cache), doubling up to 8 while it runs them at once (a return visit).
+   */
+  let burst = 1;
+  /** The fence behind the warm-ups last sent there, until the GPU ran them; and when they were sent. */
+  let warmFence: (() => boolean) | null = null;
+  let warmSent = 0;
+  /** True once the GPU has run every warm-up sent under the loading screen (issue 429). */
+  const warmsRun = (): boolean => {
+    if (!warmFence) return true;
+    const took = performance.now() - warmSent;
+    if (!warmFence() && took < LOAD_WARM_WAIT_MS) return false;
+    warmFence = null;
+    burst = took > WARM_QUICK_MS ? 1 : Math.min(8, burst * 2);
+    return true;
+  };
   // The world is ready at its second frame. The programs linked are 30 % of the loader's step and the props' file 10 %, the
   // first frame the rest:
   // on ANGLE D3D11 it builds the world and figure programs for their outputs, the longer wait (docs/performance.md,
@@ -505,7 +534,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   // and the warm-up 75 %, about their shares of a cold first visit's wait (docs/performance.md, issue 168).
   const watchGfx = (): void => {
     const warmed = warmFirst ? view.warmProgress() : 1;
-    if (view.framesDrawn >= 2 && warmed >= 1) {
+    // On D3D11 also once the GPU has run the last warm-ups: left behind, it would compile them after the loading screen,
+    // with the page frozen for as long (issue 429).
+    if (view.framesDrawn >= 2 && warmed >= 1 && warmsRun()) {
       bootLoader.progress('gfx', 1);
       if (warmFirst) localStorage.setItem(GFX_WARMED, '1');
       firstLoadMs ??= performance.now();
@@ -530,11 +561,6 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
   let lastWarm = 0;
   /** The longest step between title frames since the last warm-up: the stall it caused. */
   let warmStall = 0;
-  /**
-   * Warm-ups a title frame does under the loading screen on D3D11: one while each stalls the page (a cold shader cache),
-   * doubling up to 8 while the frames stay quick (the browser had them cached: a return visit).
-   */
-  let burst = 1;
   const titleFrame = (now: number): void => {
     if (hud.screen.value !== 'title') return;
     titleRaf = requestAnimationFrame(titleFrame);
@@ -555,14 +581,18 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     }
     // The figures' programs are built for their first draw ahead of time, so that a creature or a story object does not
     // stall the zone when it first shows (issues 119, 168). On D3D11 under the loading screen, which waits for them all
-    // (watchGfx); elsewhere on the title (a first visit signs up there), one at a time, each at least twice the stall
-    // the one before caused, so that the page paints between them.
+    // (watchGfx), no more of them sent while the GPU is behind; elsewhere on the title (a first visit signs up there),
+    // one at a time, each at least twice the stall the one before caused, so that the page paints between them.
     if (warmFirst && !gfxReady.peek()) {
-      if (warmStall > 60) burst = 1;
-      else if (lastWarm) burst = Math.min(8, burst * 2);
+      // The title's own pacing starts afresh once the loading screen is gone.
       warmStall = 0;
       lastWarm = now;
-      for (let i = 0; i < burst && view.warmNext(); i++);
+      if (!warmsRun()) return;
+      let sent = 0;
+      while (sent < burst && view.warmNext()) sent++;
+      if (sent === 0) return;
+      warmSent = performance.now();
+      warmFence = view.gpuFence();
     } else if (gfxReady.peek() && now - lastWarm > Math.max(400, 2 * warmStall)) {
       lastWarm = now;
       warmStall = 0;
@@ -1066,6 +1096,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
               ? {
                   left: (
                     <>
+                      <EmberPlate />
+                      <DebtsOnMe />
+                      <CorrectionsOnMe />
                       <PartyFrame s={s} content={content} />
                       <PetFrames p={pets} />
                       {eco && <CompanionFrame p={companion} e={eco} c={content} />}

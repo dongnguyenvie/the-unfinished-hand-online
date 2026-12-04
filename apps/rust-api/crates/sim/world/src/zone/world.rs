@@ -302,6 +302,39 @@ pub enum ZoneEventKind {
     /// Avatar `actor` stands still in a dungeon door (`zones`): `flags` a `zones::door_wait` step,
     /// `value` the milliseconds left before it goes in (0 when cancelled).
     DoorWait = 49,
+    /// A mark of avatar `actor` lies on the ground (`placed`): from `x, z` to `a, b` (the same point
+    /// twice for a point), `other` the skill, `value` the ticks it has left (bits 0–15), which of the
+    /// owner's marks it is (16–17), its element (18–20) and half its width in decimetres (21–28).
+    /// One with the number of another takes its place, and one with no time left is gone.
+    Placed = 50,
+    /// A line of avatar `actor` (at `x, z`) to `other` (`tether`): `value` the ticks it has left (bits
+    /// 0–15; `tether::NO_END` without an end, 0: it is gone), its number (16–18), its rule
+    /// (`tether::rule`, 19–20) and what `other` is (`tether::end_kind`, 21–22: a monster slot, an
+    /// avatar or a companion's pool slot); `a` the stretch at which it breaks, `b` the skill. One with
+    /// the number of another takes its place.
+    Tether = 51,
+    /// A returning missile of avatar `actor` (§15.16) turned at `x, z` and flies to `a, b`, where
+    /// its caster was then: `other` the skill, `flags` its element, `value` the flight in ms.
+    TurnedBack = 52,
+    /// Something of avatar `actor`'s companions that its drawing needs (`pack_sign`, `value` bits
+    /// 0–7): `other` a monster slot (`POINT`, `TANDEM`, `TURN`), a companion's pool slot
+    /// (`INSTEAD`) or [`NONE`] (`STANCE`); `x, z` where; `a` seconds (`POINT`, `TURN`). The rest of
+    /// `value` is `TURN`'s quarry (a monster slot, [`NONE`] for none) or `STANCE`'s stance.
+    PackSign = 53,
+}
+
+/// The kinds of a [`ZoneEventKind::PackSign`].
+pub mod pack_sign {
+    /// `other` is `actor`'s Pointed foe for `a` seconds; its last one is not any more.
+    pub const POINT: u32 = 0;
+    /// A Tandem blow of `actor` and a companion lands on `other`.
+    pub const TANDEM: u32 = 1;
+    /// A line of `actor` turned monster `other` on its neighbours for `a` seconds.
+    pub const TURN: u32 = 2;
+    /// Companion `other` falls in `actor`'s place.
+    pub const INSTEAD: u32 = 3;
+    /// `actor`'s pack went out (`Stance::Fan`), closed in (`Stance::Close`) or is free again.
+    pub const STANCE: u32 = 4;
 }
 
 pub mod event_flags {
@@ -539,6 +572,7 @@ pub(crate) struct ParamKeys {
     pub knock: ParamId,
     pub pull: ParamId,
     pub gen_per_hit: ParamId,
+    pub held_more: ParamId,
     pub stun: ParamId,
     pub stun_chance: ParamId,
     pub freeze: ParamId,
@@ -645,6 +679,7 @@ impl Keys {
             knock: param_key(db, "knock"),
             pull: param_key(db, "pull"),
             gen_per_hit: param_key(db, "genPerHit"),
+            held_more: param_key(db, "heldMore"),
             stun: param_key(db, "stun"),
             stun_chance: param_key(db, "stunChance"),
             freeze: param_key(db, "freeze"),
@@ -1641,6 +1676,7 @@ impl ZoneWorld {
         }
         #[cfg(feature = "debug-tools")]
         crate::zone::systems::debug::tick_god(self);
+        pvp::begin(self);
         skills::run_actions(self);
         movement::run(self);
         zones::run(self);
@@ -1706,6 +1742,12 @@ impl ZoneWorld {
     #[inline]
     pub fn terrain(&self) -> &ZoneTerrain {
         &self.terrain
+    }
+
+    /// Effective maximum resource of avatar `slot` after subtracting any active reserve.
+    #[inline]
+    pub fn effective_max_resource(&self, slot: u16) -> f32 {
+        crate::zone::systems::switches::max_resource(self, usize::from(slot))
     }
 
     #[inline]

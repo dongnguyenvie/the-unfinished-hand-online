@@ -43,6 +43,7 @@ pub const fn file_name(kind: Kind) -> &'static str {
         Kind::Skill => "skills",
         Kind::Passive => "passives",
         Kind::KeyPassive => "key_passives",
+        Kind::Branch => "branches",
         Kind::Status => "statuses",
         Kind::Boon => "boons",
         Kind::ItemBase => "item_bases",
@@ -279,6 +280,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             skills: table(Kind::Skill, r(Kind::Skill), None, e),
             passives: table(Kind::Passive, r(Kind::Passive), None, e),
             key_passives: table(Kind::KeyPassive, r(Kind::KeyPassive), None, e),
+            branches: table(Kind::Branch, r(Kind::Branch), None, e),
             statuses: table(Kind::Status, r(Kind::Status), None, e),
             boons: table(Kind::Boon, r(Kind::Boon), None, e),
             item_bases: table(Kind::ItemBase, r(Kind::ItemBase), None, e),
@@ -331,6 +333,7 @@ pub fn load(root: &Path) -> Result<Loaded, Vec<String>> {
             rifts: single(root, SINGLES[8], e),
             nemesis: single(root, SINGLES[9], e),
             ink_flood: single(root, SINGLES[10], e),
+            pvp: single(root, SINGLES[11], e),
         };
         let xp_bands: Vec<XpBand> = single(root, SINGLES[6], e);
         set_local_scope(Vec::new());
@@ -389,7 +392,7 @@ fn stray_text_files(root: &Path, errs: &mut Vec<String>) {
 }
 
 /// The files that are one block each, not rows (in `ContentDb` field order).
-const SINGLES: [&str; 11] = [
+const SINGLES: [&str; 12] = [
     "clusters",
     "item_rules",
     "monster_rules",
@@ -401,6 +404,7 @@ const SINGLES: [&str; 11] = [
     "rifts",
     "nemesis",
     "ink_flood",
+    "pvp",
 ];
 
 /// A file or folder in `content/` that no table reads is an error, so a misspelt table name

@@ -5,12 +5,14 @@
 //!
 //! Every hot-path function is deterministic (`rb_sim_math`, `Pcg32`) and allocation-free.
 
+pub mod branch;
 pub mod build;
 pub mod damage;
 pub mod inventory;
 pub mod items;
 pub mod loot;
 pub mod mastery;
+pub mod sketch;
 pub mod stats;
 pub mod tree;
 

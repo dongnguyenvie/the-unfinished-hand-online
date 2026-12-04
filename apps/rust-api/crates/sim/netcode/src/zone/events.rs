@@ -4,7 +4,8 @@
 //! as wire ids (`NO_WIRE` for none) where the kind names an entity, and `x, z` zone-local at
 //! 1/16 unit.
 
-use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags};
+use rb_sim_world::zone::systems::tether::end_kind;
+use rb_sim_world::zone::{NONE, ZoneEvent, ZoneEventKind, event_flags, pack_sign};
 
 use crate::error::{DecodeError, EncodeError};
 use crate::msg::MsgTag;
@@ -16,6 +17,8 @@ const HEADER: usize = 6;
 /// `WireEvent.actor` / `other` naming no entity.
 pub const NO_WIRE: u16 = 0xFFFF;
 const EVENT_POS_SCALE: f32 = 16.0;
+/// How far a [`Scope::Near`] event is sent: what a client sees of the zone.
+pub const NEAR_RANGE: f32 = 64.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct WireEvent {
@@ -41,12 +44,14 @@ impl WireEvent {
 }
 
 /// Who may receive an event.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scope {
     /// Clients that hold either wire id (or are one of them); `NO_WIRE` matches nobody.
     Interest(u16, u16),
     /// Only the avatar slot.
     Owner(u16),
+    /// Clients whose avatar is within [`NEAR_RANGE`] of the point (world units from the zone origin).
+    Near(f32, f32),
     /// Only these two avatar slots (a trade step); `u16::MAX` is nobody.
     Pair(u16, u16),
     Global,
@@ -155,6 +160,12 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             w.other = avatar(e.other);
             Scope::Pair(e.actor, e.other)
         }
+        // `other` is the skill: whoever holds the caster sees its missile come back.
+        K::TurnedBack => {
+            w.actor = avatar(e.actor);
+            w.other = e.other;
+            Scope::Interest(w.actor, NO_WIRE)
+        }
         K::Strike | K::SkillCast | K::Chain => {
             w.actor = avatar(e.actor);
             w.other = monster(e.other);
@@ -237,9 +248,39 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             w.actor = pet(frame, e.actor);
             Scope::Interest(w.actor, NO_WIRE)
         }
+        // `other` is the skill. A client may come near long after its owner left its sight.
+        K::Placed => {
+            w.actor = avatar(e.actor);
+            w.other = e.other;
+            Scope::Near(e.x - o[0], e.z - o[1])
+        }
         K::PetOrder => {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
+        }
+        // `value`'s kind says what `other` is; a turn's quarry in it is a monster too.
+        K::PackSign => {
+            w.actor = avatar(e.actor);
+            let kind = e.value & 0xff;
+            w.other = match kind {
+                pack_sign::INSTEAD => pet(frame, e.other),
+                pack_sign::STANCE => NO_WIRE,
+                _ => monster(e.other),
+            };
+            if kind == pack_sign::TURN {
+                w.value = kind | u32::from(monster((e.value >> 8) as u16)) << 8;
+            }
+            Scope::Interest(w.actor, w.other)
+        }
+        // `other` is what `value` says the far end is (`tether`). Everybody near the holder sees it.
+        K::Tether => {
+            w.actor = avatar(e.actor);
+            w.other = match (e.value >> 21 & 3) as u8 {
+                end_kind::MONSTER => monster(e.other),
+                end_kind::AVATAR => avatar(e.other),
+                _ => pet(frame, e.other),
+            };
+            Scope::Near(e.x - o[0], e.z - o[1])
         }
     };
     (w, scope)

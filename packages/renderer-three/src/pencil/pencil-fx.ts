@@ -3,9 +3,16 @@
 // pool, so after warm-up a frame allocates nothing.
 import { FX_FLOATS, fxType } from './vendor/gfx/passes/fx.js';
 import { BEAST_FX } from './beast-fx';
+import { BRANCH_FX } from './branch-glyphs';
+import { EMBER_FX } from './ember-glyphs';
+import { GLOSS_FX } from './gloss-glyphs';
+import { TAMER_FX } from './tamer-glyphs';
+import { STRIDER_FX } from './strider-glyphs';
 import { HORNED_WARDEN_FX } from './horned-warden-fx';
 import { BEAM_FX } from './drop-beams';
+import { TETHER_FX } from './tether-lines';
 import { RANK_FX } from './rank-rings';
+import { OPENING_FX } from './opening-marks';
 import { GLYPH_FX } from './pencil-glyphs';
 import { QUILL_FX, QuillBook } from './pencil-quills';
 import { SkillSchedule } from './skill-schedule';
@@ -73,10 +80,17 @@ export type FxType =
   | 'laser'
   | (typeof GLYPH_FX)[number]
   | (typeof BEAM_FX)[number]
+  | (typeof TETHER_FX)[number]
   | (typeof RANK_FX)[number]
+  | (typeof OPENING_FX)[number]
   | (typeof QUILL_FX)[number]
   | (typeof HORNED_WARDEN_FX)[number]
-  | (typeof BEAST_FX)[number];
+  | (typeof BEAST_FX)[number]
+  | (typeof BRANCH_FX)[number]
+  | (typeof EMBER_FX)[number]
+  | (typeof GLOSS_FX)[number]
+  | (typeof STRIDER_FX)[number]
+  | (typeof TAMER_FX)[number];
 
 const FX_IDS: readonly FxType[] = [
   'mote',
@@ -105,10 +119,17 @@ const FX_IDS: readonly FxType[] = [
   'laser',
   ...GLYPH_FX,
   ...BEAM_FX,
+  ...TETHER_FX,
   ...RANK_FX,
+  ...OPENING_FX,
   ...QUILL_FX,
   ...HORNED_WARDEN_FX,
   ...BEAST_FX,
+  ...BRANCH_FX,
+  ...EMBER_FX,
+  ...GLOSS_FX,
+  ...TAMER_FX,
+  ...STRIDER_FX,
 ];
 
 export interface FxOpts {

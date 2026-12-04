@@ -20,6 +20,7 @@
 //
 // Faces, hair streaks, belts, hems, the townsfolk's dress and the pencil colours are the shading's (`entSurf`, from the
 // material and the position), so every look has them.
+import { WAY_MASK } from '../gait';
 import { HUMANOID_POSE, HUMANOID_SURF, SKELETON } from '../vendor/gfx/archetypes/humanoid.js';
 import type { FigureRig } from './figure-pass';
 import { humanoidLookParts } from './humanoid-looks';
@@ -207,8 +208,8 @@ vec3 placePart(int part, vec3 P0, inout vec3 n, inout vec3 o, float cord) {
   if (part == P_head || part >= P_hair0 && part <= P_hair7 || ${any('k1Hat', 'k1Cap', 'k2Hood', 'k3Hood', 'k5Cap', 'k6Hat')}) {
     vec3 p = P0 + hHead - head0;
     // The ponytail and the long hair stream back as the figure moves (entMap's capsule and sdHair's taper).
-    if (part == P_hair0Tail) p.z -= 0.05 * ePose.w * along(P0, head0 + vec3(0.0, 0.05, -0.3), vec3(0.0, -0.25, -0.12));
-    if (part == P_hair2) p.z -= 0.07 * ePose.w * along(P0, head0 + vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.03));
+    if (part == P_hair0Tail) p.z -= 0.05 * hStream * along(P0, head0 + vec3(0.0, 0.05, -0.3), vec3(0.0, -0.25, -0.12));
+    if (part == P_hair2) p.z -= 0.07 * hStream * along(P0, head0 + vec3(0.0, 0.0, -0.21), vec3(0.0, -0.44, -0.03));
     return p;
   }
   if (part >= P_cloak1 && part <= P_cloak4Robe) {
@@ -275,7 +276,7 @@ vec3 placePart(int part, vec3 P0, inout vec3 n, inout vec3 o, float cord) {
     // The scarf's tail (entMap's taper ta to tb) sways and streams back as the figure moves.
     float t = along(P0, chest0 + vec3(0.06, 0.15, -0.13), vec3(0.05, -0.14, -0.26));
     float sway = sin(uTime * 3.0 + eLook.x * 9.0);
-    p += vec3(0.05 * sway, 0.1 * ePose.w, -0.14 * ePose.w) * (t * t * (3.0 - 2.0 * t));
+    p += vec3(0.05 * sway, 0.1 * hStream, -0.14 * hStream) * (t * t * (3.0 - 2.0 * t));
   } else if (part == P_hip || part == P_hipRobe) {
     float hemBot = hip0.y - (part == P_hipRobe ? 0.3 : 0.11), hh = (hip0.y + 0.06 - hemBot) * 0.5;
     vec3 sp = P0 - vec3(hip0.x, hemBot + hh, hip0.z);
@@ -306,7 +307,8 @@ export const HUMANOID_RIG: FigureRig = {
   partsOf(extra: number, spare: number): readonly number[] | null {
     const kit = Math.round(extra);
     if (kit < 0 || kit > 6) return null;
-    const bits = Math.round(spare) & ~56;
+    // Neither the face nor the way it runs (gait.ts) changes what a look wears.
+    const bits = Math.round(spare) & ~(56 | WAY_MASK);
     const key = kit * 1048576 + bits;
     let parts = looks.get(key);
     if (!parts) {

@@ -32,6 +32,7 @@ vec4 fx_rake(vec2 uv, float life, float seed, vec4 col) {
   c = mix(c, mix(col.rgb, HW_INK, deep), fresh);
   return mark(c, cut * mix(dry, 1.0, 0.35) * mix(0.6 * (1.0 - smoothstep(0.5, 1.0, life)), 0.95, fresh) * min(col.a, 1.0));
 }`,
+  'monsters',
 );
 
 // The slam: its two wings print their ribs and webs to the sides and its claws strike ahead, as the front runs out to
@@ -71,6 +72,7 @@ vec4 fx_wingring(vec2 uv, float life, float seed, vec4 col) {
   left *= inside * (1.0 - smoothstep(0.45, 1.0, life));
   return over(hit, left) * min(col.a, 1.0);
 }`,
+  'monsters',
 );
 
 // The burning ink while it burns: tongues that lick in from the edge and loose ends of ink, in two drawn frames turned
@@ -114,6 +116,7 @@ vec4 fx_inkburn(vec2 uv, float life, float seed, vec4 col) {
   float rim = step(0.94, r) * step(r, 0.995);
   return over(over(mark(HW_INK, step(0.92, r) * step(r, 0.94)), mark(col.rgb * 0.9, rim)), c) * min(col.a, 1.0);
 }`,
+  'monsters',
 );
 
 // The lane its horns score, over its `warnlane`: a furrow of solid ink and one of pencil, as its two horns, and barbs
@@ -137,6 +140,7 @@ vec4 fx_hornlane(vec2 uv, float life, float seed, vec4 col) {
   float lane = step(abs(x), 0.74) * step(abs(y), len - 0.3) * min(col.a, 1.0);
   return over(mark(HW_INK, furrow * 0.9), mark(col.rgb * 0.85, barb)) * lane;
 }`,
+  'monsters',
 );
 
 // What is left of it: the line it was drawn with, wings out and horns ahead, which is rubbed out bit by bit.
@@ -182,4 +186,5 @@ vec4 fx_ghostline(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(mix(HW_INK, col.rgb, 0.5 * heavy), hornLine * kept * 0.9), c);
   return c * (1.0 - smoothstep(0.7, 1.0, life)) * min(col.a, 1.0);
 }`,
+  'monsters',
 );

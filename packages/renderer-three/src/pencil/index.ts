@@ -12,6 +12,8 @@ export {
   type ViewFailure,
 } from './pencil-view';
 export { PencilGuide } from './pencil-guide';
+export { strideCadence, turnBetween } from './gait';
+export { TETHER_ALLY, TETHER_FOE, TetherLines } from './tether-lines';
 export {
   PencilFx,
   ELEMENT_FX,
@@ -27,7 +29,59 @@ export {
   type FxType,
   type Particle,
 } from './pencil-fx';
+export { LINE_FOE, LINE_OTHER, LINE_OWN, TALLY_FADING, TALLY_ON_ME, TALLY_TALL } from './branch-glyphs';
+export {
+  FROST_ICE,
+  FROST_PAIR,
+  FROST_PIPS_STATE,
+  FROST_PIPS_TARGET,
+  FROST_SNAP,
+  KILN_CRACK,
+  KILN_FLAGS,
+  KILN_FROM,
+  KILN_FULL,
+  KILN_LOW,
+  KILN_SAFE,
+  KILN_WHITE,
+  NIB_OVER,
+  NIB_STRUCK,
+  WIRE_ARMED,
+  WIRE_BROKEN,
+  WIRE_FOE,
+  WIRE_HOT,
+  WIRE_JOINED,
+  WIRE_OTHER,
+  WIRE_SPARK,
+  WIRE_STRIKE,
+} from './ember-glyphs';
+export {
+  CORRECTION_ALL,
+  CORRECTION_ASPECT,
+  CORRECTION_FADING,
+  CORRECTION_ON_ME,
+  CORRECTION_POP,
+  GLOSS_FX,
+} from './gloss-glyphs';
+export {
+  BEAST_AMBER,
+  BEAST_BROWN,
+  LASH_PEWTER,
+  LASH_RUST,
+  PACK_GREEN,
+  PACK_LIGHT,
+  STYLE_BEAST,
+  STYLE_LASH,
+  STYLE_NONE,
+  STYLE_PACK,
+  TAMER_FOE,
+  TAMER_MAIN,
+  TAMER_OCHRE,
+  TAMER_SECOND,
+} from './tamer-colors';
+export { TAMER_FX } from './tamer-glyphs';
 export { DISGUISED } from './strike-moves';
+export { STRIDER_COLORS } from './strider-glyphs';
+export { putOpeningMark } from './opening-marks';
 export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';
 export { telegraphHolds, WARN_LANE, WARN_SECTOR, type Telegraph } from './pencil-telegraphs';
 export {

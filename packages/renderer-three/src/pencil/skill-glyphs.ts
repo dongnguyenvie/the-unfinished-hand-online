@@ -1,6 +1,6 @@
 // The strokes the skill recipes add (docs/content/skill-effects.md §2): a ground crack, guide rings and aim dots, the
 // Glossator's letters, the taunt mark, a pawprint, graph paper and the three telegraph shapes. pencil-glyphs.ts takes
-// them into the one effect program, so the loading screen's warm-up compiles them with the rest.
+// them into the effect pass, on its page `signs` (skill-effects.md §6.5).
 //
 // A held quad (`vMore.z` 0: `put()`, or a particle on hold) has no life to run: it is drawn complete and does not fade.
 // The helpers (`sk...`) live in the first shape, so it stays the first one registered here.
@@ -18,6 +18,7 @@ export const SKILL_GLYPH_FX = [
   'warnlane',
   'warnfan',
   'shockfan',
+  'allylane',
 ] as const;
 
 // Three to five faults branching from the centre, by seed; stretched (aspect over 1) it is one fault along uv.y.
@@ -70,6 +71,7 @@ vec4 fx_crack(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(col.rgb * 0.7, body(d)), mark(FX_INK, pen(d) * 0.45));
   return c * (show * skFade(life, 0.72) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // Where it lands: a dashed circle, drawn on round as life runs.
@@ -83,6 +85,7 @@ vec4 fx_dashring(vec2 uv, float life, float seed, vec4 col) {
   float a = saturate(pen(d) + body(abs(d) - 0.022)) * dash * step(turn, skDrawn(life, 0.7));
   return mark(col.rgb * 0.82, a * skFade(life, 0.82) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // A letter on the ground, in the hand \`rot\` names: 0 a bold loop, 1 a sharp caret, 2 a square block.
@@ -113,6 +116,7 @@ vec4 fx_word(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.9), mark(col.rgb, body(d) * (0.72 + 0.28 * hatch(uv, seed))));
   return c * (show * skFade(life, 0.8) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // A bold "!" over its short underline.
@@ -131,6 +135,7 @@ vec4 fx_bang(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d)), mark(mix(FX_PAPER, col.rgb, 0.65 + 0.35 * hatch(uv, seed)), body(d)));
   return c * (skFade(life, 0.8) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // Aim dots: round dots along uv.y, drawn from the near end. The size is the half width, the aspect length over width.
@@ -148,6 +153,7 @@ vec4 fx_dots(vec2 uv, float life, float seed, vec4 col) {
   float a = (1.0 - smoothstep(-aa, aa, d)) * within;
   return mark(col.rgb * 0.82, a * skFade(life, 0.8) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // A pad and four toes.
@@ -168,6 +174,7 @@ vec4 fx_paw(vec2 uv, float life, float seed, vec4 col) {
   vec4 c = over(mark(FX_INK, pen(d) * 0.8), mark(col.rgb * 0.85, body(d) * (0.5 + 0.5 * hatch(uv, seed))));
   return c * (skFade(life, 0.75) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // Graph paper: a square grid with half-cell ticks on its two axes, fading toward the edge.
@@ -184,6 +191,7 @@ vec4 fx_grid(vec2 uv, float life, float seed, vec4 col) {
   a *= (1.0 - smoothstep(0.5, 0.98, r)) * step(r, mix(0.2, 1.0, skDrawn(life, 0.3)));
   return mark(col.rgb * 0.82, a * skFade(life, 0.65) * min(col.a, 1.0));
 }`,
+  'signs',
 );
 
 // A telegraph's circle (§4.5). Life is the countdown: hatching fills from the rim to the centre, and the last 150 ms
@@ -212,6 +220,7 @@ vec4 fx_warnring(vec2 uv, float life, float seed, vec4 col) {
   float fill = inside * (last ? 0.55 : lines * 0.78);
   return over(mark(SK_WARN_INK, border), mark(col.rgb * 0.9, fill)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 // A telegraph's lane: the same, for a rectangle. The size is the half width, the aspect length over width.
@@ -234,6 +243,33 @@ vec4 fx_warnlane(vec2 uv, float life, float seed, vec4 col) {
   float fill = inside * (last ? 0.55 : lines * 0.78);
   return over(mark(SK_WARN_INK, drawn * (1.0 - inside)), mark(col.rgb * 0.9, fill)) * min(col.a, 1.0);
 }`,
+  'signs',
+);
+
+// A friendly charge's lane (a companion's ram, mmo.md §15.17): a telegraph's rectangle with nothing to fear in it.
+// A dashed rim instead of the thick warning ink, and chevrons that fill from the near end toward where it goes. The
+// size is the half width, the aspect length over width.
+registerFx(
+  'allylane',
+  `
+vec4 fx_allylane(vec2 uv, float life, float seed, vec4 col) {
+  float len = max(vMore.y, 0.05);
+  vec2 p = vec2(uv.x, uv.y * len);
+  float aa = min(length(gPx2 * vec2(1.0, len)) * 0.7, 0.2);
+  float bw = min(max(0.05, 0.16 / vPosSize.w), 0.4);
+  float side = 0.985 - abs(p.x), cap = len - 0.015 - abs(p.y);
+  float rim = min(side, cap);
+  float drawn = smoothstep(-aa, aa, rim);
+  float inside = smoothstep(-aa, aa, rim - bw);
+  float along = (side < cap ? p.y : p.x) * vPosSize.w;
+  float dash = step(fract(along * 1.7 + seed), 0.62);
+  float filled = 1.0 - step(mix(-len, len, saturate(life * 1.25)), p.y);
+  float spacing = 0.7 / vPosSize.w;
+  float chevrons = skHatch(p.y + abs(p.x) * 0.7, spacing, max(gPx2.x, gPx2.y * len)) * filled;
+  float fill = inside * (0.14 + 0.55 * chevrons);
+  return over(mark(col.rgb * 0.5, drawn * (1.0 - inside) * dash), mark(col.rgb * 0.85, fill)) * min(col.a, 1.0);
+}`,
+  'signs',
 );
 
 // A telegraph's sector: the same, for the part of a circle along uv.y from its middle. The size is the true radius, and
@@ -262,6 +298,7 @@ vec4 fx_warnfan(vec2 uv, float life, float seed, vec4 col) {
   float fill = inside * (last ? 0.55 : lines * 0.78);
   return over(mark(SK_WARN_INK, drawn * (1.0 - inside)), mark(col.rgb * 0.9, fill)) * min(col.a, 1.0);
 }`,
+  'signs',
 );
 
 // The same sector as it lands: a front runs out from the middle, ink strokes behind it.
@@ -279,4 +316,5 @@ vec4 fx_shockfan(vec2 uv, float life, float seed, vec4 col) {
   c = over(mark(col.rgb * 0.8, streaks), c);
   return c * inside * step(life, 0.95) * min(col.a, 1.0);
 }`,
+  'signs',
 );
