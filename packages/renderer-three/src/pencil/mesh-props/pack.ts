@@ -7,6 +7,8 @@
 // (`select: 'seed'`) or palette (`'pal'`), and every other difference between instances (scale, turn, tint, the sway) is
 // an instance attribute, not a mesh. Vertices are in the prop's own space: scale 1, no turn, base at the origin, at rest.
 
+import { inflate } from '../inflate';
+
 /** Bytes a vertex: position and material | open << 8 (u16 x 4), normal and push direction (octahedral i8 x 4). */
 export const PROP_VERTEX_BYTES = 12;
 
@@ -36,21 +38,6 @@ type Header = {
   indices: number;
   kinds: (Omit<PackedProp, 'meshes'> & { meshes: [number, number][][] })[];
 };
-
-/**
- * `file` inflated: off the main thread, or by a small library (a chunk of its own) where the browser cannot: Safari and
- * iOS before 16.4 have no DecompressionStream, Chrome before 103 none for a raw stream.
- */
-async function inflate(file: ArrayBuffer): Promise<Uint8Array> {
-  let stream: DecompressionStream;
-  try {
-    stream = new DecompressionStream('deflate-raw');
-  } catch {
-    const { inflateSync } = await import('fflate');
-    return inflateSync(new Uint8Array(file));
-  }
-  return new Uint8Array(await new Response(new Blob([file]).stream().pipeThrough(stream)).arrayBuffer());
-}
 
 /** The kinds of a pack (`props.bin`). Throws on a file that is not one. */
 export async function readPropPack(file: ArrayBuffer): Promise<PackedProp[]> {

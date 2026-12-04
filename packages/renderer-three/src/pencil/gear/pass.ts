@@ -35,7 +35,61 @@ const HELM = 2;
 const vec3 = (c: Rgb): string => `vec3(${c.map((v) => (v / 255).toFixed(3)).join(', ')})`;
 const floats = (a: readonly number[]): string => a.map((v) => v.toFixed(2)).join(', ');
 
-const VS = glsl`
+/**
+ * How worn gear is drawn on a figure of another skeleton (the modelled hero's: hero/gear.ts), as GLSL in place of the
+ * humanoid's own below.
+ */
+export interface GearStyle {
+  /** The skeleton (humanoid.js SKELETON). */
+  skeleton: string;
+  /** Where a worn piece goes: sets p, n and o from q, n and o, by `uHold`. */
+  place: string;
+  /** A bow's string tip (`uTip`) as the piece is scaled. */
+  tip: string;
+  /** The outline's width, figure units (`pix`: a pixel there). */
+  line: string;
+  /** More fragment functions, and the lines that set `col` from `s`, `N`, `shade`, `cover`, `pig` (below). */
+  head: string;
+  lay: string;
+}
+
+const PLACE = `
+    mat3 turn = mat3(1.0);
+    vec3 at = vec3(0.0);
+    if (uHold == ${Hold.hand}) {
+      vec3 side = normalize(cross(hBlade, vec3(0.0, 0.0, 1.0)) + 1e-3);
+      turn = mat3(side, hBlade, normalize(cross(side, hBlade)));
+      at = hHandR;
+    } else if (uHold == ${Hold.upright}) at = hHandR + vec3(0.03, 0.0, 0.06);
+    else if (uHold == ${Hold.bow}) { turn = mat3(vec3(0.0, 0.0, -1.0), vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0)); at = hHandL; }
+    else if (uHold == ${Hold.arm}) { turn = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, -1.0, 0.0)); at = hHandR; }
+    else if (uHold == ${Hold.shield}) at = hHandL + vec3(-0.05, 0.02, 0.07);
+    else if (uHold == ${Hold.float}) at = hHandL + vec3(-0.11, 0.15 + 0.025 * sin(uTime * 2.2 + eLook.x * 6.28), 0.07);
+    else if (uHold == ${Hold.back}) at = hChest + vec3(0.08, 0.04, -0.27);
+    else if (uHold == ${Hold.head}) at = hHead;
+    else if (uHold == ${Hold.chest}) at = hChest + vec3(0.0, -0.05, 0.0);
+    else if (uHold == ${Hold.hips}) at = hHip + vec3(0.0, -0.07, 0.0);
+    else if (uHold == ${Hold.hands}) at = limb < 0.0 ? hHandL : hHandR;
+    else if (uHold == ${Hold.legs}) at = mix(kneeOf(limb), limb < 0.0 ? hFootL : hFootR, 0.55);
+    else at = limb < 0.0 ? hFootL : hFootR;
+    p = turn * q + at;
+    n = turn * n;
+    o = turn * o;`;
+
+const LAY = `
+    float sheet = max(dot(vPosScale.xyz - uCamPos, uCamFwd), 0.5);
+    vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - vPosScale.xyz;
+    vec2 boil = (hash22(vec2(uPencil.z, vLook.x * 91.0)) - 0.5) * 0.01;
+    vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(vLook.x * 7.3, vLook.x * 3.1) + boil;
+    vec2 lod = pencilLod(sheet);
+    vec3 page = paperSheet(gl_FragCoord.xy);
+    float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, vLook.x), step(0.02, cover), s.solid);
+    col = layOn(page, pig, m1);
+    // One shadow stroke layer, where a figure averages two: gear pieces are small.
+    float m2 = pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, vLook.x + 5.0) * (1.0 - s.solid);
+    col = shadeOn(col, shadowPencil(pig), m2);`;
+
+const vertexShader = (style?: GearStyle): string => glsl`
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec3 aOut;
@@ -63,7 +117,7 @@ flat out int vCls, vMat;
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
-${SKELETON}
+${style?.skeleton ?? SKELETON}
 
 const float WEIGHT[6] = float[6](${floats(LINE_WEIGHT)});
 
@@ -91,30 +145,11 @@ void main() {
     o.xy = tilt * o.xy;
   } else {
     basePose();
-    mat3 turn = mat3(1.0);
-    vec3 at = vec3(0.0);
-    if (uHold == ${Hold.hand}) {
-      vec3 side = normalize(cross(hBlade, vec3(0.0, 0.0, 1.0)) + 1e-3);
-      turn = mat3(side, hBlade, normalize(cross(side, hBlade)));
-      at = hHandR;
-    } else if (uHold == ${Hold.upright}) at = hHandR + vec3(0.03, 0.0, 0.06);
-    else if (uHold == ${Hold.bow}) { turn = mat3(vec3(0.0, 0.0, -1.0), vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0)); at = hHandL; }
-    else if (uHold == ${Hold.arm}) { turn = mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0, -1.0, 0.0)); at = hHandR; }
-    else if (uHold == ${Hold.shield}) at = hHandL + vec3(-0.05, 0.02, 0.07);
-    else if (uHold == ${Hold.float}) at = hHandL + vec3(-0.11, 0.15 + 0.025 * sin(uTime * 2.2 + eLook.x * 6.28), 0.07);
-    else if (uHold == ${Hold.back}) at = hChest + vec3(0.08, 0.04, -0.27);
-    else if (uHold == ${Hold.head}) at = hHead;
-    else if (uHold == ${Hold.chest}) at = hChest + vec3(0.0, -0.05, 0.0);
-    else if (uHold == ${Hold.hips}) at = hHip + vec3(0.0, -0.07, 0.0);
-    else if (uHold == ${Hold.hands}) at = limb < 0.0 ? hHandL : hHandR;
-    else if (uHold == ${Hold.legs}) at = mix(kneeOf(limb), limb < 0.0 ? hFootL : hFootR, 0.55);
-    else at = limb < 0.0 ? hFootL : hFootR;
-    p = turn * q + at;
-    n = turn * n;
-    o = turn * o;
+${style?.place ?? PLACE}
     if (cord > 0.5) {
       // The string runs from tip to tip, drawn back to the right hand.
-      vec3 top = hHandL + vec3(0.0, uTip.y, -uTip.x), low = hHandL + vec3(0.0, -uTip.y, -uTip.x);
+      vec2 tip = ${style?.tip ?? 'uTip'};
+      vec3 top = hHandL + vec3(0.0, tip.y, -tip.x), low = hHandL + vec3(0.0, -tip.y, -tip.x);
       p = (cord < 1.5 ? top : cord < 2.5 ? mix((top + low) * 0.5, hHandR, hDraw) : low) + aPos;
       n = aNormal;
     }
@@ -127,7 +162,8 @@ void main() {
     // The figure's outline width (entities.js), heavier with rarity: the weights are spread, as the icons' are, to
     // read at a figure's size.
     float weight = (1.0 + (WEIGHT[cls] - 1.0) * 1.7) * (1.0 + 0.75 * iPiece.z);
-    float w = cord > 0.5 ? 0.0 : max(1.6 * uPixel * length(world - uCamPos) / scale, 0.03) * 0.6 * weight;
+    float pix = uPixel * length(world - uCamPos) / scale;
+    float w = cord > 0.5 ? 0.0 : ${style?.line ?? 'max(1.6 * pix, 0.03) * 0.6'} * weight;
     p += normalize(o) * w;
     world = iPosScale.xyz + vec3(back * p.xz, p.y).xzy * scale;
   }
@@ -147,7 +183,7 @@ void main() {
 }
 `;
 
-const FS = glsl`
+const fragmentShader = (style?: GearStyle): string => glsl`
 in vec3 vWorld, vNormal, vItem;
 flat in vec4 vPosScale, vLook;
 flat in vec2 vGlow;
@@ -168,6 +204,7 @@ const float HATCHING[6] = float[6](${floats(HATCH)});
 const vec3 GLOW_FAINT = vec3(0.52, 0.72, 0.88);
 const vec3 GLOW_STRONG = vec3(0.96, 0.64, 0.27);
 
+${style?.head ?? ''}
 void gearSurf(int mat, int cls, vec3 p, inout Surf s) {
   vec3 accent = ACCENT[cls];
   if (mat == ${Mat.metal}) { s.albedo = mix(P_SLATE, accent, cls >= 2 ? 0.45 : 0.0); s.cover = cls >= 2 ? 0.42 : 0.22; }
@@ -233,17 +270,7 @@ void main() {
     vec3 pig = mix(s.albedo, nightPencil(s.albedo), uNight * (1.0 - max(pool, s.glow)) * 0.8);
     float cover = s.cover * (1.0 - 0.9 * lift);
     shade *= (1.0 - lift) * (1.0 - 0.5 * pool);
-    float sheet = max(dot(vPosScale.xyz - uCamPos, uCamFwd), 0.5);
-    vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - vPosScale.xyz;
-    vec2 boil = (hash22(vec2(uPencil.z, vLook.x * 91.0)) - 0.5) * 0.01;
-    vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(vLook.x * 7.3, vLook.x * 3.1) + boil;
-    vec2 lod = pencilLod(sheet);
-    vec3 page = paperSheet(gl_FragCoord.xy);
-    float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, vLook.x), step(0.02, cover), s.solid);
-    col = layOn(page, pig, m1);
-    // One shadow stroke layer, where a figure averages two: gear pieces are small.
-    float m2 = pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, vLook.x + 5.0) * (1.0 - s.solid);
-    col = shadeOn(col, shadowPencil(pig), m2);
+${style?.lay ?? LAY}
     line = smoothstep(0.25, 0.5, s.ink) * 0.85;
     col = inkOn(col, ink, line);
     line *= 0.5;
@@ -263,6 +290,8 @@ interface Batch {
   look: Look;
   /** [`ALONE`] or the look's own hold. */
   hold: number;
+  /** 0: the figures' own program; else the style whose it is (`useStyle`). */
+  style: number;
   data: Float32Array;
   count: number;
   vao: WebGLVertexArrayObject;
@@ -281,10 +310,12 @@ interface Look {
   tip: Float32Array;
   pair: Float32Array;
   worn: Batch | null;
+  /** Worn on a figure of style i + 1 (`useStyle`). */
+  styled: (Batch | null)[];
   alone: Batch | null;
 }
 
-type Frame = { camera: { viewProj: Float32Array; tan: ArrayLike<number> }; far: number };
+type Frame = { camera: { viewProj: Float32Array; tan: ArrayLike<number> }; far: number; timeHero: number };
 type ApplyFrame = (program: Program) => void;
 
 export class GearPass {
@@ -304,6 +335,7 @@ export class GearPass {
   private activeCount = 0;
   private readonly far = new Float32Array(1);
   private readonly pixel = new Float32Array(1);
+  private readonly time = new Float32Array(1);
 
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
@@ -314,7 +346,14 @@ export class GearPass {
    * for its first draw ahead of time (renderer.js warmNext, issue 168).
    */
   warm(): Program {
-    return (this.program ??= new Program(this.gl, 'gear', VS, FS));
+    return (this.program ??= new Program(this.gl, 'gear', vertexShader(), fragmentShader()));
+  }
+
+  private readonly styles: (Program | undefined)[] = [];
+
+  /** Worn gear on the figures `wear` is given style `id` (1 and up) for is drawn this way, by a program of its own. */
+  useStyle(id: number, style: GearStyle): Program {
+    return (this.styles[id] ??= new Program(this.gl, `gear-${id}`, vertexShader(style), fragmentShader(style)));
   }
 
   /** The id of an item's look, its mesh built on first use; -1 for an item this content does not have. */
@@ -345,6 +384,7 @@ export class GearPass {
       tip: new Float32Array([art.tip?.[0] ?? 0, art.tip?.[1] ?? 0]),
       pair: new Float32Array([art.pair]),
       worn: null,
+      styled: [],
       alone: null,
     });
     this.ids.set(key, id);
@@ -381,15 +421,17 @@ export class GearPass {
     this.activeCount = 0;
   }
 
-  /** The pieces of a figure in outfit `row`; `figure` holds its instance floats at `at`. */
-  wear(row: number, figure: Float32Array, at: number): void {
+  /** The pieces of a figure in outfit `row`; `figure` holds its instance floats at `at`; `style`: `useStyle`. */
+  wear(row: number, figure: Float32Array, at: number, style = 0): void {
     for (let i = 0; i < GEAR_PIECES; i++) {
       const id = this.rows[row * GEAR_PIECES + i]!;
       if (id < 0) continue;
       const look = this.looks[id]!;
       if (look.hold === Hold.trinket) continue;
-      look.worn ??= this.batch(look, look.hold);
-      this.push(look.worn, figure, at, this.classes[row * GEAR_PIECES + i]!, this.glows[row * GEAR_PIECES + i]!);
+      let worn: Batch;
+      if (style && this.styles[style]) worn = look.styled[style - 1] ??= this.batch(look, look.hold, style);
+      else worn = look.worn ??= this.batch(look, look.hold);
+      this.push(worn, figure, at, this.classes[row * GEAR_PIECES + i]!, this.glows[row * GEAR_PIECES + i]!);
     }
   }
 
@@ -404,32 +446,54 @@ export class GearPass {
   /** Called by the entity pass with its target bound, depth test and blending on. */
   draw(gl: WebGL2RenderingContext, frame: Frame, applyFrame: ApplyFrame, targetHeight: number): void {
     if (!this.activeCount) return;
-    const p = this.use();
-    applyFrame(p);
     // Scalars through preallocated arrays: a number passed to Program.set is boxed by V8.
     this.far[0] = frame.far;
     this.pixel[0] = (2 * (frame.camera.tan[1] as number)) / targetHeight;
+    let plain = 0;
+    for (let i = 0; i < this.activeCount; i++) if (!this.active[i]!.style) plain++;
+    if (plain) this.drawStyle(this.use(), 0, frame, applyFrame);
+    if (plain < this.activeCount)
+      for (let k = 1; k < this.styles.length; k++)
+        if (this.styles[k]) this.drawStyle(this.styles[k]!.use(), k, frame, applyFrame);
+    gl.disable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.bindVertexArray(null);
+  }
+
+  private drawStyle(p: Program, style: number, frame: Frame, applyFrame: ApplyFrame): void {
+    const gl = this.gl;
+    applyFrame(p);
     p.set('uViewProj', frame.camera.viewProj).set('uFar', this.far).set('uPixel', this.pixel);
+    if (style) {
+      this.time[0] = frame.timeHero;
+      p.set('uTime', this.time);
+    }
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(true);
     // Depth first, so that the pencil shading below runs once for each pixel, not once for each layer of parts.
     gl.colorMask(false, false, false, false);
     p.set('uHull', 0).set('uDepthOnly', 1);
-    for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, true);
+    this.drawBatches(p, style, true);
     gl.colorMask(true, true, true, true);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(false);
     p.set('uDepthOnly', 0);
-    for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, false);
+    this.drawBatches(p, style, false);
     // The outlines: the back of a slightly larger hull, in ink, which shows only where no surface is nearer.
     gl.depthFunc(gl.LESS);
     gl.depthMask(true);
     gl.cullFace(gl.FRONT);
     p.set('uHull', 1);
-    for (let i = 0; i < this.activeCount; i++) this.drawBatch(p, this.active[i]!, false);
-    gl.disable(gl.CULL_FACE);
-    gl.cullFace(gl.BACK);
-    gl.bindVertexArray(null);
+    this.drawBatches(p, style, false);
+  }
+
+  private drawBatches(p: Program, style: number, upload: boolean): void {
+    for (let i = 0; i < this.activeCount; i++) {
+      const b = this.active[i]!;
+      if (b.style === style) this.drawBatch(p, b, upload);
+    }
   }
 
   private drawBatch(p: Program, batch: Batch, upload: boolean): void {
@@ -451,7 +515,7 @@ export class GearPass {
   }
 
   private use(): Program {
-    this.program ??= new Program(this.gl, 'gear', VS, FS);
+    this.program ??= new Program(this.gl, 'gear', vertexShader(), fragmentShader());
     return this.program.use();
   }
 
@@ -471,7 +535,7 @@ export class GearPass {
     data[o + INSTANCE_FLOATS + 3] = this.still ? 1 : 0;
   }
 
-  private batch(look: Look, hold: number): Batch {
+  private batch(look: Look, hold: number, style = 0): Batch {
     const gl = this.gl;
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -489,6 +553,6 @@ export class GearPass {
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, look.elements);
     gl.bindVertexArray(null);
-    return { look, hold, data: new Float32Array(PIECE_FLOATS * 4), count: 0, vao, buffer, capacity: 0 };
+    return { look, hold, style, data: new Float32Array(PIECE_FLOATS * 4), count: 0, vao, buffer, capacity: 0 };
   }
 }

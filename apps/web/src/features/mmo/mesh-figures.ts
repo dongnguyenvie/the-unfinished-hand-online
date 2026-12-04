@@ -5,8 +5,9 @@
 // (packages/renderer-three/src/pencil/stand-ins.js).
 //
 // The baked models are files of the build (`pnpm bake:humanoid`, `pnpm bake:creatures`), fetched only when a figure asks
-// for its own: 2.7 MB brotli for every one (4.5 MB raw), 0.80 to 1.11 MB for a zone, the hero alone 0.42 MB of it
-// (docs/performance.md "Figures as meshes: cost").
+// for its own: 2.7 MB brotli for every one (4.5 MB raw), 0.80 to 1.11 MB for a zone, the humanoid alone 0.42 MB of it
+// (docs/performance.md "Figures as meshes: cost"). The players' hero has a file of its own, `hero.bin` (`pnpm bake:hero`,
+// docs/decisions.md "The heroes are modelled").
 
 import { osOf } from './perf-report';
 
@@ -35,7 +36,12 @@ export function meshFiguresOn(query: URLSearchParams): boolean {
 // Every figure model and clip file, by name (the props' file is the world's; the humanoid's sword is P1's first model,
 // drawn by nothing).
 const URLS = import.meta.glob<string>(
-  ['../../assets/models/*.glb', '../../assets/models/*.clips.bin', '!../../assets/models/humanoid-sword.glb'],
+  [
+    '../../assets/models/*.glb',
+    '../../assets/models/*.clips.bin',
+    '../../assets/models/hero.bin',
+    '!../../assets/models/humanoid-sword.glb',
+  ],
   { query: '?url', import: 'default', eager: true },
 );
 

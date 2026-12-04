@@ -1,5 +1,41 @@
 # Decisions
 
+## The heroes are modelled (2026-12-04)
+
+The owner found the hero dated and its strokes striped, and chose one of two prototypes, for everybody. Every player's
+avatar (wanderers and Scrapers too) is now a modelled, skinned mesh with strokes of its own; townsfolk, monsters and the
+world are as they were. Drawing only: no wire, sim, content or server change.
+
+- **Modelled in code, not baked from the SDF.** `pnpm bake:hero` runs Blender on `apps/web/tools/hero/hero.py` and
+  writes `hero.bin`: 55 parts on one skeleton (five kits, eight hair styles, the cloaks), two levels of detail. The SDF's
+  shape was what looked dated, so a finer bake of it would not have helped. `pnpm hero:sheet` draws it beside the classic
+  one, through the game's own switch. Blender is needed only to change the hero, never to build.
+- **The same size for the game.** Height, reach, the name plate and the click area are the classic figure's. The poses are
+  made again from the same inputs (`hero/pose.ts`), at 24 drawings a second instead of 12.
+- **Worn items are the same meshes**, fitted to the new body by a table (`hero/gear.ts` `FIT`), with the +5 and +7 glow.
+  They were made for a rounder body: mail leaves the shoulders bare, a casque shows hair at its cheeks, a circlet stands
+  off the head.
+- **The strokes** (`hero/surface.ts`) follow the form (along the hair, round the sleeve) and are laid softly over a filled
+  ground. **Why the classic figure is striped:** in `vendor/gfx/glsl/pencil.js` `pencilLay` the hard lay (`soft` at most
+  0.5) tests only the nearest stroke. Towards the end of each step of detail every second stroke is gone and the others
+  are twice as wide, but a pixel in a cell of the missing ones never tests its widened neighbours: half the surface stays
+  bare paper, in wide stripes. It comes back at each doubling of the distance (about 7 to 8 m and 13 to 17 m in a window
+  800 high; the default camera is 15.5 m away). Testing the two neighbours too, or the soft lay, would mend it.
+  Not done: the classic look was to stay as it is.
+- **Setting "Hero style": New (default) or Classic**, kept with the other settings on the device; `?hero=old` and
+  `?hero=new` set it for one page (support; kept only once a setting is changed there). It is shown only where the figures are meshes: iPhones and
+  iPads stay on the raymarched figure ("iPhones and iPads draw the figures raymarched for now") and have no setting.
+- **One style's files at the start.** The title fetches `hero.bin` or the humanoid's four files, never both. With the new
+  style the humanoid's come with the first zone, because townsfolk wear them. The new hero is held back for at most 2 s
+  (10 s on the title) when none has been drawn yet; then, or when its file fails, the classic one is drawn.
+- **`hero.bin` is deflated by the bake**, as `props.bin` is: Cloudflare Pages compresses no `.bin` (nor `.glb`).
+- **Known differences.** New heroes are slimmer and a little quieter at play distance. Beside them the townsfolk keep
+  heavier outlines and the stripes, and the two drawing styles show in a town. The strokes are laid again at each 45° of a
+  turn. The Tamer's own lash is a stiff curve (players nearly always hold a worn one). The heroes' small pictures in the
+  HUD (`portrait.ts`) are drawn in 2D as before.
+- **For iOS:** it would need the figures as meshes to be right there first. The hero is the same kind of pass (skinned in
+  the vertex shader, uniform arrays, the outline hull), so what broke on iOS 17.7 may break it too.
+
 ## Every worn piece glows on the 3D hero, not only the weapon (2026-12-04)
 
 - Players upgraded a chest or boots to +7 and the hero looked the same. The bag icon already glowed for any item; the

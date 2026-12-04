@@ -106,7 +106,7 @@ export class FigureBatch {
   }
 }
 
-export type FigureFrame = { camera: Camera; far: number; timeTwos: number };
+export type FigureFrame = { camera: Camera; far: number; timeTwos: number; timeHero: number };
 
 /** A mesh pass whose figures are drawn here. */
 export interface LinedPass {

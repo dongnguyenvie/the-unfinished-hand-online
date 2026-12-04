@@ -265,6 +265,10 @@ export const vi: Partial<Record<MessageKey, Message>> = {
   'mmo.settings.qualityHigh': 'Cao',
   'mmo.settings.qualityMedium': 'Trung bình',
   'mmo.settings.qualityLow': 'Thấp',
+  'mmo.settings.hero': 'Kiểu vẽ nhân vật',
+  'mmo.settings.heroHint': 'Cách vẽ mọi người chơi. Dân làng vẫn như cũ.',
+  'mmo.settings.heroNew': 'Mới',
+  'mmo.settings.heroClassic': 'Cổ điển',
   'mmo.settings.fps': 'Tốc độ khung hình',
   'mmo.settings.fpsHint':
     'Số khung hình tối đa mỗi giây. Đặt thấp hơn thì máy mát hơn và pin lâu hơn. Menu và bản đồ vẽ ở 30.',

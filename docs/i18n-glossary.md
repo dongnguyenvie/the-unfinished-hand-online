@@ -216,6 +216,7 @@ Tuyệt Kỹ (Ultimate). Elements (always lowercase mid-sentence): vật lý, l�
 | English                      | Vietnamese                                       |
 | ---------------------------- | ------------------------------------------------ |
 | Menu / Settings              | Menu / Cài đặt                                   |
+| Hero style: New / Classic    | Kiểu vẽ nhân vật: Mới / Cổ điển                  |
 | Player menu (right click)    | Menu người chơi (bấm chuột phải; nhấn giữ trên cảm ứng) |
 | Character / Inventory        | Nhân vật / Túi đồ (hero = nhân vật, not "anh hùng") |
 | Skill tree / Journal / Map   | Cây kỹ năng / Nhật ký / Bản đồ                   |
