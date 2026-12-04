@@ -12,7 +12,9 @@ The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a per
   by area skills and by the keys that pick a target, so nobody starts a fight by mistake.
 - **A pace limit on life lost**, not only a scale and a cap on a blow. Classes' blows differ tenfold at levels 8 to 19 and
   some hit in many small ones: with the cap alone a Strider downed a player in 1.1 s. The two sides have numbers of
-  their own, or good gear would mean nothing against a Scraper.
+  their own (`pace_player`, `pace_scraper`): an equal kills a Scraper in 9 to 13 s, a player 3 levels above in 7 to 9 s,
+  and no player falls under 10 s (class means and soonest, the `scrapers` test of `rb_sim_world`). Known limit: a strong
+  build hits the pace limit with old gear too, so better gear speeds up only the slower builds.
 - **The kill pays through the monster path**, with a content row `scraper` that never spawns: xp, loot and quest counts
   need no second way.
 - **One faction, one flag** (`characters.scraper`). A faction table waits for a second faction.
