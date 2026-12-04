@@ -399,6 +399,37 @@ fn changing_a_branch_needs_the_sage_and_is_free_below_20_then_costs_a_respec() {
     }
 }
 
+/// The second branch can be given up at the sage, as any change: its points come back and its
+/// skills leave the bar; the main branch stays whole.
+#[test]
+fn the_second_branch_is_given_up_at_the_sage() {
+    for level in [19, 45] {
+        let mut h = Hero::new(level);
+        h.set_gold(10_000);
+        assert_eq!(h.choose(NOWHERE, WALL, Some(CINDER)), (OpResult::Ok, 0));
+        h.learn_all(&["pyreline", "pyreline+", "cinderstroke"]);
+        let left = skill_points(&h.sheet());
+        assert_eq!(
+            h.choose(NOWHERE, WALL, None).0,
+            OpResult::UnknownVendor,
+            "only the sage takes it back"
+        );
+        let price = respec_cost(db(), level);
+        assert_eq!(h.choose(h.sage, WALL, None), (OpResult::Ok, price));
+        assert_eq!(h.sheet().branches.second, None);
+        assert_eq!(h.gold(), 10_000 - price);
+        for gone in ["pyreline", "pyreline+", "cinderstroke"] {
+            assert_eq!(h.rank(gone), 0, "{gone}");
+        }
+        for gone in ["pyreline", "cinderstroke"] {
+            assert!(!h.sheet().bar.contains(&Some(skill(gone))), "{gone}");
+        }
+        assert_eq!(skill_points(&h.sheet()), left + 3);
+        assert_eq!(h.rank("bash"), 1, "the main branch keeps its basic");
+        h.check_points();
+    }
+}
+
 #[test]
 fn a_respec_keeps_the_choice_and_the_basic_which_cannot_be_refunded() {
     let mut h = Hero::new(18);

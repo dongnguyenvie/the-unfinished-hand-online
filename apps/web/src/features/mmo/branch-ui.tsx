@@ -1,12 +1,13 @@
 // The class branch screen of the skill panel: three cards with the name, the line, the resource rule and the first two
 // skills of each, and the choice of a main and a second branch. Only a class with `BRANCHES` rows shows it. The server
-// decides (`ProgressOp::ChooseBranch`); this says before the player confirms what comes back and what it costs.
+// decides (`ProgressOp::ChooseBranch`); this says before the player confirms what comes back and what it costs, and
+// that a fight refuses it.
 import { content, story } from '@repo/contract';
 import { useState } from 'preact/hooks';
 
 import { t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
-import { asMain, asSecond, branchesOf, needsSage, pointsBack, type BranchChoice } from './branch-rules';
+import { asMain, asSecond, branchesOf, dropSecond, needsSage, pointsBack, type BranchChoice } from './branch-rules';
 import type { Economy } from './economy';
 import { Btn } from './economy-ui';
 import { respecCost } from './sage-rules';
@@ -45,22 +46,32 @@ function Confirm(props: {
   const cost = needsSage(now, to) ? respecCost(level, RESPEC) : 0;
   const back = pointsBack(BRANCHES, tree, e.tree.value, now, to, level);
   const poor = e.gold.value < cost;
+  // The server refuses a choice in a fight (`OpResult::InCombat`): say so before the player confirms.
+  const fight = e.inCombat.value;
   const name = branchName(c, row);
   const swap = to.main === row && to.second >= 0 && to.second !== now.second;
+  const drop = to.second < 0 && now.second === row;
+  const line = swap
+    ? t('skills.branch.confirm.swap', { name, other: branchName(c, to.second) })
+    : drop
+      ? t('skills.branch.confirm.drop', { name })
+      : t(to.main === row ? 'skills.branch.confirm.main' : 'skills.branch.confirm.second', { name });
   return (
     <div class="branch-confirm" role="alertdialog" data-testid="branch-confirm">
       <p>
-        {swap
-          ? t('skills.branch.confirm.swap', { name, other: branchName(c, to.second) })
-          : t(to.main === row ? 'skills.branch.confirm.main' : 'skills.branch.confirm.second', { name })}{' '}
-        {back > 0 && `${t('skills.branch.confirm.back', { count: back })} `}
+        {line} {back > 0 && `${t('skills.branch.confirm.back', { count: back })} `}
         {cost > 0 && t(poor ? 'sage.noGold' : 'skills.branch.confirm.cost', poor ? { n: cost } : { gold: cost })}
       </p>
+      {fight && (
+        <p class="dim" role="status" data-testid="branch-fight">
+          {t('skills.branch.confirm.fight')}
+        </p>
+      )}
       <div class="mmo-actions">
         <Btn
           class="btn small primary"
           data-testid="branch-yes"
-          disabled={poor}
+          disabled={poor || fight}
           onClick={() => {
             e.chooseBranches(to);
             onDone();
@@ -141,6 +152,7 @@ export function BranchScreen({ e, c, tree }: { e: Economy; c: ContentText; tree:
                       !isSecond &&
                       now.main >= 0 &&
                       ask(asSecond(now, row), t('skills.branch.pick.second'), 'second')}
+                    {isSecond && ask(dropSecond(now), t('skills.branch.pick.drop'), 'drop')}
                   </div>
                 ))}
             </article>

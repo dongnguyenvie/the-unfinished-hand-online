@@ -6,6 +6,7 @@ import {
   asMain,
   branchLock,
   choiceWaits,
+  dropSecond,
   lentOnBar,
   needsSage,
   pointsBack,
@@ -94,4 +95,13 @@ test('an empty place is free to fill, a taken one needs the sage, and main and s
   assert.deepEqual(asMain({ main: 0, second: 1 }, 1), { main: 1, second: 0 });
   assert.deepEqual(asMain({ main: 0, second: 1 }, 2), { main: 2, second: 1 });
   assert.equal(lentOnBar(TREE, [1, 20, 21, -1], { main: 0, second: 1 }), 2);
+});
+
+test('giving up the second branch needs the sage and gives back its lent points', () => {
+  const now = { main: 0, second: 1 };
+  assert.deepEqual(dropSecond(now), { main: 0, second: -1 });
+  assert.equal(needsSage(now, dropSecond(now)), true);
+  // The main branch's basic and two points lent by branch 1 (its basic and first skill).
+  const ranks = [1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0];
+  assert.equal(pointsBack(T, TREE, ranks, now, dropSecond(now), 50), 2);
 });

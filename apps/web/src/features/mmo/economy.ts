@@ -284,6 +284,8 @@ export class Economy {
   readonly meditation = signal<Meditation>({ allowed: false, sitting: false, todayS: 0, capS: 0 });
   /** The skills changed and the points came back for free; false again once a skill is learned. */
   readonly treeRefunded = signal(false);
+  /** The hero dealt or took damage in the last few seconds: the server refuses a branch choice and a loadout now. */
+  readonly inCombat = signal(false);
   private refundTold = false;
   /** The aspect codex (the Commonplace Book, mmo.md §13.6): learned `ASPECT_KEYS` rows, ascending. */
   readonly codex = signal<readonly number[]>([]);
@@ -379,6 +381,8 @@ export class Economy {
     };
     // A spare bit of the meditation byte (`meditation_flags::TREE_REFUNDED`).
     const treeRefunded = (flags & 4) !== 0;
+    // Another spare bit (`meditation_flags::IN_COMBAT`).
+    const inCombat = (flags & 8) !== 0;
     if (treeRefunded && !this.refundTold) {
       this.refundTold = true;
       showToast(t('skills.respec.free'), '', 7);
@@ -403,6 +407,7 @@ export class Economy {
       this.loadouts.value = loadouts;
       this.meditation.value = meditation;
       this.treeRefunded.value = treeRefunded;
+      this.inCombat.value = inCombat;
       if (codexChanged) this.codex.value = codex;
       if (main !== oldBranches.main || second !== oldBranches.second) this.branches.value = { main, second };
       if (rosterChanged) this.roster.value = roster;
