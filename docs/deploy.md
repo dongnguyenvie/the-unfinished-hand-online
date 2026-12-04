@@ -203,6 +203,7 @@ their own lines.
 | `SCRAPERS_ENABLED` | `true` (compose and binary) | the Scrapers' switch, independent of `WANDERERS_ENABLED`; both need `WANDERERS_KEY` |
 | `SCRAPERS_MAX` | `12` | Scrapers online at once (at most 12: account slots 500 to 511) |
 | `SCRAPERS_PER_ZONE` | `4` | how many a zone of theirs with a player wants; the first about 20 s after the player, the next about 15 s apart |
+| `SCRAPERS_LOOK_S` | `210` | the mean seconds between a calm Scraper's looks for a player to hunt, each wait 4/7 to 10/7 of it (2 to 5 min); 1 to 86400. Not passed by the compose files: add it to the `wanderers` service's environment to change it |
 | `SCRAPERS_POOL_PATH` | `scrapers.json` beside `WANDERERS_POOL_PATH` | their names and lines; a missing or broken file turns the Scrapers off with one warning |
 
 Everything else is shared with the wanderers: the key, the addresses, `WANDERERS_CHAT_EVERY_S` (their unprompted

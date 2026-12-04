@@ -18,9 +18,6 @@ use crate::pool::Pool;
 pub const SCRAPER_FIRST_SLOT: u16 = 500;
 /// The account slots end here (`rb_mod_auth` `WANDERER_SLOTS`).
 pub const SLOT_END: u16 = 512;
-/// The Scrapers' levels. This and [`SCRAPER_ZONE_BAND`] are the one place of the band, until the
-/// content table `scraper_rules` holds it.
-const SCRAPER_LEVELS: (u16, u16) = (8, 19);
 /// The Scrapers play in the overworld zones whose monster band lies inside this.
 const SCRAPER_ZONE_BAND: (u8, u8) = (10, 22);
 /// The content area one Scraper keeps to.
@@ -31,8 +28,9 @@ const CAMP_AREA: &str = "scraper_camp";
 pub enum Behaviour {
     /// A plain wanderer: greets, answers, says a line now and then.
     Quiet,
-    /// A Scraper: hunts players and taunts them ([`crate::hunter`]).
-    Hunter,
+    /// A Scraper: hunts players and taunts them ([`crate::hunter`]), looking for one every
+    /// `look_s` seconds on average.
+    Hunter { look_s: u64 },
 }
 
 /// A place one of a cast keeps to.
@@ -92,16 +90,21 @@ impl Cast {
     }
 
     pub fn scrapers(cfg: &Config, pool: Pool, content: &Content) -> Self {
+        // The levels of a Scraper that may hunt (`scraper_rules.json`): the sim's rule, so
+        // theirs.
+        let [lo, hi] = content.db.scrapers.levels;
         Self {
             name: "scraper",
-            behaviour: Behaviour::Hunter,
+            behaviour: Behaviour::Hunter {
+                look_s: cfg.scrapers_look_s,
+            },
             first_slot: SCRAPER_FIRST_SLOT,
             max: cfg.scrapers_max,
             // One number: a zone with a player wants that many.
             per_zone: cfg.scrapers_per_zone,
             per_zone_min: cfg.scrapers_per_zone,
             levels: LevelRule::Window {
-                band: SCRAPER_LEVELS,
+                band: (u16::from(lo), u16::from(hi)),
             },
             zones: Some(zones_in_band(content, SCRAPER_ZONE_BAND)),
             camp: camp(content, CAMP_AREA),

@@ -397,7 +397,9 @@ export class Stack {
     this.procs = this.procs.filter((x) => x !== e);
     if (e.exited === null) {
       try {
-        process.kill(-e.p.pid, 'SIGTERM');
+        // Windows has no process groups and no SIGTERM: the process is ended at once, with its children.
+        if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(e.p.pid), '/T', '/F']);
+        else process.kill(-e.p.pid, 'SIGTERM');
       } catch {
         /* gone */
       }
