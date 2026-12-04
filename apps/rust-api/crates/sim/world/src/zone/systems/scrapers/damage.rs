@@ -40,7 +40,7 @@ pub(crate) fn share(w: &ZoneWorld, a: usize, b: usize) -> f32 {
 
 /// What a blow of `amount` of avatar `a` deals to avatar `b`: unchanged between two players.
 ///
-/// A blow takes at most half of what is left of twice the cap, which comes back at `pace`. So the
+/// A blow takes at most half of what is left of twice the cap, which comes back at the pace ([`limits`]). So the
 /// first takes the cap at most, the next ones less, and whatever many blows of however many
 /// Scrapers hit, a life lasts. The classes' blows differ tenfold at these levels, some in many
 /// small hits: a scale or a cap on one blow alone gives no such promise.
@@ -53,24 +53,29 @@ pub(crate) fn blow(w: &mut ZoneWorld, a: usize, b: usize, amount: u32) -> u32 {
     let blow = (amount as f32 * share(w, a, b)).round().max(1.0);
     // A barrier takes its part whole: only life has a pace.
     let soaked = life.barrier.clamp(0.0, blow);
-    let room = w.db.scrapers.blow_cap * edge(w, b) - w.scrapers.per[b].lost * 0.5;
+    let room = limits(w, b).0 - w.scrapers.per[b].lost * 0.5;
     let hurt = (blow - soaked).min((max * room).max(1.0));
     w.scrapers.per[b].lost += hurt / max;
     ((soaked + hurt) as u32).max(1)
 }
 
-/// How much faster than an equal's the life of avatar `b` may go: a Scraper's, by the levels its
-/// foe is above it.
-fn edge(w: &ZoneWorld, b: usize) -> f32 {
+/// The most one blow takes of the life of avatar `b`, and what blows take a second: a Scraper's goes
+/// faster than a player's, and faster yet by the levels its foe is above it.
+fn limits(w: &ZoneWorld, b: usize) -> (f32, f32) {
+    let r = &w.db.scrapers;
+    if !is(w, b) {
+        return (r.blow_cap_player, r.pace_player);
+    }
     let level = |a: usize| w.avatars.sheet.get(a).map_or(0, |s| s.level);
     let foe = usize::from(w.scrapers.per[b].foe);
-    1.0 + w.db.scrapers.per_level * f32::from(level(foe).saturating_sub(level(b)))
+    let edge = 1.0 + r.per_level * f32::from(level(foe).saturating_sub(level(b)));
+    (r.blow_cap_scraper * edge, r.pace_scraper * edge)
 }
 
 /// A tick of [`blow`]'s pace for avatar `a`.
 pub(super) fn recover(w: &mut ZoneWorld, a: usize) {
     if w.scrapers.per[a].lost > 0.0 {
-        let back = w.db.scrapers.pace * edge(w, a) * w.dt;
+        let back = limits(w, a).1 * w.dt;
         let x = &mut w.scrapers.per[a];
         x.lost = (x.lost - back).max(0.0);
     }

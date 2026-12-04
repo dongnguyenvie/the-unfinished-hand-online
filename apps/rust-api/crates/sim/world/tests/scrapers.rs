@@ -1,11 +1,11 @@
-//! How long a fight with a Scraper of one's own level lasts (`docs/specs/mmo.md` §11.9): each class
-//! against each, at levels 10, 15 and 19, in a rare of the level per slot and with the skill points
-//! of that level. Both name the other, walk to it and cast what is ready, as a player and the
-//! service do; nobody drinks, dodges or runs.
+//! How long a fight with a Scraper lasts (`docs/specs/mmo.md` §11.9), for a player of its level and
+//! one three levels above: each class against each, Scrapers of level 10, 15 and 19, in a rare of
+//! the level per slot and with the skill points of that level. Both name the other, walk to it and
+//! cast what is ready, as a player and the service do; nobody drinks, dodges or runs.
 //!
 //! A pair is fought twice, with the life of one of them topped up: the time the other one needs to
-//! kill through everything done about it. The sooner of the two is how long the fight lasts. The
-//! numbers it tunes are `dealt`, `taken`, `blow_cap` and `pace` of `content/scraper_rules.json`.
+//! kill through everything done about it. The numbers it tunes are `dealt`, `taken`, `blow_cap_*`,
+//! `pace_*` and `per_level` of `content/scraper_rules.json`.
 //!
 //! Run: `cargo test -p rb_sim_world --test scrapers -- --nocapture` (after `pnpm generate`).
 
@@ -33,6 +33,12 @@ const ROLLS: u64 = 4;
 const LEVELS: [u8; 3] = [10, 15, 19];
 /// Paces between the two when it starts.
 const APART: f32 = 8.0;
+/// The player's levels above the Scraper, and the seconds they need to kill it: the mean of each
+/// class, of the Scraper and of the player.
+const KILLS: [(u8, (f32, f32)); 2] = [(0, (9.0, 16.0)), (3, (6.0, 10.0))];
+/// No player and no Scraper falls sooner.
+const PLAYER_FALLS: f32 = 8.0;
+const SCRAPER_FALLS: f32 = 5.0;
 /// The level a branch is chosen at.
 const BRANCH: u8 = 15;
 
@@ -156,18 +162,18 @@ fn choose(w: &ZoneWorld, a: u16, kit: usize) -> usize {
     (1..BAR_SIZE).find(ready).unwrap_or(0)
 }
 
-/// Seconds until the `falls`-th of (player, Scraper) falls, the other one's life topped up.
-fn bout(player: usize, scraper: usize, level: u8, roll: u64, falls: usize) -> f32 {
+/// `levels` are the player's and the Scraper's. Seconds until the `falls`-th of (player, Scraper) falls, the other one's life topped up.
+fn bout(player: usize, scraper: usize, levels: [u8; 2], roll: u64, falls: usize) -> f32 {
     let (terrain, x, z) = country();
     let cfg = ZoneConfig {
         spawning: false,
         ..ZoneConfig::overworld(7 + roll)
     };
     let mut w = ZoneWorld::new(cfg, db(), terrain.clone()).unwrap();
-    let seed = 1000 + u64::from(level) + roll * 7919;
+    let seed = 1000 + u64::from(levels[1]) + roll * 7919;
     let kits = [player, scraper];
     let slots = [0, 1].map(|i| {
-        let sheet = fighter(kits[i], level, seed + i as u64);
+        let sheet = fighter(kits[i], levels[i], seed + i as u64);
         let a = w.join_avatar(&sheet, x + APART * i as f32, *z).unwrap();
         w.set_pvp(
             a,
@@ -217,44 +223,58 @@ fn bout(player: usize, scraper: usize, level: u8, roll: u64, falls: usize) -> f3
 }
 
 #[test]
-fn a_fight_of_equals_lasts_12_to_25_s_and_nobody_falls_under_8() {
+fn a_scraper_is_no_sponge_and_no_player_falls_fast() {
+    let n = KITS.len();
+    let name = |i: usize| KITS[i].0.split(':').next().unwrap();
     let mut misses = String::new();
     let mut table = String::from(
-        "| level | Scraper | player falls: soonest | mean | Scraper falls: soonest | mean | a fight, mean of the classes | shortest, longest pair |\n\
-         | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |\n",
+        "| Scraper | player | class | player falls: soonest | mean | Scraper of the class falls: soonest | mean | by a player of the class: mean |\n\
+         | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |\n",
     );
     for level in LEVELS {
-        for (s, (kit, _)) in KITS.iter().enumerate() {
-            let (mut soonest, mut mean) = ([WINDOW; 2], [0.0; 2]);
-            let (mut fight, mut range) = (0.0, (WINDOW, 0.0f32));
-            for p in 0..KITS.len() {
-                let mut pair = 0.0;
-                for roll in 0..ROLLS {
-                    let t = [0, 1].map(|falls| bout(p, s, level, roll, falls));
-                    for i in 0..2 {
-                        soonest[i] = soonest[i].min(t[i]);
-                        mean[i] += t[i] / (KITS.len() as u64 * ROLLS) as f32;
+        for (above, kills) in KILLS {
+            // By the Scraper's class: the player's fall, the Scraper's, and by the player's class.
+            let (mut soonest, mut mean) = ([[WINDOW; 5]; 2], [[0.0f32; 5]; 3]);
+            for s in 0..n {
+                for p in 0..n {
+                    for roll in 0..ROLLS {
+                        let t = [0, 1].map(|f| bout(p, s, [level + above, level], roll, f));
+                        for i in 0..2 {
+                            soonest[i][s] = soonest[i][s].min(t[i]);
+                            mean[i][s] += t[i] / (n as u64 * ROLLS) as f32;
+                        }
+                        mean[2][p] += t[1] / (n as u64 * ROLLS) as f32;
                     }
-                    pair += t[0].min(t[1]) / ROLLS as f32;
                 }
-                fight += pair / KITS.len() as f32;
-                range = (range.0.min(pair), range.1.max(pair));
             }
-            let name = kit.split(':').next().unwrap();
-            writeln!(
-                table,
-                "| {level} | {name} | {:.1} s | {:.1} s | {:.1} s | {:.1} s | {fight:.1} s | {:.1} s, {:.1} s |",
-                soonest[0], mean[0], soonest[1], mean[1], range.0, range.1
-            )
-            .unwrap();
-            if soonest[0] < 8.0 {
-                writeln!(misses, "L{level} {name}: down in {:.1} s", soonest[0]).unwrap();
-            }
-            if !(12.0..=25.0).contains(&fight) {
-                writeln!(misses, "L{level} {name}: a fight of {fight:.1} s").unwrap();
+            for c in 0..n {
+                writeln!(
+                    table,
+                    "| {level} | {} | {} | {:.1} s | {:.1} s | {:.1} s | {:.1} s | {:.1} s |",
+                    level + above,
+                    name(c),
+                    soonest[0][c],
+                    mean[0][c],
+                    soonest[1][c],
+                    mean[1][c],
+                    mean[2][c]
+                )
+                .unwrap();
+                let who = format!("L{level} {} +{above}", name(c));
+                if soonest[0][c] < PLAYER_FALLS {
+                    writeln!(misses, "{who}: a player down in {:.1} s", soonest[0][c]).unwrap();
+                }
+                if soonest[1][c] < SCRAPER_FALLS {
+                    writeln!(misses, "{who}: a Scraper down in {:.1} s", soonest[1][c]).unwrap();
+                }
+                for (what, t) in [("falls in", mean[1][c]), ("kills in", mean[2][c])] {
+                    if !(kills.0..=kills.1).contains(&t) {
+                        writeln!(misses, "{who}: {what} {t:.1} s").unwrap();
+                    }
+                }
             }
         }
     }
-    println!("\nFights of equals, {ROLLS} gear rolls a pair:\n\n{table}");
+    println!("\n{ROLLS} gear rolls a pair:\n\n{table}");
     assert!(misses.is_empty(), "{misses}");
 }

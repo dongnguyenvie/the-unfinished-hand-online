@@ -35,13 +35,16 @@ pub struct ScraperRules {
     /// The share of a Scraper's blow a player takes, and of a player's blow a Scraper takes.
     pub dealt: f32,
     pub taken: f32,
-    /// The most one blow takes of a full life, the player's or the Scraper's. Blows soon after one
+    /// The most one blow takes of a full life, a player's and a Scraper's. Blows soon after one
     /// another take less and less.
-    pub blow_cap: f32,
-    /// The share of a full life blows can take a second, for as long as they keep coming.
-    pub pace: f32,
-    /// What each level the player is above the Scraper adds to both, for the Scraper's life (0.1 is
-    /// a tenth).
+    pub blow_cap_player: f32,
+    pub blow_cap_scraper: f32,
+    /// The share of a full life blows can take a second, for as long as they keep coming: a player's
+    /// and a Scraper's.
+    pub pace_player: f32,
+    pub pace_scraper: f32,
+    /// What each level the player is above the Scraper adds to `blow_cap_scraper` and
+    /// `pace_scraper` (0.1 is a tenth).
     pub per_level: f32,
 }
 
@@ -63,8 +66,10 @@ impl Default for ScraperRules {
             quiet_s: 0.0,
             dealt: 0.0,
             taken: 0.0,
-            blow_cap: 0.0,
-            pace: 0.0,
+            blow_cap_player: 0.0,
+            blow_cap_scraper: 0.0,
+            pace_player: 0.0,
+            pace_scraper: 0.0,
             per_level: 0.0,
         }
     }
