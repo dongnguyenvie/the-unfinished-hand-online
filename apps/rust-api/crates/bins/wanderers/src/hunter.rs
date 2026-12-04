@@ -23,7 +23,9 @@ const HUNT_RANGE: f32 = 38.0;
 const HUNT_HEALTH: f32 = 0.5;
 /// No warning this long after asking: refused (a plain wanderer, or a player the sim spares).
 const ANSWER_US: u64 = 3_000_000;
-/// A refused avatar is not asked again for this long.
+/// A refused avatar is not asked again for this long: the first time, as a player may only have been
+/// at a shop or hurt, and from the second on, as it is likely a plain wanderer.
+const REFUSED_ONCE_US: u64 = 45_000_000;
 const REFUSED_US: u64 = 600_000_000;
 const REFUSED: usize = 8;
 /// Through the warning it stays this near.
@@ -351,8 +353,13 @@ impl Hunter {
                 return None;
             }
             self.asked = None;
-            self.refused[self.refused_next] = (id, g, now + REFUSED_US);
-            self.refused_next = (self.refused_next + 1) % REFUSED;
+            let known = self.refused.iter().position(|r| (r.0, r.1) == (id, g));
+            if let Some(i) = known {
+                self.refused[i].2 = now + REFUSED_US;
+            } else {
+                self.refused[self.refused_next] = (id, g, now + REFUSED_ONCE_US);
+                self.refused_next = (self.refused_next + 1) % REFUSED;
+            }
         }
         if self.fight.is_some() || now < self.next_look_us {
             return None;
@@ -766,19 +773,26 @@ mod tests {
     fn it_looks_every_few_minutes_and_leaves_a_refused_one_alone() {
         let (mut h, mut rng) = hunter();
         let two = [avatar(1, 20), avatar(2, 20)];
-        let mut asked = [0u32; 3];
+        let mut asked: [Vec<u64>; 3] = Default::default();
         let mut last = 0;
         let mut now = 0;
-        while now < 600 * S {
+        while now < 3600 * S {
             if let Some(id) = h.look(two.iter().copied(), (0.0, 0.0), 12, 1.0, now, &mut rng) {
                 assert!(now >= LOOK_MIN_US && now - last >= LOOK_MIN_US);
                 last = now;
-                asked[usize::from(id)] += 1;
+                asked[usize::from(id)].push(now);
             }
             now += S / 4;
         }
-        // No warning came: each was asked once, not again within the refusal's time.
-        assert_eq!(asked, [0, 1, 1]);
+        // No warning came: each was soon asked once more, then left alone for the refusal's time.
+        for a in &asked[1..] {
+            assert!(a.len() >= 3, "{a:?}");
+            assert!(a[1] - a[0] < REFUSED_US, "{a:?}");
+            assert!(
+                a[1..].windows(2).all(|w| w[1] - w[0] >= REFUSED_US),
+                "{a:?}"
+            );
+        }
         // Hurt, it does not look.
         let (mut h, mut rng) = hunter();
         let got = h.look(two.iter().copied(), (0.0, 0.0), 12, 0.4, 301 * S, &mut rng);

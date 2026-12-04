@@ -264,6 +264,26 @@ fn the_player_may_strike_first() {
 }
 
 #[test]
+fn a_dialogue_left_open_is_no_shelter() {
+    let (mut w, s) = scene(&[(Scraper, 12), (Player, 14)]);
+    let (c, p) = (s[0], s[1]);
+    let at = w.avatars.mv[p];
+    let n = w.npcs.list.len() as u16;
+    w.npcs.list.push(crate::zone::state::NpcSlot {
+        role: 0,
+        x: at.x + 3.0,
+        z: at.z,
+        ..crate::zone::state::NpcSlot::FREE
+    });
+    w.quests.dialog[p].dialogue = 0;
+    w.quests.dialog[p].npc = n;
+    assert_eq!(hunt(&mut w, c, p), []);
+    // They walked off, and nothing closed it.
+    w.avatars.mv[p].x = at.x - 10.0;
+    assert_eq!(hunt(&mut w, c, p), [hunt_code::WARNED]);
+}
+
+#[test]
 fn hunts_are_refused() {
     let none: [u32; 0] = [];
     let (mut w, s) = scene(&[

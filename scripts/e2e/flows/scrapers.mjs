@@ -368,8 +368,20 @@ export default {
       }
       await sleep(1000);
       const byClick = (await since(before, p, row.name)).some((h) => h.code === HUNT.provoked);
-      if (!byClick) await p.page.keyboard.press('1');
-      await heard(`${row.name} provoked`, before, p, HUNT.provoked, row.name, 6000);
+      if (!byClick) {
+        // One just back from a fall is protected for 5 s, and Attack does nothing to it: pressed again, as a player does.
+        await untilTrue(
+          `${row.name} provoked`,
+          async () => {
+            if ((await since(before, p, row.name)).some((h) => h.code === HUNT.provoked)) return true;
+            const m = await seen(p, row);
+            if (m && (await p.probe()).target !== m.slot) await p.target(m.slot, false);
+            await p.page.keyboard.press('1');
+            return false;
+          },
+          { timeoutMs: 12_000, everyMs: 700 },
+        );
+      }
       return { before, how: byClick ? 'a left click on it' : 'a left click (picks it, nothing yet) and key 1' };
     };
 
@@ -648,7 +660,8 @@ export default {
         await shot(a, 'cleave-beside');
         const f = await frame(a, (await seen(a, row)) ?? (await bring(a, row)));
         c.assert(
-          f.hp >= 0.999,
+          // The wire's life is a byte, so a full one may read 254/255; a Cleave takes far more than that.
+          f.hp >= 0.99,
           `the calm ${row.name} was hurt: life ${f.hp}; other monsters seen within 8 m of it: ${[...others].join(', ') || 'none'}`,
         );
         c.assert((await since(seenHunts, a)).length === 0, `it woke: ${JSON.stringify(await since(seenHunts, a))}`);
@@ -776,12 +789,13 @@ export default {
         await blipOn(a, row);
         await shot(a, 'fights-back');
         const from = await a.probe();
-        const awayX = Math.round(from.x + 45);
-        await a.moveTo(awayX, from.z);
         // God from here: a walk into a pack of monsters must not end the hunt by a fall.
         await c.debug.op(a.id, 'god', { on: true });
         // It runs as fast as the hero: only running off (`retreat_range`) ends it, and that must be enough.
-        await heard('the end', before, a, HUNT.escaped, row.name, 25_000);
+        // Round what stands in the way; an end by a wall (the walk times out) is told by the missing event.
+        const run = a.walkTo(Math.round(from.x + 50), Math.round(from.z), { timeoutMs: 30_000 }).catch(() => null);
+        await heard('the end', before, a, HUNT.escaped, row.name, 35_000);
+        await run;
         await noBlips(a);
         // Calm again: beside the hero, on quiet ground, it does nothing.
         await quietGround(a);

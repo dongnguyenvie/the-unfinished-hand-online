@@ -1485,7 +1485,7 @@ mark. Never passed off as a player: that is the one difference from a wanderer.
   apply either way. One engagement per pair; a Scraper has one foe, a player at most 2 Scrapers hunting it.
 - **A hunt.** The service sends `ActionOp::Hunt{target}`. The sim accepts it only from a calm Scraper, with a target that
   is alive, a real player, of a **higher** level, within 40 m, not in a safe area, above half life, not fighting a
-  boss, not in a dialogue or shop, and not hunted in the last 8 minutes (kept by character in this room). A refusal is silent. It answers with event `Hunt` (kind 54, to both):
+  boss, not in a dialogue (its NPC beside them) or shop, and not hunted in the last 8 minutes (kept by character in this room). A refusal is silent. It answers with event `Hunt` (kind 54, to both):
   `WARNED`, then `FIGHT` after 7 s (at once if the player strikes first).
 - **The end.** `ESCAPED` when the player is 36 m from where the hunt began, or from where they last hurt the Scraper (it
   runs as fast as they do, so running off at the warning must be enough), the two are 45 m apart for 4 s, the player enters a safe area, or 60 s pass without a

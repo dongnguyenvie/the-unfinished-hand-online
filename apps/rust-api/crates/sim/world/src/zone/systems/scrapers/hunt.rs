@@ -74,7 +74,7 @@ fn hunters(w: &ZoneWorld, p: usize) -> usize {
 fn busy(w: &ZoneWorld, p: usize) -> bool {
     let me = p as u16;
     let at = &w.avatars.mv[p];
-    quests::dialogue(w, me).is_some_and(|d| d.dialogue != NONE)
+    quests::talking(w, p)
         || w.trade.slots[p].partner != NONE
         || w.pvp.per[p].duel.phase != pvp::DuelPhase::None
         || w.npcs
