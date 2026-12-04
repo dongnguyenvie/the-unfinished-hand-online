@@ -6,7 +6,7 @@
 // figure is, and drawn into its cell or live as the cache decides (`stage`, `liveLast`); `prepare` draws the cells'
 // before the entity pass binds its target and `draw` puts the live ones on it.
 import type { Program } from '../vendor/gfx/gl.js';
-import { INSTANCE_FLOATS } from '../vendor/gfx/passes/entities.js';
+import { INSTANCE_FLOATS, RANK_FLAG } from '../vendor/gfx/passes/entities.js';
 import type { MeshFigures } from './figure-pass';
 import { MeshDirect, type FigureFrame, type LinedPass } from './direct';
 
@@ -128,8 +128,18 @@ export class MeshFigureSet implements MeshFigures {
    * Staged figure `i` of the sprite cache (floats `from` at `at`), of pass `pass`, is drawn live (`cells` null) or
    * into its cell.
    */
-  stage(pass: number, owner: { meshLevel: number }, from: Float32Array, at: number, cells: Cells | null, i: number) {
+  stage(
+    pass: number,
+    owner: { meshLevel: number; archetype: string },
+    from: Float32Array,
+    at: number,
+    cells: Cells | null,
+    i: number,
+  ) {
     const p = this.passes[pass] as AnyPass;
+    // `add` gives a figure what `covers` last said yes to, and every figure of the frame has been asked about since this
+    // one: ask again, or each staged humanoid wears the parts (hat, hair, kit) of the last one asked about.
+    p.covers(owner.archetype, from[at + 19]!, from[at + 23]!, Math.floor(from[at + 11]! / RANK_FLAG));
     const o = p.add(owner);
     const d = p.data;
     for (let k = 0; k < INSTANCE_FLOATS; k++) d[o + k] = from[at + k]!;
