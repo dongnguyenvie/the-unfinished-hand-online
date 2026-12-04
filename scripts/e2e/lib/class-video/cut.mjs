@@ -83,16 +83,20 @@ function branchPart(work, part, media, cards, color) {
     input++;
   });
   f.push(`[v${n}]pad=${FRAME.width}:${FRAME.height}:0:${BAND}:color=0x${color.slice(1)}${next()}`);
-  // The bands under the title card, which lies over the first of them until the first beat.
+  // One text at a time: the title card comes once the part before has faded out, with what it had written, and it is
+  // gone before the first caption comes.
   beats.forEach((from, i) => {
     const to = i + 1 < beats.length ? beats[i + 1] : len;
     inputs.push('-i', cards.bands[i]);
-    lay(`[${input}:v]`, `0:0:enable='between(t,${(i ? from : 0).toFixed(3)},${to.toFixed(3)})'`);
+    lay(`[${input}:v]`, `0:0:enable='between(t,${from.toFixed(3)},${to.toFixed(3)})'`);
     input++;
   });
   inputs.push('-loop', '1', '-framerate', String(FPS), '-t', len.toFixed(3), '-i', cards.title);
-  f.push(`[${input}:v]format=rgba,fade=t=out:st=${(beats[0] - 0.25).toFixed(3)}:d=0.25:alpha=1[title]`);
-  lay('[title]', `0:0:enable='lt(t,${beats[0].toFixed(3)})'`);
+  f.push(
+    `[${input}:v]format=rgba,fade=t=in:st=${XF}:d=0.15:alpha=1,` +
+      `fade=t=out:st=${(beats[0] - 0.25).toFixed(3)}:d=0.25:alpha=1[title]`,
+  );
+  lay('[title]', `0:0:enable='between(t,${XF},${beats[0].toFixed(3)})'`);
   f.push(`[v${n}]trim=duration=${len.toFixed(3)},format=yuv420p[v]`);
   f.push(`[0:a]asetpts=PTS-STARTPTS,apad,atrim=duration=${len.toFixed(3)}[a]`);
   const file = join(work, `part-${part.id}.mkv`);
@@ -235,7 +239,8 @@ export async function cut(cls, { manifest, out = videosDir() } = {}) {
     const bands = files.slice(at + 1, at + 1 + texts.length);
     const made = branchPart(work, part, media(part), { title: files[at], bands }, part.color);
     if (made.len < PART.min || made.len > PART.max) warnings.push(`${part.id} runs ${made.len.toFixed(1)} s`);
-    if (made.beats[0] < 2.8) warnings.push(`${part.id}: its title card holds only ${made.beats[0].toFixed(1)} s`);
+    const held = made.beats[0] - XF;
+    if (held < 2.8) warnings.push(`${part.id}: its title card holds only ${held.toFixed(1)} s`);
     texts.forEach((text, k) => {
       const long = (made.beats[k + 1] ?? made.len) - made.beats[k];
       const cps = [...text].length / long;
