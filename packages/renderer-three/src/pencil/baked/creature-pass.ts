@@ -286,8 +286,9 @@ export function uniformMaterials(part: BakedPart): PartMesh {
 /** Whether a figure is drawn by a pass of `rig`: its archetype, the drop's kind, no guard or burrow state. */
 export function rigCovers(rig: Rig, archetype: string, extra: number): boolean {
   if (archetype !== rig.archetype) return false;
-  // A drop's `extra` is its kind (a model each); a monster's are state bits (1 guard up, 2 burrowed): not baked.
-  return rig.archetype === 'drop' ? extra === rig.extra : (extra & 3) === 0;
+  // A drop's `extra` is its kind (a model each); a monster's are state bits (1 guard up, 2 burrowed): a model each
+  // too, where one is baked (variety.ts), and those its figure draws no differently (`ignores`).
+  return rig.archetype === 'drop' ? extra === rig.extra : (extra & 3 & ~(rig.ignores ?? 0)) === rig.extra;
 }
 
 export class CreatureFigurePass implements MeshFigures, LinedPass {
@@ -343,11 +344,16 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     drawn: number;
   };
 
-  /** Uploads `model`'s parts at both levels merged into one mesh, and starts compiling the program. */
+  /**
+   * Uploads `model`'s parts at both levels merged into one mesh, and starts compiling the program. With `shared`, a
+   * program of the same source made before is used again: the models of one archetype's looks or kinds differ in their
+   * vertices only.
+   */
   constructor(
     gl: WebGL2RenderingContext,
     model: BakedModel,
     readonly rig: Rig,
+    shared?: Map<string, Program>,
   ) {
     const def = ARCHETYPES.get(rig.archetype) as Def | undefined;
     if (!def) throw new Error(`no archetype ${rig.archetype}`);
@@ -428,7 +434,9 @@ export class CreatureFigurePass implements MeshFigures, LinedPass {
     gl.bindVertexArray(null);
     this.vao = vao;
     const { vs, fs } = sources(rig, def);
-    this.program = new Program(gl, 'mesh-creature:' + rig.name, vs, fs);
+    const key = `${vs}\n${fs}`;
+    this.program = shared?.get(key) ?? new Program(gl, 'mesh-creature:' + rig.name, vs, fs);
+    shared?.set(key, this.program);
   }
 
   /** The program, for its first draw ahead of time (renderer.js warmExtra, issue 168). */

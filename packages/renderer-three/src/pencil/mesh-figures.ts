@@ -42,20 +42,6 @@ const AT_ONCE = 2;
 const HOLD_MS = 2000;
 /** D3D11: meshes whose files are not here after this are given up on for the raymarched figure. */
 const FILES_WAIT_MS = 30_000;
-/**
- * The archetypes whose monsters raise a guard or burrow (content specials `guard`, `bulwark`, `burrow`): their meshes
- * hold neither state (creature-pass.ts rigCovers), so their raymarched programs are made beside the meshes.
- */
-const MESHES_LACK_STATES: ReadonlySet<string> = new Set([
-  'shellsnap',
-  'mantlet',
-  'amber_matron',
-  'hush_poser',
-  'gall',
-  'last_frame',
-  'rubworm',
-  'undermarker',
-]);
 
 type Load = typeof import('./baked/figure-load');
 
@@ -154,11 +140,10 @@ export class MeshFigureSwitch {
 
   /**
    * D3D11 (issue 429): whether the meshes replace the archetype's raymarched program, so that it is not made: false
-   * where it is needed (the switch off, no baked model, a failure, files that take too long, states the meshes do not
-   * hold), null while the files are coming.
+   * where it is needed (the switch off, no baked model, a failure, files that take too long), null while the files are
+   * coming. A state no model holds still has it made when a figure first shows it.
    */
   replaces(archetype: string): boolean | null {
-    if (MESHES_LACK_STATES.has(archetype)) return false;
     const e = this.entries.get(archetype);
     if (!e || e.state === 'failed' || e.state === 'none') return false;
     if (e.state === 'queued' || e.state === 'loading')
@@ -292,7 +277,7 @@ export class MeshFigureSwitch {
     const bytes = await Promise.all(files.map((f) => this.files[f]!()));
     const gl = this.host.gl as WebGL2RenderingContext;
     if (gl.isContextLost()) throw new Error('the context is lost');
-    e.passes = await load.makePasses(gl, e.archetype, files, bytes);
+    e.passes = await load.makePasses(gl, e.archetype, files, bytes, this.host.heavyFirstDraws);
     this.set ??= new load.MeshFigureSet(gl);
     for (const pass of e.passes)
       for (const p of [pass.warm()].flat()) {
