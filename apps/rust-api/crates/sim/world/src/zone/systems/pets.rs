@@ -33,7 +33,7 @@ use crate::zone::systems::{
     behaviors, combat, companion, formations, minions, monster_ref_live, pvp, resource, riders,
     skills, status, tether, vendors, zones,
 };
-use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss};
+use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss, pack_sign};
 
 pub mod orders;
 
@@ -87,6 +87,8 @@ pub const TOWN_TIME: f32 = 60.0;
 /// such hit gives this much more on-pet-hit resource.
 pub const POINTED_MORE: f32 = 0.2;
 pub const POINTED_RAPPORT: f32 = 1.0;
+/// A Pointed foe renewed is told again after this many seconds.
+const POINT_RETOLD: f32 = 0.5;
 /// Seconds a foe stays Pointed by a `soloPoint` companion's hit (Lash names its own `point`).
 pub const POINT_SECONDS: f32 = 3.0;
 /// A blinding companion (Night Moth) blinds the foes this close to it, for this long.
@@ -361,6 +363,8 @@ pub struct PetOwner {
     pub rush: PetRush,
     /// The Pointed foe, and for how long: every companion goes for it.
     pub point: Option<MonsterRef>,
+    /// The tick the Pointed foe was last told (`pack_sign::POINT`); no rule reads it.
+    pub point_told: u64,
     pub point_t: f32,
     /// Tandem: the owner's recent hits, and the companions'.
     pub own_marks: [TandemMark; TANDEM_MARKS],
@@ -415,6 +419,7 @@ impl PetOwner {
             left: 0.0,
         },
         point: None,
+        point_told: 0,
         point_t: 0.0,
         own_marks: [TandemMark {
             foe: None,
@@ -1462,6 +1467,17 @@ pub(crate) fn point(w: &mut ZoneWorld, a: usize, m: usize, seconds: f32) {
         }
     }
     status::apply_monster(w, m, id, seconds, 0.0, 1, Some(a as u16));
+    let again = skills::ticks(w, POINT_RETOLD);
+    if old != Some(r) || w.tick >= w.pets.owners[a].point_told + again {
+        w.pets.owners[a].point_told = w.tick;
+        let at = w.monsters.pos[m];
+        w.events.push(
+            ZoneEvent::new(ZoneEventKind::PackSign, a as u16, m as u16)
+                .at(at.x, at.z)
+                .ab(w.pets.owners[a].point_t, 0.0)
+                .value(pack_sign::POINT),
+        );
+    }
 }
 
 /// Monster `m` is avatar `a`'s Pointed foe.

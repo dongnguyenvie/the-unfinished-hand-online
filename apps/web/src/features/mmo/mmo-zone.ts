@@ -94,6 +94,7 @@ import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
 import { EmberFx } from './ember-fx';
 import { GlossFx } from './gloss-fx';
+import { TamerFx } from './tamer-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -108,7 +109,7 @@ import {
 import { stick, touchMode } from './touch-mode';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
-import { ZEV_TETHER, ZoneTethers } from './tethers';
+import { TETHER_SAME, ZEV_TETHER, ZoneTethers } from './tethers';
 import { absorbedText, ZoneImpact } from './zone-impact';
 import { ZoneGround } from './zone-ground';
 import { versionClose } from './version-watch';
@@ -224,6 +225,8 @@ const ZEV_DOOR_WAIT = 49;
 const ZEV_PLACED = 50;
 /** A returning missile turned (`ZoneEventKind::TurnedBack`): from the event's place to `a, b` in `value` ms. */
 const ZEV_TURNED_BACK = 52;
+/** What the companions' drawing needs (`ZoneEventKind::PackSign`): tamer-fx.ts. */
+const ZEV_PACK_SIGN = 53;
 /** The half length of the drawn missile on its way back (m), and its height over the ground, an event's own. */
 const BACK_HALF = 0.65;
 const BACK_UP = 1.1;
@@ -742,6 +745,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     },
     opts.heroClass,
   );
+  const tamerFx = new TamerFx({
+    view,
+    slots,
+    gens: slotGen,
+    tethers,
+    enemy: (slot) => branchFx.isFoe(slot),
+    party: (slot) => partySlots[slot] === true,
+    float: (x, y, z, text, cls) => plates.float(null, x, y, z, text, cls),
+    cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+  });
   const emberFx = new EmberFx(
     {
       view,
@@ -760,6 +773,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       branchFx.draw(hero, time);
       emberFx.draw(hero, time);
       glossFx.draw(hero, time);
+      tamerFx.draw(hero, time);
     },
   });
   view.heldMarks = openings;
@@ -1026,6 +1040,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       bitsToF32(w[ZONE_OWNER.BARRIER_F] ?? 0),
       ((w[ZONE_OWNER.PETS] ?? 0) >>> 16) & 0xff,
     );
+    tamerFx.own(ownId);
+    tamerFx.owner(words, bitsToF32(w[ZONE_OWNER.RESOURCE_F] ?? 0));
     sound.owner(w, res, maxRes);
     hud.gold.value = gold;
     hud.level.value = level;
@@ -1089,11 +1105,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       sound.event(kind, flags, actor, other, x, z, a, b, value, ownId);
       if (kind === ZEV_MONSTER_DIED || kind === ZEV_AVATAR_DIED) tethers.ended(actor);
       else if (kind === ZEV_PET_FELL) tethers.ended(other);
-      else if (kind === ZEV_TETHER)
-        tethers.event(actor, other, a, value, serverTickHz, performance.now() / 1000, ownId);
+      else if (kind === ZEV_TETHER) {
+        const change = tethers.event(actor, other, a, value, serverTickHz, performance.now() / 1000, ownId);
+        // `value` bits 19–20: the rule, 1 a line to a companion.
+        if (change !== TETHER_SAME) tamerFx.tether(change, actor, other, ((value >>> 19) & 3) === 1);
+      }
 
       if (kind === ZEV_DAMAGE && (flags & EFLAG_QUIET) === 0) {
         impact.damage(flags, actor, other, x, y - 1.1, z, a, value, b);
+        tamerFx.damage(flags, actor, other, a, value);
         branchFx.struck(
           (flags & EFLAG_FROM_MONSTER) !== 0 ? NO_AVATAR : actor,
           other,
@@ -1217,6 +1237,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           branchFx.cast(castFx, value);
           emberFx.cast(castFx, value, fork);
           glossFx.cast(castFx, value, fork < 3 ? fork : 0);
+          tamerFx.cast(castFx, value, fork < 3 ? fork : 0);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
@@ -1255,11 +1276,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           view.fx.sparkle(x, y - 0.4, z, FX_COLORS.LEAFY, 6);
         }
       } else if (kind === ZEV_PET_HURT && (flags & EFLAG_QUIET) === 0) {
+        tamerFx.petHurt(other, actor, value);
         const text = damageText(value, b, absorbedText);
         if (text !== null) plates.float(null, x, y - 0.3, z, text, value > 0 ? '' : 'miss');
         const ent = slots[other];
         if (ent) ent.flash = 1;
+      } else if (kind === ZEV_PACK_SIGN) {
+        tamerFx.sign(actor, other, x, z, a, value);
       } else if (kind === ZEV_PET_FELL) {
+        tamerFx.petFell(actor, other, x, z);
         view.fx.dust(x, y - 0.9, z, 8);
         petFellFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z);
       } else if (kind === ZEV_PET_MEND) {
@@ -2155,6 +2180,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     npcCount = 0;
     petsSeen.reset();
     glossFx.frame();
+    tamerFx.frame();
     foes.clear();
     rivals.clear();
     for (let slot = 0; slot < cap; slot++) {
@@ -2335,6 +2361,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       if (kind === KIND_PET && archDef >= 0 && archDef < STORY_COMPANION) {
         petsSeen.see(slot);
         glossFx.companion(slot, e, archDef, slotValues[slot] as number, hpFrac, actionId);
+        tamerFx.companion(slot, e, slotValues[slot] as number, hpFrac, (zflags & ZFLAG_GREAT) !== 0);
       }
       if (kind === 6) {
         avatarLife[slot] = e.dead ? 0 : hpFrac;
@@ -2467,8 +2494,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       (hud.ready[i] as (typeof hud.ready)[number]).value = scene.time < (readyUntil[i] ?? 0);
       // Asked first: the Sketch-Guard notes each skill of the bar as it is asked.
       const marked = i < 6 && glossFx.ready(barSkills[i] as number);
+      // Asked of every slot: the Lead-Lash notes what the bar holds.
+      const lined = i < 6 && tamerFx.ready(barSkills[i] as number, left > 0);
       (hud.proc[i] as (typeof hud.proc)[number]).value =
-        marked || scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1, left <= 0));
+        marked || lined || scene.time < (procUntil[i] ?? 0) || (i < 6 && emberFx.glows(barSkills[i] ?? -1, left <= 0));
       if (i < 6) dim(i);
       (hud.fired[i] as (typeof hud.fired)[number]).value = scene.time < (firedUntil[i] ?? 0);
     }
@@ -2644,6 +2673,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         economy.onGear(words, items);
         resourceBar.setBranch(economy.branches.peek().main);
         glossFx.setBranch(economy.branches.peek().main);
+        tamerFx.setBranch(economy.branches.peek().main);
       },
       onJournal: (words) => quests.onJournal(words),
       onDialogue: (npc, node, choices) => quests.onDialogue(npc, node, choices),
@@ -2895,6 +2925,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       branchFx.reset();
       emberFx.reset();
       glossFx.reset();
+      tamerFx.reset();
       openings.reset();
       tethers.clear();
       targetSlot = -1;

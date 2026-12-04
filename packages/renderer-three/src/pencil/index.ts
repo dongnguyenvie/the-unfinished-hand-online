@@ -61,6 +61,23 @@ export {
   CORRECTION_POP,
   GLOSS_FX,
 } from './gloss-glyphs';
+export {
+  BEAST_AMBER,
+  BEAST_BROWN,
+  LASH_PEWTER,
+  LASH_RUST,
+  PACK_GREEN,
+  PACK_LIGHT,
+  STYLE_BEAST,
+  STYLE_LASH,
+  STYLE_NONE,
+  STYLE_PACK,
+  TAMER_FOE,
+  TAMER_MAIN,
+  TAMER_OCHRE,
+  TAMER_SECOND,
+} from './tamer-colors';
+export { TAMER_FX } from './tamer-glyphs';
 export { DISGUISED } from './strike-moves';
 export { putOpeningMark } from './opening-marks';
 export { MonsterMoves, SPECIAL_CHARGE, SPECIAL_SLAM, type MoveGround } from './pencil-moves';

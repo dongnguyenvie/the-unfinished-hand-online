@@ -24,8 +24,23 @@ const UNSEEN_S = 0.5;
 const EARLY_S = 0.3;
 /** Lines held at once: more than a client is told of in a crowd. */
 export const MAX_TETHERS = 64;
+/** What an event did to the book: nothing new, a line laid, one snapped before its time, one that ran out. */
+export const TETHER_SAME = 0;
+export const TETHER_LAID = 1;
+export const TETHER_SNAPPED = 2;
+export const TETHER_CUT = 3;
 /** A generation not yet seen. */
 const NEW = -1;
+
+/** A line as the class layers read it (`ZoneTethers.read`). */
+export interface TetherRow {
+  holder: number;
+  other: number;
+  /** A line to a companion (the braid), not one that holds a foe. */
+  ally: boolean;
+  /** The stretch it snaps at, metres. */
+  breakAt: number;
+}
 
 /** What the book draws with: the renderer's lines. */
 export type TetherPen = Pick<TetherLines, 'begin' | 'line' | 'snap' | 'clear'>;
@@ -64,22 +79,35 @@ export class ZoneTethers {
     return n;
   }
 
+  /** Row `i` of `MAX_TETHERS` into `out`; false for an empty one. */
+  read(i: number, out: TetherRow): boolean {
+    if (!this.used[i]) return false;
+    out.holder = this.holder[i] as number;
+    out.other = this.other[i] as number;
+    out.ally = this.look[i] === LOOK_ALLY;
+    out.breakAt = this.breakAt[i] as number;
+    return true;
+  }
+
   /**
    * One `Tether` event: `actor` holds, `other` is the far end, `breakAt` the event's `a`, `value` the ticks left (0:
    * cut), the line's number, its rule and what the far end is. `own` is the hero's wire id, `now` the page's clock.
+   * Returns what it did (`TETHER_*`); of a line that went, `read` no longer tells.
    */
-  event(actor: number, other: number, breakAt: number, value: number, hz: number, now: number, own: number): void {
+  event(actor: number, other: number, breakAt: number, value: number, hz: number, now: number, own: number): number {
     const left = value & 0xffff;
     const number = (value >>> 16) & 7;
     const rule = (value >>> 19) & 3;
     let i = this.find(actor, number);
     if (left === 0) {
-      if (i < 0) return;
-      if ((this.ends[i] as number) - now > EARLY_S) this.flick(i, own);
+      if (i < 0) return TETHER_SAME;
+      const early = (this.ends[i] as number) - now > EARLY_S;
+      if (early) this.flick(i, own);
       this.used[i] = 0;
-      return;
+      return early ? TETHER_SNAPPED : TETHER_CUT;
     }
-    if (actor === NO_WIRE || other === NO_WIRE) return;
+    if (actor === NO_WIRE || other === NO_WIRE) return TETHER_SAME;
+    const laid = i < 0 || this.other[i] !== other;
     if (i < 0) {
       i = this.room();
       this.used[i] = 1;
@@ -93,6 +121,7 @@ export class ZoneTethers {
     this.breakAt[i] = breakAt;
     this.told[i] = now;
     this.ends[i] = left === NO_END ? Infinity : now + left / Math.max(1, hz);
+    return laid ? TETHER_LAID : TETHER_SAME;
   }
 
   /** The figure with wire id `id` died or fell: its lines go quietly. */
