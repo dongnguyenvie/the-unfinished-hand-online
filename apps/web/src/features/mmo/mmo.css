@@ -224,6 +224,94 @@
   background: #f3d3c8;
 }
 
+/* The Scrapers (mmo.md §11.9; avatar-plates.ts, `scrapers.ts`): a violet name with the faction's tag, never a PK
+   colour. Calm: pale. Fighting the hero: strong, with the mark of crossed daggers. */
+:root {
+  --scraper: #5f2c9e;
+  --scraper-pale: #8f76bd;
+}
+.np.pc.scraper {
+  color: var(--scraper-pale);
+}
+.np.pc.scraper.scraper-fight {
+  color: var(--scraper);
+  border-color: var(--scraper);
+  border-width: 2px;
+}
+/* In contrast mode every name is black (game.css), a fighting Scraper's too. */
+body.contrast .np.pc.scraper,
+body.contrast .np.pc.scraper.scraper-fight {
+  color: #000;
+  border-color: #000;
+}
+.np .np-hunt,
+.np .np-faction {
+  display: none;
+}
+.np .np-hunt {
+  width: 15px;
+  height: 15px;
+  margin: -3px 3px 0 -4px;
+  vertical-align: middle;
+}
+.np .np-hunt svg {
+  width: 100%;
+  height: 100%;
+}
+.np.pc.scraper.scraper-fight .np-hunt {
+  display: inline-block;
+}
+.np.pc.scraper .np-faction {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 15px;
+  vertical-align: 1px;
+}
+body.touch .np .np-faction {
+  font-size: 11px;
+  line-height: 14px;
+}
+/* A Scraper hunting the hero on the minimap (`scrapers-ui.tsx`): a violet blip in a ring, like the renderer's round a
+   nemesis or an ink chest. The renderer has no blip kind for an avatar, so the zone loop places these in the ring over
+   the disc. The ring is a button with no position of its own: it is the blips' frame. */
+#map-ring {
+  position: relative;
+}
+.scraper-blip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.scraper-blip::before,
+.scraper-blip::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+}
+.scraper-blip::before {
+  left: -3.5px;
+  top: -3.5px;
+  width: 7px;
+  height: 7px;
+  background: var(--scraper);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.scraper-blip::after {
+  left: -8px;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--scraper);
+}
+
 /* The mount mark left of a rider's name (issue 211); it stays beside the bar on our own bare plate. */
 .np .np-ride {
   display: inline-block;

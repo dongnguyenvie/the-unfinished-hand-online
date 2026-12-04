@@ -24,6 +24,7 @@
     "test:clock": "node --test test/frame-clock.test.ts",
     "test:hitches": "node --test test/hitch-causes.test.ts",
     "test:settings": "node --test test/mmo-settings.test.ts",
+    "test:scrapers": "node --test test/scrapers.test.ts",
     "test:audio": "node --test test/audio-engine.test.ts",
     "test:walk": "node --test test/zone-route.test.ts",
     "test:quests": "node --test test/quest-text.test.ts",

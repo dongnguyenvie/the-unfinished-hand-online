@@ -373,6 +373,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     const on = settings.value.impactMotion;
     zoneHandle?.setImpactMotion(on);
   });
+  effect(() => {
+    const on = settings.value.hideScraperTaunts;
+    zoneHandle?.setHideScraperTaunts(on);
+  });
   /** The touch HUD without its player frame shows our own health over the hero (client.md §9.5). */
   const ownBar = (): boolean => touchMode.value && touchSettings.value.hideFrame;
   effect(() => {
@@ -819,6 +823,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       frameRate: fpsCap.peek(),
       healthBars: settings.peek().healthBars,
       impactMotion: settings.peek().impactMotion,
+      hideScraperTaunts: settings.peek().hideScraperTaunts,
       ownBar: touchMode.peek() && touchSettings.peek().hideFrame,
       onDeadChange: (d) => {
         dead.value = d;

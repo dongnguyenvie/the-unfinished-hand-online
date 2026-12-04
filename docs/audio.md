@@ -160,6 +160,7 @@ seen twice. Instances go by the zone key's prefix.
 | `PkKill`                                 | we killed lawfully / unlawfully; we fell        | `pk:kill` / `pk:murder`; `pk:slain`                       |
 | `Duel`                                   | asked / declined / countdown / fight / end      | `duel:invite` / `deny` / `duel:countdown` / `duel:fight` / `duel:won`, `duel:lost` |
 | `Vendetta`                               | declared (either side) / ours done              | `pk:vendetta` / `pk:vendetta:done`                        |
+| `Hunt`                                   | own: a Scraper is after the hero (mmo.md §11.9) | `pk:vendetta`                                             |
 | a cutscene (UI state)                    | opens / next beat / closes                      | `cutscene:start` / `cutscene:beat` / `cutscene:end`       |
 | a line of dialogue (UI state)            | each new node; the pitch is the speaker's       | `dialog:blip`                                             |
 | `Found`                                  | site, cache, beacon / a new land                | `found` / `land`                                          |

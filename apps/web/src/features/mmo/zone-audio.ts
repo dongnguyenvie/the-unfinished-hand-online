@@ -9,6 +9,7 @@ import type { PencilEntity, PencilView } from '@repo/renderer-three/pencil';
 import { bossScape, CUE_SOUNDS, FAMILY_CUES, gameAudio, scapeFor, zonePrefix, type Scape } from '../../shared/audio';
 import { QUEST_CODE } from './endgame';
 import { AGGRESSOR, RED_NAME } from './pk';
+import { HUNT } from './scrapers';
 
 /** `ZoneEventKind` codes (rb_sim_world::zone::ZoneEventKind) that make a sound. */
 const EV = {
@@ -53,6 +54,7 @@ const EV = {
   petFell: 44,
   petMend: 45,
   petOrder: 46,
+  hunt: 54,
 } as const;
 
 /** `event_flags`. */
@@ -704,6 +706,11 @@ export class ZoneAudio {
         if (!mine && other !== own) break;
         if (value === 0) this.play('pk:vendetta');
         else if (mine) this.play('pk:vendetta:done');
+        break;
+      case EV.hunt:
+        // A Scraper's warning (mmo.md §11.9): somebody is after the hero, as a vendetta on us says it. The words and
+        // the toast are `scrapers-ui.tsx`'s.
+        if (mine && value === HUNT.warned) this.play('pk:vendetta');
         break;
       case EV.transferRefused:
       case EV.pvpRefused:
