@@ -109,8 +109,8 @@ const _: () = assert!(
 /// `OwnerGear`'s progress section; returning missiles: event kind 52; the companions on the HUD:
 /// `pet_bits` in bits 4-6 of the `PETS` order byte, no layout change; resource switches: bit 7 of the
 /// running cast's byte and the switches block after it; the Tamer's drawing: event kind 53, no layout
-/// change).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0028;
+/// change; event gate dwell: `DoorWait` flags 2 and 3, no layout change).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_0029;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

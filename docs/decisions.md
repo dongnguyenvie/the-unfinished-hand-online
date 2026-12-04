@@ -1,5 +1,19 @@
 # Decisions
 
+## An event's gate asks the player to stand still, and stands clear of NPCs (2026-12-04)
+
+- A player walked up to the market NPCs of Hearthmere (Rowan, Tamsin, Vesper, Odette) and was sent into a dungeon.
+  The gate of `spill_square_i` (`spill_square_cellar`, centre (-22, 22), r 10) covered all four of them: in the five
+  minutes before each start, anyone there with a Square Ticket went into the event at once, with no word first.
+  `the_rub_out`'s gate held Ottilie Gesso, and Grisaille stood in reach of `unfinished_gallery_i`'s.
+- The gates move to open ground clear of NPCs: `spill_square_cellar` to (-30, 2) and `slate_yard_cellar` to (36, 12),
+  both r 5; `long_gallery_door` keeps its centre and shrinks to r 5. `no_npc_stands_in_reach_of_an_event_gate` keeps
+  every gate at least r + `VENDOR_RANGE` + 1 m from every NPC.
+- An event's gate now takes an avatar only after it stands still in it for `GATE_STILL_S` (3 s), as a dungeon door
+  does (§7.1): the gate is judged once a second, so 3 s gives a told second and two to step away. A modal "Enter the
+  event?" would need a new command and a dialog; standing still reuses `DoorWait` (flags 2 and 3) and its toast.
+  A lost link holds the wait until the avatar moves. `ZONE_WIRE_FINGERPRINT` …0029: server and web ship together.
+
 ## The guard is a second model, not a pose (issue 429, 2026-12-04)
 
 [performance](performance.md#shorter-cold-loading-on-windows-issue-429-2026-12-04).

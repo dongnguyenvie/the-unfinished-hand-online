@@ -229,7 +229,10 @@ const ZEV_PET_MEND = 45;
 const ZEV_TYPING = 47;
 /** A paid waystone jump of our hero: `flags` its step (`zones::recall`: 0 cancelled, 1 started, 2 done). */
 const ZEV_RECALL = 48;
-/** Our hero stands still in a dungeon door (`zones::door_wait`): `flags` 1 it goes in after `value` ms, 0 cancelled. */
+/**
+ * Our hero stands still in a dungeon door or an event's gate (`zones::door_wait`): `flags` 1 (door) or 2 (event) it
+ * goes in after `value` ms, 0 (door) or 3 (event) cancelled.
+ */
 const ZEV_DOOR_WAIT = 49;
 /** A mark of an avatar lies on the ground, or is gone (`placed`, branch-fx.ts). */
 const ZEV_PLACED = 50;
@@ -1231,10 +1234,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           showToast(t('zone.recall.cancelled'), '', 2.5);
         }
       } else if (kind === ZEV_DOOR_WAIT && actor === ownId) {
-        // A dungeon door takes an avatar in only after it stands still in it (`zones::DOOR_STILL_S`).
+        // A dungeon door or an event's gate takes an avatar in only after it stands still in it
+        // (`zones::DOOR_STILL_S`, `GATE_STILL_S`).
+        const seconds = Math.max(1, Math.round(value / 1000));
         if (flags === 1) {
-          const seconds = Math.max(1, Math.round(value / 1000));
           showToast(t('zone.door.enter', { seconds }), '', value / 1000);
+        } else if (flags === 2) {
+          showToast(t('zone.gate.enter', { seconds }), '', value / 1000);
+        } else if (flags === 3) {
+          showToast(t('zone.gate.cancelled'), '', 1.5);
         } else {
           showToast(t('zone.door.cancelled'), '', 1.5);
         }
