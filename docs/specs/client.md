@@ -2173,8 +2173,8 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   ring and turning ticks, wider than the target's mark): at most 32, within 60 m of the camera's focus, none under a
   dead or burrowed monster, on every Graphics tier. The target frame's border, name and health bar take the same colour
   (`#target.elite`, `#target.boss`, game.css).
-- **A barrier on the target.** A monster behind a barrier (the Warded affix: 30 % of its life, back 6 s after the last
-  hit; a boss phase) has `zflags::WARDED`. Its life stands still until the barrier is gone, so the target frame says so
+- **A barrier on the target.** A monster behind a barrier (the Warded affix: 30 % of its life, 15 % for a boss, back 6 s
+  after the last hit; a boss phase) has `zflags::WARDED`. Its life stands still until the barrier is gone, so the target frame says so
   and its bar turns the barrier's blue (`#target.warded`, mmo.css).
 
 ### 10.4 Drop labels and the loot filter (issue 193)

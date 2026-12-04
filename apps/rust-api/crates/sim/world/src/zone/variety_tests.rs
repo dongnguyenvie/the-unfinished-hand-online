@@ -216,6 +216,28 @@ fn a_hit_a_barrier_takes_whole_says_what_it_soaked() {
     assert_eq!(hit(&mut s, 10), (10, 0.0), "no barrier, nothing soaked");
 }
 
+/// A Warded boss has half the barrier of an elite, at spawn and when it comes back.
+#[test]
+fn a_warded_boss_has_half_the_barrier_of_an_elite() {
+    for (rank, share) in [(MonsterRank::Elite, 0.3), (MonsterRank::Boss, 0.15)] {
+        let mut s = Arena::new();
+        let m = s.spawn("mantlet", rank, -3.0, 0.0);
+        s.w.monsters.info[m].affix_mask = s.w.keys.a.warded;
+        s.w.monsters.life[m].barrier = 0.0;
+        s.w.monsters.life[m].calm_t = 7.0;
+        let mut back = 0.0;
+        for _ in 0..20 * 5 {
+            s.w.tick();
+            let l = &s.w.monsters.life[m];
+            back = l.barrier / l.max_hp;
+            if back > 0.0 {
+                break;
+            }
+        }
+        assert!((back - share).abs() < 0.001, "{rank:?}: {back}");
+    }
+}
+
 #[test]
 fn burrow_is_untouchable_underground_and_hurts_where_it_surfaces() {
     let mut s = Arena::new();
