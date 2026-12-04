@@ -345,6 +345,8 @@ export const en = {
   'mmo.settings.camera.free': 'Free',
   'mmo.settings.camera.lock': 'Lock rotation',
   'mmo.settings.camera.lockHint': 'North stays up, like the map; dragging no longer turns the view.',
+  'mmo.settings.camera.mapNorth': 'Minimap: north up',
+  'mmo.settings.camera.mapNorthHint': 'On: the minimap faces like the map. Off: it turns with the camera.',
   'mmo.settings.camera.on': 'On',
   'mmo.settings.camera.off': 'Off',
   'mmo.menu.resume': 'Resume',
