@@ -267,7 +267,7 @@ const opening = {
     // The tonic's Resolve, for the shield.
     await k.p.cast(7);
     await k.sleep(900);
-    await k.roll('opening');
+    await k.roll('opening', 0);
     k.glide([0.62, 8.5, 0.8], [0.52, 6.2, 0.45], 3400);
     await k.walk(0, 4.5);
     await k.sleep(1500);
@@ -283,7 +283,7 @@ const end = {
   async play(k) {
     await k.bare(true);
     await k.camera(0.55, 7, -0.4);
-    await k.roll('end');
+    await k.roll('end', 0);
     k.glide([0.55, 7, -0.4], [0.75, 12, 0.2], 4400);
     await k.walk(5, 2);
     await k.sleep(4200);
