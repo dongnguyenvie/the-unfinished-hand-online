@@ -1,4 +1,4 @@
-// The Needle's marks (strider-fx.ts; docs/content/skill-effects.md §4.11): thread, needle and stitches through a foe.
+// The Needle's marks (strider-fx.ts; docs/content/skill-effects.md §4.12): thread, needle and stitches through a foe.
 // A cast says what the blows after it are, so each is stitched on whoever it strikes, a player too. Every mark is a held
 // quad put again each frame in the effect pass (`ndlneedle`, `ndlthread`, `ndlstitch`; strider-glyphs.ts): the own in
 // mustard thread, another's pale and thin, an enemy's in red. All records are made in the constructor.

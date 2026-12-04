@@ -1,4 +1,4 @@
-// The marks of the Strider's branches (docs/content/skill-effects.md §4.11). Each branch has a shape and a colour family
+// The marks of the Strider's branches (docs/content/skill-effects.md §4.12). Each branch has a shape and a colour family
 // of its own, so they are told apart without reading a word: needle, thread and stitches for the Needle, folded paper and
 // long open strokes for the Wind-Bow, thorned vines, cords and drops for the Bramble. They are shapes of the effect pass
 // (vendor/gfx/passes/fx.js), on its page `strider` (§6.5); nothing here is a program of its own.

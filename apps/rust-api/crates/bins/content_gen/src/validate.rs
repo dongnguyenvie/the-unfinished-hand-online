@@ -2089,6 +2089,7 @@ fn player_riders(cx: &mut Ctx) {
         );
     }
     let lines = db.params.find("lineDur").map(|i| ParamId(i as u16));
+    let order = db.params.find("order").map(|i| ParamId(i as u16));
     let breaks = db.params.find("coefBreak").map(|i| ParamId(i as u16));
     for (i, s) in db.skills.rows().iter().enumerate() {
         let reaches = matches!(
@@ -2107,7 +2108,10 @@ fn player_riders(cx: &mut Ctx) {
                 | Behavior::Place
                 | Behavior::Beam
                 | Behavior::Tether
-        ) || lines.is_some_and(|k| s.params.get(k).is_some());
+        ) || lines.is_some_and(|k| s.params.get(k).is_some())
+            // A ram (`command` of `order` 3) runs its lane through players too.
+            || (s.behavior == Behavior::Command
+                && order.and_then(|k| s.params.get(k)) == Some(3.0));
         // A Barrier that bursts when broken reaches them with its burst.
         let bursts = breaks.is_some_and(|k| s.params.get(k).is_some());
         if s.players && !reaches && !bursts {

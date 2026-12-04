@@ -36,6 +36,8 @@ const RAM_WIDTH: f32 = 1.0;
 const RAM_SPEED: f32 = 20.0;
 /// A ram that gets less than this share of its step on ran into a wall.
 const BLOCKED: f32 = 0.25;
+/// This near its great beast, an avatar is beside it (`When::BesideBeast`).
+const BESIDE: f32 = 4.0;
 
 /// How the pack stands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -289,11 +291,12 @@ fn toggle(w: &mut ZoneWorld, ctx: &CastCtx) {
     go(w, a, to);
 }
 
-/// The caster Pointed a foe with a skill that calls the pack in (`callIn`).
-pub(crate) fn call_in(w: &mut ZoneWorld, a: usize) {
+/// The caster Pointed a foe with a skill that calls the pack in (`callIn`): a fanned-out pack
+/// closes once at least `least` is held, so that it has time out to build it.
+pub(crate) fn call_in(w: &mut ZoneWorld, a: usize, least: f32) {
     let s = squad(w, a);
     match s.stance {
-        Stance::Fan if w.avatars.life[a].resource >= cost(w, &s.params) => {
+        Stance::Fan if w.avatars.life[a].resource >= cost(w, &s.params).max(least) => {
             go(w, a, Stance::Close);
         }
         // The foe is the caster's own choice again.
@@ -665,6 +668,15 @@ pub(super) fn joined(w: &mut ZoneWorld, p: usize) {
 #[inline]
 pub(super) fn great(w: &ZoneWorld, a: usize) -> bool {
     super::owner_stat(w, a, StatId::GreatBeast) > 0.0
+}
+
+/// Whether avatar `a` stands within [`BESIDE`] of its great beast (`When::BesideBeast`).
+pub(crate) fn beside_beast(w: &ZoneWorld, a: usize) -> bool {
+    great(w, a)
+        && leader(w, a).is_some_and(|p| {
+            let (x, mv) = (&w.pets.list[p], &w.avatars.mv[a]);
+            len2(x.x - mv.x, x.z - mv.z) <= BESIDE * BESIDE
+        })
 }
 
 /// Avatar `a` may have a companion of `kind`: any, or with a great beast one whose summon skill
@@ -1118,7 +1130,8 @@ pub(crate) fn sketch_roster(w: &mut ZoneWorld, ctx: &CastCtx) -> bool {
             }
         }
     }
-    for (j, &used) in used.iter().enumerate() {
+    // An entry past the places waits on the bench: the button does not reach it.
+    for (j, &used) in used.iter().enumerate().take(open) {
         if !used && w.pets.owners[a].roster[j].kind.is_some() {
             let_go(w, a, j);
         }

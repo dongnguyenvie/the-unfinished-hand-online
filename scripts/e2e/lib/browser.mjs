@@ -84,8 +84,11 @@ export class Player {
     return this;
   }
 
-  /** Realm card, hero card, then the zone running (`probe().tick` moving). */
-  async enterGame(timeoutMs = Number(process.env.E2E_JOIN_MS ?? 60_000)) {
+  /**
+   * Realm card, hero card, then the zone running (`probe().tick` moving). `E2E_ENTER_MS` raises the wait for each of
+   * them on a machine where a headless page takes long to draw its first frame.
+   */
+  async enterGame(timeoutMs = Number(process.env.E2E_ENTER_MS) || 60_000) {
     const { page } = this;
     await page.goto(this.stack.pageUrl(this.query ?? ''), { waitUntil: 'domcontentloaded' });
     await page.locator('.mmo-realm-card:not([disabled])').first().click({ timeout: timeoutMs });
@@ -112,7 +115,7 @@ export class Player {
   /** `expr` uses `s`, the snapshot; resolves with it. */
   waitFor = (expr, timeoutMs = 10_000) => this.dbg((d, a) => d.waitFor(a.expr, a.t), { expr, t: timeoutMs });
   moveTo = (x, z) => this.dbg((d, a) => d.moveTo(a.x, a.z), { x, z });
-  target = (who) => this.dbg((d, w) => d.target(w), who);
+  target = (who, pursue = true) => this.dbg((d, [w, go]) => d.target(w, go), [who, pursue]);
   cast = (skill) => this.dbg((d, s) => d.cast(s), skill);
   talk = (npc) => this.dbg((d, n) => d.talk(n), npc);
   choose = (o) => this.dbg((d, x) => d.choose(x), o);

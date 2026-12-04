@@ -27,8 +27,8 @@ use std::fmt::Write as _;
 mod class_plans;
 
 use class_plans::{
-    Foe, Mind, PLANS, Plan, check_bar, circle, class_id, db, hero, open_ground, pick, room_for,
-    skill_id, terrain,
+    Foe, Mind, PLANS, Plan, check_bar, circle, class_id, db, join, open_ground, pick, skill_id,
+    terrain, wants_summon,
 };
 use rb_sim_content::combat::PetPool;
 use rb_sim_content::common::MonsterRank;
@@ -96,18 +96,17 @@ fn roster(pet: PetId) -> bool {
 fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
     let ai = usize::from(a);
     for _ in 0..(10.0 * HZ) as u32 {
-        let next = plan.rotation.iter().copied().find(|&s| {
+        let comes = |s: usize| {
             let id = skill_id(plan.bar[s]);
             let def = db().skills.get(id.index()).unwrap();
-            def.pet
-                .is_some_and(|pet| roster(pet) && room_for(w, ai, pet))
-                && w.cooldown_left(a, id) <= 0.0
-        });
-        let pending = plan.rotation.iter().any(|&s| {
-            let def = db().skills.get(skill_id(plan.bar[s]).index()).unwrap();
-            def.pet
-                .is_some_and(|pet| roster(pet) && room_for(w, ai, pet))
-        });
+            def.pet.is_some_and(roster) && wants_summon(w, plan, a, id)
+        };
+        let next = plan
+            .rotation
+            .iter()
+            .copied()
+            .find(|&s| comes(s) && w.cooldown_left(a, skill_id(plan.bar[s])) <= 0.0);
+        let pending = plan.rotation.iter().any(|&s| comes(s));
         if !pending {
             return;
         }
@@ -134,10 +133,10 @@ fn sketch_companions(w: &mut ZoneWorld, plan: &Plan, a: u16) {
 /// Runs `plan` at `level` against a boss that is replaced when it dies (`pack` false), or a
 /// pack of eight normals (`pack` true). `roll` picks the gear roll.
 fn fight(plan: &Plan, level: u8, pack: bool, roll: u64) -> Run {
-    let sheet = hero(plan, level, 1000 + u64::from(level) + roll * 7919);
+    let seed = 1000 + u64::from(level) + roll * 7919;
     let (x, z) = open_ground();
     let mut w = ZoneWorld::new(ZoneConfig::dungeon(11), db(), terrain().clone()).unwrap();
-    let a = w.join_avatar(&sheet, x, z).unwrap();
+    let a = join(&mut w, plan, level, seed, x, z);
     let ai = usize::from(a);
     check_bar(&w, a, plan);
     sketch_companions(&mut w, plan, a);

@@ -14,6 +14,32 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 > records; what they were run with (`?meshworld`, `MW_MESH`, `E2E_MESHWORLD`, `meshTerrain`, `--mesh`, `--meshprops`, `--split`, `--path=terrain`
 > and the old side of `world-bench`) no longer exists. The figures are still raymarched.
 
+## The Emberwright's branch effects (issue 403, 2026-12-04)
+
+24 shapes more, on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): `emberwright` (the Kiln and the
+Storm-Nib, 14 shapes, 21.9 kB of GLSL without comments and indents) and `emberwright-2` (Frost-Ink, 10 shapes, 13.1 kB).
+Two programs more on a desktop; a phone's one program is 34.9 kB longer, about three and a half times what the Warden's
+shapes added. **Machine:** Mac mini M4, Chrome 158, 1440 × 900 at ratio 2, `pnpm perf:bench`, 60 s a scene, other agents'
+sessions open (load average about 3 to 4). `class-branches` (`7628f12e`) against this branch (`916caa00`), **one pair**.
+
+| Graphics | Scene | fps avg | ft p95 | ft p99 | >50 ms | GPU % | GPU W | CPU % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| low | town | 60 → 60 | 18.24 → 18.36 | 18.9 → 18.73 | 0 → 0 | 45.6 → 45.5 | 0.62 → 0.37 | 24 → 22.8 |
+| low | field | 60 → 60 | 18.12 → 18.2 | 18.92 → 18.73 | 0 → 0 | 47.1 → 47.6 | 0.93 → 1.01 | 22 → 24.3 |
+| low | boss | 60 → 60 | 18.37 → 18.38 | 18.99 → 18.78 | 0 → 0 | 79.9 → 78.9 | 1.73 → 1.85 | 41.1 → 43 |
+| auto | town | 60 → 60 | 18.17 → 18.12 | 18.77 → 18.66 | 0 → 0 | 80.4 → 80.1 | 1.9 → 1.97 | 19.9 → 16.8 |
+| auto | field | 60 → 60 | 18.42 → 18.13 | 18.73 → 18.56 | 0 → 0 | 83.9 → 84.8 | 3.39 → 3.56 | 21.2 → 20.2 |
+| auto | boss | 60 → 60 | 18.32 → 18.22 | 18.82 → 18.72 | 0 → 0 | 79.3 → 85.3 | **1.87 → 6.81 ✗** | 42.8 → 41.1 |
+
+- **`perf:compare` flags GPU watts at the Auto boss.** The two runs did not draw the same picture: the base's window had
+  settled at pixel ratio 1 and scale 0.6, this branch's at 1.5 and 0.7 (neither changing in the window), about three times
+  the pixels, with 27 and 29 figures. The GPU's clock follows (831 → 1496 MHz). Frame times and CPU are level. Earlier runs
+  of one build range from 2.5 to 15 W in this scene (the sections below). The pair was not run again, so a GPU cost of the
+  new pages cannot be ruled out.
+- **Not measured:** a phone, Windows, the compile and link time of the two new pages and of the phone's longer program,
+  and the frame cost of a field of marks. The bench's hero is a Glossator and draws none of the new shapes;
+  `pnpm e2e emberwright-fx` shows them and times nothing.
+
 ## The effect pass in pages (2026-12-04)
 
 The effect pass was one program with every shape; it is now five, asked for together
@@ -82,6 +108,50 @@ branch in turn. Seconds from the page's start, median (range).
   rest is the same. The phones' one program is the base's source, byte for byte.
 - **Not measured:** a Mac, a phone, another Windows GPU or a CPU with fewer cores; the GPU memory of five programs
   against one.
+
+### With the Glossator's eleven shapes (#427)
+
+87 shapes, on a sixth page `glossator` (pages of 35, 31, 26, 30, 21 and 39). Same method as above, seven runs each in
+turn; another agent's headless Chrome ran during part of them.
+
+| Form | All linked, ms: median (range) | First draws, ms |
+| --- | --- | --- |
+| one program, 87 shapes | **22588** (14831–28615) | 814–923 |
+| six pages | **2753** (2316–4574) | 7–17, and one page a run 123–342 |
+
+The one program of 87 shapes took about 23 s in this session; the one of 76 took about 9 s in the earlier one. The picture check, repeated with 957 shuffled
+quads of the 87 shapes: no pixel differs between the one program and the pages. The cold first visit was not repeated.
+
+### Frame cost: two pairs of `perf:compare`
+
+`pnpm perf:bench` (production bundle, headed Chrome, 1440 × 900 at ratio 1, 60 s a scene). Pair 1 ran the base first:
+`a57361b3` against the pages before #427 (`d08b08a4`). Pair 2 ran the pages first, on a machine quiet at the start:
+`9b43147e` against `7628f12e` (#428, with #427's shapes); another end-to-end stack had started by the end of its base
+run. Base → pages:
+
+| Graphics, scene | Pair | fps avg | ft p95 ms | >50 ms | GPU % | Chrome CPU % | scale |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Low, town | 1 | 60 → 59.9 | 17.91 → 18.07 | 0 → 3 | 33.9 → 30.2 | 60.8 → 52.9 | 0.55 |
+| Low, town | 2 | 60 → 60 | **17.85 → 22.06 ✗** | 0 → 0 | 31.1 → 32.0 | 55.8 → 51.5 | 0.55 |
+| Low, field | 1 | 60 → 60 | 18.02 → 17.32 | 0 → 0 | 34.1 → 32.0 | 59.0 → 58.0 | 0.55 |
+| Low, field | 2 | 60 → 60 | 17.51 → 17.91 | 0 → 0 | 31.4 → 32.2 | 49.3 → 55.9 | 0.55 |
+| Low, boss | 1 | 58.6 → 60 | 17.96 → 19.59 | 5 → 0 | 59.5 → 66.0 | 81.0 → 99.5 | 0.55 |
+| Low, boss | 2 | **59.9 → 57.7 ✗** | 17.60 → 17.72 | **0 → 9 ✗** | 64.9 → 58.5 | 63.2 → 77.5 | 0.55 |
+| Auto, town | 1 | 60 → 60 | 17.61 → 17.39 | 0 → 0 | 53.0 → 53.6 | 49.1 → 55.4 | 0.7 → 0.8 |
+| Auto, town | 2 | 60 → 60 | 17.05 → 17.57 | 1 → 0 | 54.2 → 55.4 | 44.5 → 46.5 | 0.75 |
+| Auto, field | 1 | 60 → 59.7 | 17.58 → 17.48 | 0 → 3 | **50.7 → 69.0 ✗** | 53.5 → 54.4 | 0.7 → 0.8 |
+| Auto, field | 2 | 60 → 60 | 17.09 → 17.16 | 0 → 0 | 59.7 → 51.6 | 48.8 → 47.7 | 0.75 |
+| Auto, boss | 1 | 60 → 60 | 17.39 → 17.13 | 0 → 0 | 67.7 → 65.0 | 78.3 → 79.3 | 0.7 → 0.8 |
+| Auto, boss | 2 | 60 → 60 | 17.29 → 17.49 | 0 → 0 | **53.4 → 70.2 ✗** | 84.3 → 64.9 | 0.95 → 0.75 |
+
+- **No flag came back in the other pair.** The Auto field, flagged in pair 1 where the pages' run had settled at a
+  larger scale (more pixels), reads lower for the pages in pair 2 at the same scale.
+- **Pair 2, Low boss:** fps p5 (59 → 52.4) and six frames over 100 ms are flagged with it. One frame took 1.1 s. The base's run of the same scene in pair 1 had one of
+  0.8 s and five over 50 ms. Neither was traced.
+- **Pair 2, Auto boss:** the base had settled at scale 0.95 and read less GPU load than the pages at 0.75, which the
+  pixel counts do not explain. The two base runs read 67.7 and 53.4 %.
+- **Pair 2, Low town:** frame time p95 4 ms longer at the same frame rate, with no frame over 50 ms; pair 1 shows
+  nothing like it. Two pairs cannot tell a small cost of the pages from this spread.
 
 ## The Glossator's branch effects (issue 403, 2026-12-04)
 

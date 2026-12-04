@@ -1,5 +1,40 @@
 # Decisions
 
+## Class branches, the Emberwright as the player sees it (2026-12-04)
+
+Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the Storm-Nib
+([skill-effects.md §4.11](content/skill-effects.md)).
+
+- **The resource switches go to their owner** (6 bytes in `PURSUIT`, [mmo.md §15.14](specs/mmo.md)) instead of a client copy of
+  the rules: a count kept from casts alone drifts on a beat across a Frost Rule, on an interrupted cast and on a reconnect.
+- **The branch's burn, floor and vent numbers reach the web** through the content generator (`BRANCHES[].resource`), so the plate
+  never repeats them by hand.
+- **What no event tells is read from the picture, and may miss:** a foe crossing a Frost Rule (it deals no damage), the Chill or
+  Freeze Hammer-Tap eats, and a charge cut short (the caster's pose). Another player's Overheat and Temper are not shown.
+- **One glyph file** (`ember-glyphs.ts`), on two effect pages ([skill-effects.md §6.5](content/skill-effects.md)): 24 shapes
+  are more than a page holds. A branch stays whole on one: the Kiln and the Storm-Nib on `emberwright`, Frost-Ink on
+  `emberwright-2`.
+
+## Class branches, the Tamer (2026-12-04)
+
+Part of issue 403: the Pack, the Great Beast and the Lead-Lash in the game
+([class-branches.md](content/class-branches.md#the-tamer-as-built), numbers in [balance.md](content/balance.md)).
+
+- **A companion past the places waits on the bench** and is not deleted: the refund takes Full Page back, and the third
+  animal of an old Tamer would have gone with it. Choosing the Great Beast still lets the others go (P8's rule).
+- **`callIn` is a threshold.** With 1, every Lash closed a fanned-out pack again at once and it never built Rapport. The
+  Pack's is 40.
+- **The branches carry their companions' strength as branch effects**, not as key passives, so that a branch is what it says
+  from level 15: the great beast and the Lead-Lash's one companion are far too weak at the old numbers.
+- **The Lead-Lash has Tandem from level 15** (60 % of a weapon blow); Bonded Hand adds 50 %. The design puts its boss damage
+  on Tandem, which only the key at 40 gave.
+- **Bound is the Pack's blow on several foes** (3.0 weapon damage, 3.5 paces, 6 s). Whipcrack went to the Lead-Lash.
+- **A companion's blow on a player is capped at 40 %** for a class with branches, as a skill's with `players` is: a great beast
+  took 53 % in one blow in `class_pvp`. The Glossator's soldiers and the story companions hit as before.
+- **A ram may have `players`** and is aimed along a direction, so that it charges at a player too.
+- **Small mechanics the drafts needed:** `beside_beast` (Side by Side, the Great Beast's speed), `tetherGen` (Firm Grip),
+  `heldMore` (Long Lash), `petMost` (one companion), a haste where a leap lands (Reel In).
+
 ## The effect pass in pages (2026-12-04)
 
 The one effect program took 9 s to link on Windows (D3D11, 76 shapes), longer with each class

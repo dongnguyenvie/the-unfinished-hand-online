@@ -2591,7 +2591,7 @@ zone, lawful, reason) through the save job (§4.4).
 ### 15.13 Player riders (issue 403)
 
 A hit on a player is damage only, unless the skill's row has **`players: true`** (content format 40). Of
-the shipped skills the Warden's, the Emberwright's, the Strider's and the Glossator's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
+the shipped skills the Warden's, the Emberwright's, the Strider's, the Glossator's and some of the Tamer's have it. `zone::systems::riders` is the whole rule; every step goes through `pvp::can_damage`.
 
 | On a player | Rule |
 |---|---|
@@ -2601,6 +2601,7 @@ the shipped skills the Warden's, the Emberwright's, the Strider's and the Glossa
 | Marks (`vuln`, `marked`, `annotated`: a debuff without stats, effects or control) | as on a monster, one entry per source |
 | Payouts (`consumeDot`, `consumeMarkedPoison`, `riders::payout`) | `pvp.json` `payout` (0.5) of the unscaled rest; only the caster's own. After the blow landed, not before it as on a monster |
 | One blow, or one payout, of a skill with `players` | at most 40 % of the target's full life (`riders::BLOW_MAX`), after everything else; the cuts a focused swing (`openFocus`) puts on one player share it. Skills without `players` have no such limit yet |
+| One blow of a roster companion of a class with branches | at most 40 % too (`riders::companion_max`); sketch soldiers of other classes and the story companion as before |
 | Freeze, taunt, knock, pull, carry, mirage | never |
 
 - **What reaches players:** every hit that does today, and with `players` also a `dash` on its way, an armed `trap` (a
@@ -2695,6 +2696,8 @@ home; a line to a player also when `pvp::can_damage` shuts.
   leash. Bosses and Stonehide are not moved. A player is only slowed, through the riders.
 - *Share:* a blow (not damage over time or a cloud tick) on the caster or the companion gives its part to the other, after the
   receiver's defences and past them for the other.
+- *The blow that pays:* the resource rule `on_tether_hit` is for the basic attack on a held monster; its `tetherGen` adds
+  to it. A skill's `heldMore` is that share more damage on a held monster.
 - *Turn:* `miraged`, and the foe drops its swing and walks to the neighbour it was set on (within 6 m), whoever it fought. As any
   Miraged monster it harms others only with basic attacks.
 
@@ -2715,6 +2718,14 @@ ticks left (65535: no end). One not told again for 4 s may be dropped. Nobody pr
 A `Placed` event has both ends, the skill, the owner's mark number, the element, the half width and the ticks left, so a mark that burns out or is
 replaced needs no message. Nobody predicts a mark: the client draws it from the event. The brace needs nothing: the cast is an
 event, and a row may name a status that holds with it.
+
+**Resource switches on the wire** (`ZONE_WIRE_FINGERPRINT` …0027). The owner of an Overheat that holds, of an element count or of
+vented points is told them, after the running cast in `PURSUIT`: bit 7 of the running cast's percent byte (a share is at most 100)
+says a 6-byte block follows: `hot casts u8 · count | target << 4 · beat element | vent element << 4 (each 0 none, else the element's
+number and 1) · window ticks left u8 · freeze lockout ticks left u8 · vented points u8`. Hot casts is 0 without a held Overheat, else
+the casts that burned in it and 1. Without any of them: 0 bytes. The section is sent when one of them changes or a timer's end moves.
+`OWNER_STATE_MAX` 696. The page gets it as four owner words (`ZONE_OWNER.SWITCHES`); nobody predicts it, and other players are not
+told.
 
 ### 15.15 Rods, cords, what is laid again, waiting doses and the bursting Barrier (issue 403)
 
@@ -2784,18 +2795,22 @@ as any dash (interpolated) and a loaded shot as the shot it is.
 ### 15.17 Companion orders (issue 403)
 
 P8 for the Pack and the Great Beast ([class-branches.md](../content/class-branches.md)), with the upgrade forks of Fan Out and
-Ram. Parameters: [content/README.md](../../content/README.md) (format 46). No shipped row uses them; the tests run on a
-fixture (`order_tests.rs`). Code: `systems/pets/orders.rs`, `rpg/sketch.rs`. One order record and at most one ram an avatar,
+Ram. Parameters: [content/README.md](../../content/README.md) (format 46). The Tamer's rows use them; the tests of the rules
+run on a fixture (`order_tests.rs`). Code: `systems/pets/orders.rs`, `rpg/sketch.rs`. One order record and at most one ram an avatar,
 in arrays made with the pool: nothing allocates in the tick.
 
 **Fan out, close in** is a stance of the owner: free (as before), fanned or closed. It ends when its skill leaves the bar, and
-with the owner's death; it is not saved.
+with the owner's death; it is not saved. A Point with `callIn` closes a fanned-out pack once that much resource is held.
 
 - *Fanned:* a companion keeps its foe while none ahead of it in the pool holds it, else takes the nearest foe of the owner
   within reach that nobody holds, and Taunts it. With fewer foes than companions they double up. Under Guard the reach is 6 m
   at most. Companion hits generate as the resource rules say.
 - *Closed:* the Pointed foe comes first, companion hits are `closeMore` harder, nothing from a cast, a hit or a companion fills
   the resource, and it drains. Without enough for a tick they go out again; nor can they be closed in then.
+
+**Places.** A roster has 2 entries and `petSlots` opens the third; `petMost` caps them. An entry past the places is not
+let go: it **waits on the bench**, kept in the save, and comes back with the place (a refund, a branch with fewer). The
+great beast is the one exception, below. `When::BesideBeast` holds within 4 m of the great beast.
 
 **One life bar** (`sharedLife`): the live companions of the roster stand at one fraction of the sum of their lives. A blow comes
 off the sum once for each companion it reached (three at most; a companion's own Barrier first), heals are spread, and a

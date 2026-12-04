@@ -13,8 +13,8 @@ use std::sync::LazyLock;
 use allocation_counter::measure;
 use rb_sim_content::common::{Attr, BaseSlot, Element, MonsterRank, NpcRole, Rarity};
 use rb_sim_content::ids::{
-    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, ParamId, RecipeId,
-    SkillId, ZoneId,
+    ClassId, GemId, ItemBaseId, MasteryNodeId, MaterialId, MonsterId, NpcId, ParamId, PetId,
+    RecipeId, SkillId, ZoneId,
 };
 use rb_sim_content::quests::ObjectKind;
 use rb_sim_content::{Content, ContentDb};
@@ -31,7 +31,7 @@ use crate::zone::systems::crafting::CraftOp;
 use crate::zone::systems::endgame::EndgameOp;
 use crate::zone::systems::glyphs;
 use crate::zone::systems::mail::{self, OP_MAIL_ARRIVED, OP_MAIL_TAKE};
-use crate::zone::systems::pets::PetOrder;
+use crate::zone::systems::pets::{self, PetOrder};
 use crate::zone::systems::progression::{self, skill_points};
 use crate::zone::systems::pvp::{self, PkMode, PvpOp, PvpRestore, VENDETTA_GOLD, duel_code};
 use crate::zone::systems::quests::{Ev, QuestEvent, QuestLog, QuestOp, quest_code};
@@ -1665,6 +1665,15 @@ fn only_reads(w: &ZoneWorld, a: u16, skill: SkillId) -> bool {
         .is_some_and(|s| glyphs::only_reads(def, &s.params, &w.skills.keys))
 }
 
+/// Draws a Blot Mastiff for avatar `a` while it has no companion out: a ram or a shared line
+/// needs one, and the load's own sketch may not be the first cast or may have fallen.
+fn keep_a_hound(w: &mut ZoneWorld, a: u16) {
+    if pets::live_count(w, usize::from(a)) == 0 {
+        let hound = db().pets.find("blotmastiff").expect("hound");
+        pets::summon(w, usize::from(a), PetId(hound as u16), 1);
+    }
+}
+
 /// Writes a Word for `reader` while avatar `a` has none: its load may hold no skill that
 /// leaves one down.
 fn keep_a_page(w: &mut ZoneWorld, a: u16, reader: SkillId) {
@@ -1815,6 +1824,9 @@ fn every_skill_of_every_class_does_not_allocate() {
             }
             if flier {
                 keep_a_nib(&mut w, me);
+            }
+            if *class_key == "tamer" {
+                keep_a_hound(&mut w, me);
             }
             let before = w.avatars.life[usize::from(rival)].hp;
             m.tick(&mut w, command.as_slice());

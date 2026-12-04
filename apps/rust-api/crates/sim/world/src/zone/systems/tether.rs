@@ -1124,15 +1124,24 @@ pub(crate) fn struck(
     let Some(ctx) = holding(w, a, m) else {
         return;
     };
-    let basic = skill
-        .and_then(|s| w.db.skills.get(s.index()))
-        .is_some_and(|d| d.category == SkillCategory::Basic);
-    if basic
+    let basic = skill.filter(|s| {
+        w.db.skills
+            .get(s.index())
+            .is_some_and(|d| d.category == SkillCategory::Basic)
+    });
+    if let Some(s) = basic
         && w.tick >= w.skills.tethers.gain_ready[a]
-        && let Some((gives, icd)) = resource::on_tether_hit(w, a)
     {
-        w.skills.tethers.gain_ready[a] = w.tick + ticks(w, icd);
-        combat::gain(w, a, gives, true);
+        // `on_tether_hit` of the branch, and what the blow's own `tetherGen` adds (Firm Grip).
+        let (gives, icd) = resource::on_tether_hit(w, a).unwrap_or((0.0, 0.0));
+        let more = w.avatars.build[a]
+            .skill(s)
+            .and_then(|c| c.params.get(w.skills.keys.tether_gen))
+            .unwrap_or(0.0);
+        if gives + more > 0.0 {
+            w.skills.tethers.gain_ready[a] = w.tick + ticks(w, icd);
+            combat::gain(w, a, gives + more, true);
+        }
     }
     let k = w.skills.keys;
     let dealt = (amount as f32 * ctx.val(k.tether_splash)).round() as u32;
@@ -1160,6 +1169,11 @@ pub(crate) fn struck(
             combat::damage_monster(w, o, dealt, Some(a as u16), el, 0);
         }
     }
+}
+
+/// Whether avatar `a` holds monster `m` with a line.
+pub(crate) fn holds(w: &ZoneWorld, a: usize, m: usize) -> bool {
+    holding(w, a, m).is_some()
 }
 
 /// The cast that holds monster `m` for avatar `a`, the monster alive or just felled.

@@ -114,14 +114,14 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
 | Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
 
-A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`
-or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
+A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`,
+`pets_gone`, `beside_beast` (within 4 m of the great beast) or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
 `element { skill, element }` (format 33) makes a skill deal another element: its hits, marks and element tag.
 
 ### Class branches
 
 `branches.json` (format 41, [the design](../docs/content/class-branches.md)) gives a class three branches. A class without
-rows there works without any of this; the Warden and the Strider have them, the other classes do not.
+rows there works without any of this; every class but the Cyborg has them.
 
 ```json
 {
@@ -255,7 +255,7 @@ foe that has the status keeps the stronger of the two.
 **On players** (format 40, [mmo.md §15.13](../docs/specs/mmo.md)): a skill is damage only on another player, until its
 row says `players: true`. Then its `slow`, `chill`, `stun`, `root`, `vuln`, `burn`, `bleed`, `poison`, `mark`, patches and
 `consumeDot` work on players it may hurt, capped, and a `dash`, `trap` or `mark` finds them. `knock`, `pull`, `carry`,
-`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, buffs, companions); a `beam` reaches those on its line.
+`taunt` and `freeze` never do. One blow or payout of such a skill takes at most 40 % of a player's life. It is refused on behaviours that reach no player (`chain`, buffs, companions but for a ram); a `beam` reaches one only with `lineDur`, and a `barrier` only with its burst (`coefBreak`).
 `pvp.json` is `{ dot, payout, halve_healing, pet }`: the share of damage over time and of payouts a player takes (above 0, at
 most 1), and whether healing is halved in a fight with players.
 
@@ -384,8 +384,7 @@ and riding are no metres, and the status applied again starts a new count. A `ca
 
 **Tethers** (format 45, [mmo.md §15.14](../docs/specs/mmo.md)): the `tether` behaviour ties a line from the caster, and other
 skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when stretched past this), and `duration` or `drain`
-(resource a **second**), or both. Shares are 0 to 1, times seconds. No shipped row uses them, and their names are not in
-`params.json` yet: declare each there with the first row that uses it.
+(resource a **second**), or both. Shares are 0 to 1, times seconds. The Tamer's rows use them.
 
 | On                               | Parameter                                               | Meaning                                                                                                                                                                                                      |
 | -------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -409,7 +408,8 @@ skills use the foe it holds. A line has `tetherBreak` (needed: it snaps when str
 |                                  | `tetherTangle`                                          | when its `duration` ends the held monsters are thrown together and each foe takes this, times the number held                                                                                                |
 |                                  | `tetherTurn`                                            | the held monsters fight each other this long from the start, which counts as their `setOn` (a lone boss: `setOnBlow`)                                                                                        |
 
-The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster. No rule
+The resource rule `on_tether_hit` (`{ amount, icd }`) gives resource for a blow of the basic attack on a held monster, and
+that skill's `tetherGen` adds to it. `heldMore` on any skill: that share more damage on a held monster. No rule
 here moves or turns a player.
 
 **Rods, cords, laid again, waiting doses, the bursting Barrier** (format 44, [mmo.md §15.15](../docs/specs/mmo.md)). No shipped
@@ -517,7 +517,7 @@ within 60° of its back; a player for 1.3 s after an evade. Only a cast that rea
 `openOnly`, `coefOpen`, or the `on_opening` rule) uses one; its blows on that foe share it, and the attacker's next on that
 foe is 1.5 s away (16 foes at once). On players only for skills with `players`.
 
-**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). No shipped row uses them. New names are in
+**Companion orders** (P8, format 46, [mmo.md §15.17](../docs/specs/mmo.md)). The Tamer's rows use them. Names are in
 `params.json` and `stats.json`; `order`, `radius`, `taunt`, `drain`, `length`, `width`, `speed`, `petStrike` and `stun`
 are the old ones.
 
@@ -527,7 +527,7 @@ are the old ones.
 |                                                                                             | `closeMore`, `drain`                           | closed in, all go on the Pointed foe, hit this much harder and the resource drains this much a second; casts, hits and companions generate nothing |
 |                                                                                             | `fanFoes`, `fanRadius`, `fanLess`              | taking a foe Taunts that many in all, those within that of it; fanned out they hit this share less                                                 |
 |                                                                                             | `chaseRadius`, `chaseFree`                     | the death of the foe they closed in on Points the nearest other within that, and nothing drains that long                                          |
-| a `melee` with `point`                                                                      | `callIn`                                       | 1: its Point closes a fanned-out pack in                                                                                                           |
+| a `melee` with `point`                                                                      | `callIn`                                       | its Point closes a fanned-out pack in once this much is held                                                                                       |
 | a `command`, `order` 3 (ram; `targeting: enemy`, or `direction` to charge without a target) | `length` (10), `width` (1, half), `speed` (20) | the first companion charges this lane from where it stands                                                                                         |
 |                                                                                             | `petStrike` (1), `stun`                        | each foe in it takes that share of its hit once and is knocked down this long, if it can be knocked back                                           |
 |                                                                                             | `stopFirst`                                    | 1: it stops at the first foe, the caster leaps to its side, and the hit is a Tandem blow                                                           |
@@ -537,7 +537,8 @@ are the old ones.
 
 The stats: `sharedLife` (above 0 the roster shares one life bar, and at zero all fall for that many seconds), `greatBeast`
 (above 0 the roster is one companion, of a kind with `greatSize`) and `beastInstead` (a blow that would kill the avatar
-fells the first companion instead, gone that many seconds). A stat's `when` may be `pets_gone` (the pack is down, or the
+fells the first companion instead, gone that many seconds) and `petMost` (above 0 the roster holds at most that many; the
+rest wait on the bench). A stat's `when` may be `pets_gone` (the pack is down, or the
 beast fell that way). A resource rule `on_tandem { amount }` gives `amount` a Tandem blow, and with it casts, hits and
 companions generate nothing else. A branch row may carry `effects`, held by its main-branch characters. `pvp.json` `pet`
 (0.17) is the share of a companion's or soldier's hit a player takes.
@@ -553,7 +554,7 @@ One row of each:
 "params": { "cooldown": 2, "castTime": 0.6, "count": 1, "pounceStun": 1, "sketchButton": 1, "greatSize": 0.5 }
 // branches.json: the Great Beast, and the Pack's Lash
 { "id": "great_beast", "resource_rules": [{ "on_tandem": { "amount": 30 } }], "effects": [{ "stat": { "stat": "greatBeast", "value": 1 } }] }
-{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 1 } }] }
+{ "id": "pack", "effects": [{ "param": { "skill": "lash", "key": "callIn", "op": "set", "value": 40 } }] }
 // key_passives.json
 { "id": "pack_leader", "effects": [{ "stat": { "stat": "petSlots", "value": 1 } }, { "stat": { "stat": "sharedLife", "value": 12 } }] }
 { "id": "great_beast", "effects": [{ "stat": { "stat": "beastInstead", "value": 45 } }, { "stat": { "stat": "dmgBasic", "value": 0.6, "more": true, "when": "pets_gone" } }] }
