@@ -169,8 +169,9 @@ export const ZONE_OWNER = {
   SWITCHES: 185,
 } as const;
 /** Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`, the
- * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none). */
-export const ZONE_INFO_WORDS = 8 + 6 + 4;
+ * UTF-8 name (24 bytes), then an avatar's worn gear, two piece words a word (`0xFFFF` none), then the upgrade
+ * level of each drawn piece, 4 bits a piece (`GearUpgrades`). */
+export const ZONE_INFO_WORDS = 8 + 6 + 4 + 1;
 /** Words of `zone_transfer_ptr`: `[kind, zone_len]`, the 32 token bytes (ASCII hex), then the zone
  * key bytes (32, `zone_len` used). */
 export const ZONE_TRANSFER_WORDS = 2 + 8 + 8;

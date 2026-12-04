@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use allocation_counter::measure;
 use rb_sim_content::common::MonsterRank;
 use rb_sim_content::common::Rarity;
-use rb_sim_content::ids::{ClassId, MonsterId, UniqueId};
+use rb_sim_content::ids::{ClassId, ItemBaseId, MonsterId, UniqueId};
 use rb_sim_content::{Content, ContentDb};
 use rb_sim_netcode::zone::{Action, ActionOp, action_command, monster_wire};
 use rb_sim_netcode::zone::{
@@ -200,6 +200,8 @@ fn entity_info_round_trip() {
             name_len: 4,
             // An avatar's worn gear, with an empty slot.
             gear: Some([0x2001, 0xFFFF, 0x0613, 0x8A05, 0, 0x1234, 0xFFFF, 0x403D]),
+            // +7 weapon, +5 chest.
+            upgrades: 0x5007,
         },
         EntityInfo {
             id: 200,
@@ -215,6 +217,7 @@ fn entity_info_round_trip() {
             name: [0; NAME_MAX],
             name_len: 0,
             gear: None,
+            upgrades: 0,
         },
     ];
     let mut buf = [0u8; ENTITY_INFO_MAX];
@@ -750,6 +753,11 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
         .inventory
         .equipment
         .set(EquipSlot::Mainhand, Some(blade));
+    // A +5 chest piece glows too.
+    let jerkin = ItemBaseId(db().item_bases.find("jerkin").unwrap() as u16);
+    let mut chest = ItemInstance::new(901, jerkin, Rarity::Magic, 40);
+    chest.upgrade = 5;
+    sheet.inventory.equipment.set(EquipSlot::Chest, Some(chest));
     s.world.set_sheet(s.slot, &sheet);
     run(&mut s, &mut c, &mut now, 3, 0);
 
@@ -759,7 +767,9 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
     assert_eq!(gear[0], unique.0 | (1 << 9) | (3 << 10) | (4 << 13));
     assert_eq!(gear, gear_look(db(), &sheet.inventory.equipment));
     assert_eq!(after.look & 0xFFFF, before.look & 0xFFFF, "tunic and hair");
-    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear, 7)));
+    let upgrades = 7 | (5 << (4 * 3));
+    assert_eq!(after.upgrades, upgrades, "each drawn piece's upgrade level");
+    assert_eq!(after.look >> 16, u32::from(gear_digest(&gear, upgrades)));
     assert_eq!(after.value >> 16, 7, "the weapon's upgrade level");
     assert_ne!(after.look, before.look);
     assert_eq!(s.sync.info_due(), 0, "nothing left owed");
@@ -771,7 +781,6 @@ fn a_change_of_gear_sends_the_avatar_info_again() {
 /// mounted speed, the prediction walks at it with no correction, and other clients see `MOUNTED`.
 #[test]
 fn the_owner_move_speed_matches_the_server_while_mounted() {
-    use rb_sim_content::ids::ItemBaseId;
     use rb_sim_netcode::zone::zflags;
     use rb_sim_world::rpg::items::mount_item;
 

@@ -117,7 +117,9 @@ Gear replaces the class kit's weapon, shield and hood; a hero with nothing worn 
 
 - The room sends each avatar's appearance in `EntityInfo`: one `u16` a piece (`row | unique | tier | rarity`,
   `rb_sim_netcode::zone::appearance`), and sends it again when it changes. The high half of `EntityInfo.look` is a
-  digest of it, so a client sees the change in the frame (the render contract stays v2).
+  digest of it, so a client sees the change in the frame (the render contract stays v2). After the pieces comes
+  `GearUpgrades`, each drawn piece's upgrade level (4 bits a piece): from +5 the piece glows on the figure (client.md
+  §10.3).
 - The client sets one outfit row per avatar (seven mesh ids), only when it changes. A frame allocates nothing: the
   figure carries the row number and the pass copies its instance floats into arrays that only grow.
 - The humanoid shader only puts away the class kit (and the hood under a helm); it draws no gear itself.

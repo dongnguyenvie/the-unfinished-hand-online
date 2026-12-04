@@ -114,8 +114,8 @@ const ZONE_OWNER_PETS: u32 = ZONE_OWNER_ENDGAME + 3;
 const PET_ENTRIES: usize = 3;
 /// Words of `zone_info_ptr`: `[def, level, rank, affix_mask, look, value, radius_q, name_len]`,
 /// then the name bytes (UTF-8, up to 24), then four words of worn gear (an avatar's
-/// `GearLook`, two pieces a word, `0xFFFF` none).
-pub const ZONE_INFO_WORDS: u32 = 8 + 6 + 4;
+/// `GearLook`, two pieces a word, `0xFFFF` none), then its `GearUpgrades` (4 bits a drawn piece).
+pub const ZONE_INFO_WORDS: u32 = 8 + 6 + 4 + 1;
 
 /// Bytes of the head of `zone_chat_ptr`: `channel u8 · from character 16 · from_len u8 ·
 /// tag_len u8 · text_len u16 LE`, followed by the three UTF-8 strings.
@@ -797,6 +797,7 @@ impl ZoneSim {
             let piece = |k: usize| u32::from(gear.get(k).copied().unwrap_or(NO_PIECE));
             *out = piece(i * 2) | (piece(i * 2 + 1) << 16);
         }
+        w[18] = e.upgrades;
         true
     }
 

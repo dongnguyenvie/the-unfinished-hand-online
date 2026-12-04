@@ -21,7 +21,8 @@ mod predict;
 mod replica;
 
 pub use appearance::{
-    BARE, GEAR_LOOK_SLOTS, GEAR_PIECES, GearLook, NO_PIECE, gear_digest, gear_look,
+    BARE, GEAR_LOOK_SLOTS, GEAR_PIECES, GearLook, GearUpgrades, NO_PIECE, gear_digest, gear_look,
+    gear_upgrades,
 };
 pub use client::{
     ZONE_EVENTS_KEPT, ZoneClient, ZoneClientState, ZoneCloseCause, ZoneStats, action_code,
@@ -110,8 +111,9 @@ const _: () = assert!(
 /// `pet_bits` in bits 4-6 of the `PETS` order byte, no layout change; resource switches: bit 7 of the
 /// running cast's byte and the switches block after it; the Tamer's drawing: event kind 53, no layout
 /// change; the Scrapers: `ActionOp::Hunt`, event kind 54 and `zflags::SCRAPER`, no layout change;
-/// event gate dwell: `DoorWait` flags 2 and 3, no layout change).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002a;
+/// event gate dwell: `DoorWait` flags 2 and 3, no layout change; every drawn piece's glow: an
+/// avatar's `EntityInfo` carries `GearUpgrades` after its gear words).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002b;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

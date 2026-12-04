@@ -1,5 +1,16 @@
 # Decisions
 
+## Every worn piece glows on the 3D hero, not only the weapon (2026-12-04)
+
+- Players upgraded a chest or boots to +7 and the hero looked the same. The bag icon already glowed for any item; the
+  figure now does too: each drawn piece (weapon, offhand, helm, chest, gloves, legs, boots) glows faintly from +5 and
+  strongly from +7, with the weapon's look (client.md §10.3).
+- The levels travel as `GearUpgrades`, a `u32` after an avatar's gear words in `EntityInfo` (4 bits a piece, capped at
+  15): `value` has only 8 free bits and each piece word is full. The gear digest hashes it, so a new level sends the
+  record again. Four bytes per avatar on interest entry, nothing per frame. `value` keeps the weapon's level for the
+  readers that used it. Amulets, rings and the mount are not drawn, so they have no glow on the figure.
+- `ZONE_WIRE_FINGERPRINT` …002b: server and web ship together.
+
 ## An event's gate asks the player to stand still, and stands clear of NPCs (2026-12-04)
 
 - A player walked up to the market NPCs of Hearthmere (Rowan, Tamsin, Vesper, Odette) and was sent into a dungeon.

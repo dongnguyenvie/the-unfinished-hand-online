@@ -30,11 +30,11 @@ export const LINE_WEIGHT: readonly number[] = [1, 1.2, 1.45, 1.7, 1.9, 1.9];
 /** Hatching of each class: 0 none, 1 one way, 2 crossed. */
 export const HATCH: readonly number[] = [0, 0, 1, 2, 2, 1];
 
-/** The weapon upgrade level from which it glows faintly, and strongly (issue 192, docs/specs/client.md). */
+/** The upgrade level from which a worn piece glows faintly, and strongly (issue 192, docs/specs/client.md). */
 export const GLOW_FAINT = 5;
 export const GLOW_STRONG = 7;
 
-/** The glow of a weapon at upgrade level `upgrade`: 0 none, 1 faint, 2 strong. */
+/** The glow of a piece at upgrade level `upgrade`: 0 none, 1 faint, 2 strong. */
 export const upgradeGlow = (upgrade: number): number => (upgrade >= GLOW_STRONG ? 2 : upgrade >= GLOW_FAINT ? 1 : 0);
 
 /** Whether an item is a weapon (its glow shows); `ref` as for `itemArt`. */

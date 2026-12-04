@@ -18,7 +18,8 @@ use rb_sim_world::zone::{AiState, HazardKind, MAX_AVATARS, MAX_MONSTERS, NONE, Z
 
 use crate::interest::GridItem;
 use crate::zone::appearance::{
-    BARE, GearLook, UPGRADE_SHIFT, gear_digest, gear_look, weapon_upgrade,
+    BARE, GearLook, GearUpgrades, UPGRADE_SHIFT, gear_digest, gear_look, gear_upgrades,
+    weapon_upgrade,
 };
 use crate::zone::info::EntityInfo;
 
@@ -423,6 +424,8 @@ pub struct ZoneFrame {
     gear: Vec<GearLook>,
     /// The upgrade level of each avatar's main-hand weapon this tick.
     upgrade: Vec<u8>,
+    /// The upgrade levels of each avatar's drawn pieces this tick.
+    upgrades: Vec<GearUpgrades>,
 }
 
 impl Default for ZoneFrame {
@@ -466,6 +469,7 @@ impl ZoneFrame {
             looks: vec![0; a],
             gear: vec![BARE; a],
             upgrade: vec![0; a],
+            upgrades: vec![0; a],
         }
     }
 
@@ -482,7 +486,7 @@ impl ZoneFrame {
     pub fn gear_digest_of(&self, slot: u16) -> u16 {
         let s = slot as usize;
         self.gear.get(s).map_or(0, |g| {
-            gear_digest(g, self.upgrade.get(s).copied().unwrap_or(0))
+            gear_digest(g, self.upgrades.get(s).copied().unwrap_or(0))
         })
     }
 
@@ -671,6 +675,7 @@ impl ZoneFrame {
             let equipment = &av.sheet[s].inventory.equipment;
             self.gear[s] = gear_look(w.content(), equipment);
             self.upgrade[s] = weapon_upgrade(equipment);
+            self.upgrades[s] = gear_upgrades(equipment);
             let mv = &av.mv[s];
             let life = &av.life[s];
             let act = &av.act[s];
@@ -1057,10 +1062,12 @@ impl ZoneFrame {
                 let gear = self.gear[src];
                 let look = self.looks[src];
                 let upgrade = self.upgrade[src];
-                info.look = (look & 0xFFFF) | (u32::from(gear_digest(&gear, upgrade)) << 16);
+                let upgrades = self.upgrades[src];
+                info.look = (look & 0xFFFF) | (u32::from(gear_digest(&gear, upgrades)) << 16);
                 info.rank = (look >> 16) as u8;
                 info.affix_mask = (look >> 24) as u8;
                 info.gear = Some(gear);
+                info.upgrades = upgrades;
                 info.value = u32::from(av.party[src]) | (u32::from(upgrade) << UPGRADE_SHIFT);
                 info.radius_q = radius_q(av.mv[src].radius);
                 let n = self.name_len[src] as usize;

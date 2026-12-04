@@ -31,7 +31,6 @@ const ALONE = 20;
 const PIECE_FLOATS = INSTANCE_FLOATS + 4;
 /** Index of the helm among the worn pieces; the weapon is the first. */
 const HELM = 2;
-const WEAPON = 0;
 
 const vec3 = (c: Rgb): string => `vec3(${c.map((v) => (v / 255).toFixed(3)).join(', ')})`;
 const floats = (a: readonly number[]): string => a.map((v) => v.toFixed(2)).join(', ');
@@ -165,7 +164,7 @@ uniform vec3 uTint;
 
 const vec3 ACCENT[6] = vec3[6](${ACCENTS.map(vec3).join(', ')});
 const float HATCHING[6] = float[6](${floats(HATCH)});
-// An upgraded weapon's glow (issue 192): a pale sky pencil from +5, a flame one from +7.
+// An upgraded piece's glow (issue 192): a pale sky pencil from +5, a flame one from +7.
 const vec3 GLOW_FAINT = vec3(0.52, 0.72, 0.88);
 const vec3 GLOW_STRONG = vec3(0.96, 0.64, 0.27);
 
@@ -296,8 +295,8 @@ export class GearPass {
   /** Seven look ids (-1: nothing) and rarity classes a row. */
   private readonly rows = new Int32Array(OUTFIT_ROWS * GEAR_PIECES).fill(-1);
   private readonly classes = new Uint8Array(OUTFIT_ROWS * GEAR_PIECES);
-  /** The weapon glow of each row (`upgradeGlow`). */
-  private readonly glows = new Uint8Array(OUTFIT_ROWS);
+  /** The glow of each worn piece a row (`upgradeGlow`). */
+  private readonly glows = new Uint8Array(OUTFIT_ROWS * GEAR_PIECES);
   /** The glow holds still (Graphics Low): PencilView sets it each frame. */
   still = false;
   /** The batches with instances this frame. */
@@ -353,14 +352,14 @@ export class GearPass {
   }
 
   /**
-   * Sets outfit `row` (1..255) from an appearance: `pieces[i]` is the piece word of the i-th drawn slot, `upgrade` the
-   * weapon's upgrade level (its glow). Returns the row, or 0 when nothing is worn (the figure keeps its class kit).
+   * Sets outfit `row` (1..255) from an appearance: `pieces[i]` is the piece word of the i-th drawn slot, `upgrades`
+   * holds its upgrade level (its glow) in bits `4 * i` (the wire's `GearUpgrades`). Returns the row, or 0 when nothing is worn (the figure keeps its class kit).
    */
-  outfit(row: number, pieces: ArrayLike<number>, upgrade = 0): number {
+  outfit(row: number, pieces: ArrayLike<number>, upgrades = 0): number {
     if (row <= 0 || row >= OUTFIT_ROWS) return 0;
-    this.glows[row] = upgradeGlow(upgrade);
     let worn = false;
     for (let i = 0; i < GEAR_PIECES; i++) {
+      this.glows[row * GEAR_PIECES + i] = upgradeGlow((upgrades >>> (4 * i)) & 15);
       const piece = decodePiece(pieces[i] ?? 0xffff);
       const look = piece ? this.look(piece) : -1;
       this.rows[row * GEAR_PIECES + i] = look;
@@ -390,7 +389,7 @@ export class GearPass {
       const look = this.looks[id]!;
       if (look.hold === Hold.trinket) continue;
       look.worn ??= this.batch(look, look.hold);
-      this.push(look.worn, figure, at, this.classes[row * GEAR_PIECES + i]!, i === WEAPON ? this.glows[row]! : 0);
+      this.push(look.worn, figure, at, this.classes[row * GEAR_PIECES + i]!, this.glows[row * GEAR_PIECES + i]!);
     }
   }
 
