@@ -304,7 +304,7 @@ fn by_uid(items: &[ItemDto]) -> Vec<ItemDto> {
 }
 
 /// Nothing the player owns or earned changes. `played`: after time in a zone, where finding the
-/// place pays a little xp and a first login the achievements already reached (mmo.md §12.9).
+/// place pays a little xp and a first login the achievements already reached (mmo.md §12.8).
 fn assert_kept(c: &CharacterDto, s: &CharacterSaveDto, played: bool) {
     let (was, is, w) = (&c.state, &s.state, who(c));
     assert_eq!(by_uid(&s.items), by_uid(&c.items), "{w}: gear and bag");

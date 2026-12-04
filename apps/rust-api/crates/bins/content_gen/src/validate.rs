@@ -3362,7 +3362,7 @@ fn notebooks(cx: &mut Ctx) {
     }
 }
 
-/// Achievements (`content/achievements.json`, mmo.md §12.9): at most `MAX_ACHIEVEMENTS`, each
+/// Achievements (`content/achievements.json`, mmo.md §12.8): at most `MAX_ACHIEVEMENTS`, each
 /// with a positive target, at least one reward (title or gold <= `ACHIEVEMENT_GOLD_MAX`), and no
 /// two achievements sharing a title.
 fn achievements(cx: &mut Ctx) {

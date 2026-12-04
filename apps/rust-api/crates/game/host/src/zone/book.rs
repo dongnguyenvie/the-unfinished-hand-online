@@ -1,4 +1,4 @@
-//! The achievements and the collection book of a character (`journey.book`, mmo.md §12.9)
+//! The achievements and the collection book of a character (`journey.book`, mmo.md §12.8)
 //! between its saved form (content keys) and the sim's (row ids).
 
 use rb_game_ticket::mmo::{BookDto, JourneyDto, ZoneKey};

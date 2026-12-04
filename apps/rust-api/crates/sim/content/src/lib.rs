@@ -276,7 +276,7 @@ pub struct ContentDb {
     pub companions: Table<CompanionDef>,
     /// Lore notebooks of torn pages (issue #195).
     pub notebooks: Table<NotebookDef>,
-    /// Achievements (`content/achievements.json`, mmo.md §12.9).
+    /// Achievements (`content/achievements.json`, mmo.md §12.8).
     pub achievements: Table<AchievementDef>,
     pub clusters: Vec<ClusterDef>,
     pub item_rules: ItemRules,

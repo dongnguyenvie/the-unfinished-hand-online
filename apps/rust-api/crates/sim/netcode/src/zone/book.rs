@@ -1,4 +1,4 @@
-//! `Book` (S→C, `docs/specs/mmo.md` §12.9): the achievements and the collection book of the own
+//! `Book` (S→C, `docs/specs/mmo.md` §12.8): the achievements and the collection book of the own
 //! character. Sent whole: at once after a join and when an achievement or a page was reached,
 //! else at most every [`BOOK_EVERY_S`] seconds while it changes. `tag · achievements u64 ·
 //! uniques 2 × u64 · pages u16 · boss kills u16 · duels u16 · nemeses u16 · upgrade u8 · rift u8 ·

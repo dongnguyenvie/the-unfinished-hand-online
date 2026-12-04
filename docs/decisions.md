@@ -1,5 +1,22 @@
 # Decisions
 
+## Achievements and the collection book (2026-12-05)
+
+Goals for players who do not like PK: 25 achievements and a collection book, rewarded with titles and a little gold.
+Rules: mmo.md §12.8.
+
+- **A log of its own, not `QuestLog`.** `QuestLog` is `Copy` and copied often; the 128 kill counts would have added 256
+  bytes to each copy. `BookLog` sits beside it and is saved in the journey JSON by content key, so there is no migration.
+- **A message of its own, not `Journal` or `OwnerState`.** Kills change every few seconds. `Book` goes out at most every
+  5 s while only kills change, so an open panel may be 5 s behind.
+- **One toast per check.** A title that comes with an achievement or a page has no toast of its own. The login check waits
+  3 s, because events of the join tick are cleared before they are sent.
+- **No rift level from the keystone.** A keystone may stand higher than the best clear, so `rift_depth` counts clears from
+  now on. An owned +N item does count, also a bought one: the goal says "own".
+- **Quest foes and one-off monsters have no page to complete.** Some come only once, so such a page could never be
+  finished. They are listed once met.
+- `CONTENT_FORMAT_VERSION` 54 (`content/achievements.json`); the zone wire fingerprint moved.
+
 ## Season ladder item rewards are delivered by mail (2026-12-05)
 
 Season 1 (`content/seasons.json`) awards `quillwing` (a unique mount) alongside the `ember_racer` title to the top 10

@@ -2120,7 +2120,7 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Game lưu phiên đăng nhập, ngôn ngữ và cài đặt của bạn trong trình duyệt này. Không quảng cáo, không theo dõi.',
   'notice.ok': 'Đã hiểu',
   'notice.privacy': 'Quyền riêng tư và cookie',
-  // Thành tựu và bộ sưu tập (mmo.md §12.9).
+  // Thành tựu và bộ sưu tập (mmo.md §12.8).
   'book.title': 'Bộ sưu tập',
   'book.tab.achievements': 'Thành tựu',
   'book.tab.collection': 'Sưu tập',

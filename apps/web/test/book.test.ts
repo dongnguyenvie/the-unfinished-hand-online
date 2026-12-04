@@ -1,5 +1,5 @@
 // `node --test test/book.test.ts`: the collection book's words decoded, its steps and progress, and its text in both
-// languages (mmo.md §12.9). Vite loads the modules as the game does.
+// languages (mmo.md §12.8). Vite loads the modules as the game does.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';

@@ -103,7 +103,7 @@ pub struct AvatarRecord {
     pub pets: PetSave,
     /// The story companion (`ZoneWorld::companion_save`); its gear is in the sheet's inventory.
     pub companion: CompanionSave,
-    /// Achievements and the collection book (`ZoneWorld::book`, §12.9).
+    /// Achievements and the collection book (`ZoneWorld::book`, §12.8).
     pub book: BookLog,
 }
 

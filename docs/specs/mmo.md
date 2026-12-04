@@ -900,6 +900,7 @@ assert), so a bump of either cannot reach the other. The fingerprint adds `CONTE
 | `OwnerState` | S→C | diff of private state: inventory slots, gold, xp, resource, cooldowns, bar, quest log, PK points, buffs | reliable, on change, ≤ 4 per second batched |
 | `Dialogue` | S→C | npc, node id, allowed choices (bit mask) | text comes from the client content bundle |
 | `Journal` | S→C | the quests turned in, and those an NPC or an area would hand out now (a bit per quest) | on change only |
+| `Book` | S→C | the achievements and the collection book (§12.8) | on a new achievement or page, else at most every 5 s while it changes |
 | `ActionResult` | S→C | action seq, ok or reason code | answers every `Action` |
 | `Chat` | S→C | channel, from character id, from (name, guild tag), text | from the room (say, yell) or the social bus; channel `Offline` answers a whisper to a character not online (tag `0x0B`) |
 | `ZoneTransfer` | S→C | token, target zone name, kind | §7 |
@@ -1808,6 +1809,35 @@ the text key rules are in `content/README.md`; the Rust types in `crates/sim/con
 The quest engine trusts content the compiler accepted. `scripts/fuzz-quests.mjs` (in `pnpm gates:game`) checks that
 trust: it mutates the quest, dialogue and event sources, then drives the engine over every mutant the compiler
 accepted. A panic or a stack overflow there means a compiler check is missing.
+
+### 12.8 Achievements and the collection book
+
+Something to work on without PK; the rewards are titles and a little gold, never power. Built in
+`zone/systems/book.rs`, opened from the game menu ("Collection", `features/mmo/book-ui.tsx`).
+
+- **Monsters.** Every monster kind with the character's kills, in steps: met (1), known (25), mastered (200). The world
+  and lair bosses of `bosses.json` use 1, 5 and 20. Credit is that of a kill quest (`earns_kill`: whoever damaged it, and
+  their party members in range). A chapter's page holds the monsters of its zones' training spots; meeting them all
+  gives the title `col_<chapter>`. Bosses have a page without a title. Quest foes show once met.
+- **Rare finds.** Every unique is ticked when the character picks one up. One that came another way (trade, mail, a
+  quest) is ticked at the next login while it is worn or in the bag. A quarter, half and all of them give
+  `col_uniques_quarter`, `_half` and `_all`. One not found shows "???" and its `zones` and `monsters` where
+  `uniques.json` names them.
+- **Companions.** A Tamer's page of kinds and bonds, read from the companions' own save.
+- **Achievements.** `content/achievements.json`: `{ id, goal: { kind, target }, title?, gold? }`, at most 64. A goal reads
+  the level, quests turned in, zones visited, the book, bosses, duels won against players, the highest rift cleared,
+  nemeses beaten or the highest upgrade owned.
+- **Once.** The reached bit, the title and the gold change in one tick and go out in one save, which an achievement asks
+  for at once.
+- **Login.** Three seconds after a join the sim counts what the character already did (level, quests, zones, uniques and
+  upgrades it carries). Kills, bosses, duels, rifts and nemeses start at 0. One check tells everything it gave with one
+  `quest_code::ACHIEVEMENT` (32): `other` the first row, `a` how many more. The client holds that toast until the zone is
+  on the screen.
+- **Bots** (wanderers, Scrapers) keep no book, and a duel against one counts for nobody.
+- **Saved** as `journey.book` by content key, without a migration; keys a build does not know stay. The zones visited are
+  the overworld keys of `journey.zones`.
+- **Wire.** `Book` (`0x49`, S→C), at most 302 bytes: sent after a join and with a new achievement or page, else at most
+  every 5 s while it changes. Layout in `netcode/src/zone/book.rs`.
 
 ---
 

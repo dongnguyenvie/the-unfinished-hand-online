@@ -723,6 +723,17 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     zoneLoading.end();
   };
 
+  /** Runs `show` at once, or after the loading screen; never when the hero left meanwhile. */
+  const whenSeen = (show: () => void): void => {
+    const log = quests.peek();
+    const look = (): void => {
+      if (quests.peek() !== log) return;
+      if (zoneLoading.state.peek() || !zoneHandle?.onScreen()) window.setTimeout(look, 300);
+      else show();
+    };
+    look();
+  };
+
   /** No zone is loading any more, however that came about. */
   const dropLoading = (): void => {
     view.groundBudget = GROUND_BUDGET;
@@ -784,6 +795,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
       }
       economy.value = new Economy(new EconomyApi(api, () => c.realm), c.id, c.name, c.class);
       quests.value = new Quests(content, c.id, c.name);
+      quests.value.whenSeen = whenSeen;
       // The smith's recipe gates (chapter done, house and reputation) read the journal and the house.
       const s = social.value;
       economy.value.storyDone = quests.value.done;

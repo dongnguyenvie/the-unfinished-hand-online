@@ -1848,7 +1848,7 @@ mod item_tests {
         assert_eq!(rec3.quests.slots[0].state, SlotState::Ready);
     }
 
-    /// The collection book (§12.9) is saved by content key and comes back as it was; keys this
+    /// The collection book (§12.8) is saved by content key and comes back as it was; keys this
     /// build does not know stay, and a character from before it starts empty.
     #[test]
     fn the_collection_book_round_trips() {

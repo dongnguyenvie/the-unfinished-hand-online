@@ -1,4 +1,4 @@
-// The Collection panel (mmo.md §12.9): the achievements and the collection book, opened from the game menu. Nothing of it
+// The Collection panel (mmo.md §12.8): the achievements and the collection book, opened from the game menu. Nothing of it
 // is in the page while it is closed, and only the one open page of the collection draws its entries.
 import { content } from '@repo/contract';
 import { signal } from '@preact/signals';

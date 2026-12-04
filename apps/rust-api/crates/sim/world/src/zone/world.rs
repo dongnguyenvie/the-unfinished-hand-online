@@ -898,7 +898,7 @@ pub struct ZoneWorld {
     /// PK modes, points, duels, vendettas and guards (P27).
     pub(crate) pvp: pvp::PvpState,
     pub(crate) news: news::NewsBuf,
-    /// Per-character achievements and collection book (§12.9).
+    /// Per-character achievements and collection book (§12.8).
     pub(crate) book: book::BookState,
     /// The match of an arena world (P28).
     pub(crate) arena: arena::ArenaState,
@@ -1438,7 +1438,7 @@ impl ZoneWorld {
         self.news.as_slice()
     }
 
-    /// The achievements and collection book of avatar `slot` (mmo.md §12.9).
+    /// The achievements and collection book of avatar `slot` (mmo.md §12.8).
     #[inline]
     pub fn book(&self, slot: u16) -> book::BookLog {
         self.book

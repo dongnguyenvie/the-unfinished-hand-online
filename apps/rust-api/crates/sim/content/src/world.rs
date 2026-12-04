@@ -558,7 +558,7 @@ impl AchievementGoal {
     }
 }
 
-/// An achievement (`content/achievements.json`, mmo.md §12.9).
+/// An achievement (`content/achievements.json`, mmo.md §12.8).
 /// Text: `achievement.<id>.name`, `achievement.<id>.desc`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

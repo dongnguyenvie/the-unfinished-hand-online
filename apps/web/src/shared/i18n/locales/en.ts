@@ -2119,7 +2119,7 @@ export const en = {
   'notice.text': 'This game keeps your sign-in session, language and settings in this browser. No ads, no tracking.',
   'notice.ok': 'OK',
   'notice.privacy': 'Privacy and cookies',
-  // Achievements and the collection book (mmo.md §12.9).
+  // Achievements and the collection book (mmo.md §12.8).
   'book.title': 'Collection',
   'book.tab.achievements': 'Achievements',
   'book.tab.collection': 'Collection',

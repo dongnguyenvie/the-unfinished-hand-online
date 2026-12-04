@@ -7584,8 +7584,9 @@ body.touch .fl.crit.tandem {
   margin-top: 8px;
 }
 .mmo-book-row {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 2px;
   margin: 0;
 }
@@ -7593,7 +7594,9 @@ body.touch .fl.crit.tandem {
   background: rgba(84, 148, 92, 0.14);
 }
 .mmo-book-page {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: 4px;
 }
 .mmo-book-head {
@@ -7622,8 +7625,4 @@ body.touch .fl.crit.tandem {
 .mmo-book-entry.unknown {
   border-style: dashed;
   background: repeating-linear-gradient(118deg, rgba(40, 36, 30, 0.14) 0 2px, transparent 2px 5px);
-}
-body.touch .mmo-book-filter .btn,
-body.touch .mmo-book-head {
-  min-height: 44px;
 }

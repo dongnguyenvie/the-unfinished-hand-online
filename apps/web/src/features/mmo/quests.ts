@@ -245,7 +245,7 @@ export class Quests {
   readonly register = signal<RegisterState>({ boxCount: 0, presentToday: false, minsLeft: 10 });
   /** Active tab in `JournalPanel` so NPCs (Clerk Mottram) can open straight to `'register'`. */
   readonly journalTab = signal<string>('active');
-  /** The achievements and the collection book (mmo.md §12.9), read by the panel alone. */
+  /** The achievements and the collection book (mmo.md §12.8), read by the panel alone. */
   readonly book = signal<Book>(NO_BOOK);
   readonly talk = signal<Talk | null>(null);
   readonly picked = signal(-1);
@@ -285,6 +285,8 @@ export class Quests {
   private nearNpc: NpcSeen | null = null;
   private nearUse: QuestUse | null = null;
   private readonly trackedKey: string;
+  /** Runs `show` once the zone is on the screen: what a login gives may come under the loading screen. */
+  whenSeen: (show: () => void) => void = (show) => show();
 
   constructor(
     readonly content: ContentText,
@@ -486,7 +488,8 @@ export class Quests {
         const key = content.ACHIEVEMENT_KEYS[quest] ?? '';
         const lines = rewardOf(this.content, quest);
         if (a > 0) lines.push(t('book.toast.more', { count: a }));
-        showToast(t('book.toast', { name: text(this.content, `achievement.${key}.name`) }), lines.join(' · '), 5);
+        const name = t('book.toast', { name: text(this.content, `achievement.${key}.name`) });
+        this.whenSeen(() => showToast(name, lines.join(' · '), 5));
         break;
       }
       case CODE.register: {

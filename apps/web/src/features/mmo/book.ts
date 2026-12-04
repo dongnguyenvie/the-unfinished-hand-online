@@ -1,4 +1,4 @@
-// The achievements and the collection book of the own hero (mmo.md §12.9): the server's words (`ZONE_BOOK`) decoded, and
+// The achievements and the collection book of the own hero (mmo.md §12.8): the server's words (`ZONE_BOOK`) decoded, and
 // what the panel shows of them. Runs when a book came or the open panel is drawn, never per frame.
 import { content, story } from '@repo/contract';
 import { ZONE_BOOK } from '@repo/engine';

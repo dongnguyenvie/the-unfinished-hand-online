@@ -1949,7 +1949,7 @@ impl ZoneRoom {
             }
         }
 
-        // 4b'. The achievements and the collection book (§12.9).
+        // 4b'. The achievements and the collection book (§12.8).
         let book = world.book(avatar);
         let every = BOOK_EVERY_S * u32::from(world.config().tick_hz.max(1));
         if net.book_due(&book, t.wrapping_add(u32::from(avatar)) % every == 0)

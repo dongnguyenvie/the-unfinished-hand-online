@@ -1,4 +1,4 @@
-//! Achievements and collection book per character (`docs/specs/mmo.md` §12.9).
+//! Achievements and collection book per character (`docs/specs/mmo.md` §12.8).
 //!
 //! Fixed-size, `Copy`, zero-allocation in ticks. The room saves it inside `JourneyDto::book` by
 //! content key (no DB migration). Bots (wanderers and Scrapers) keep no book.

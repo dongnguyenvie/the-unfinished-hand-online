@@ -80,7 +80,7 @@ pub const ZONE_JOURNAL_WORDS: u32 = 1
     + 2 * PAGE_WORDS as u32
     + 2
     + 1;
-/// Words of `zone_book_ptr` (§12.9): seq (0: none yet), the achievements reached (two words, bit:
+/// Words of `zone_book_ptr` (§12.8): seq (0: none yet), the achievements reached (two words, bit:
 /// row), the uniques taken (four words), `pages | bosses << 16`, `duels | nemeses << 16`,
 /// `upgrade | rift << 8 | zones << 16`, the bond level per companion kind (a byte each, 0: none yet),
 /// then the kills per monster id, two in a word.

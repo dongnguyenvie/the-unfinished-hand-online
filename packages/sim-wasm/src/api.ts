@@ -52,7 +52,7 @@ export const NOTEBOOK_PAGES = 8;
 export const JOURNAL_WAYS_WORDS = 2;
 /** Words of The Register state (`box | present << 16 | minsLeft << 24`). */
 export const JOURNAL_REGISTER_WORDS = 1;
-/** Where each part of `zone_book_ptr` starts (mmo.md §12.9): seq (0: none yet), the achievements reached (2 words) and
+/** Where each part of `zone_book_ptr` starts (mmo.md §12.8): seq (0: none yet), the achievements reached (2 words) and
  *  the uniques taken (4 words) by row, `pages | bosses << 16`, `duels | nemeses << 16`, `upgrade | rift << 8 | zones
  *  << 16`, a byte of bond level per `pets.json` row (2 words), the kills per `monsters.json` row, two in a word. */
 export const ZONE_BOOK = {
