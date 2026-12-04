@@ -80,6 +80,19 @@ fn content(branched: bool) -> ContentDb {
     let mut new = old.clone();
     let mut rows = old.skills.rows().to_vec();
     let find = |key: &str| old.skills.find(key).expect(key);
+    // The tests have their own rows and branches, whatever the Tamer ships.
+    let tamer = old.classes.find("tamer").unwrap();
+    for s in rows.iter_mut().filter(|s| s.class.index() == tamer) {
+        s.branch = None;
+    }
+    let place =
+        |rows: &mut Vec<SkillDef>, s: SkillDef| match rows.iter().position(|r| r.key == s.key) {
+            Some(at) => rows[at] = s,
+            None => rows.push(s),
+        };
+    let slot_of = |rows: &[SkillDef], key: &str| {
+        SkillId(rows.iter().position(|r| r.key == key).unwrap_or(rows.len()) as u16)
+    };
 
     let mut fan = rows[find("sic")].clone();
     fan.key = "fan_out".to_owned();
@@ -98,7 +111,7 @@ fn content(branched: bool) -> ContentDb {
             ("drain", 6.0),
         ],
     );
-    let me = SkillId(rows.len() as u16);
+    let me = slot_of(&rows, "fan_out");
     fan.upgrades[0].effects = forks(
         old,
         &[
@@ -117,7 +130,7 @@ fn content(branched: bool) -> ContentDb {
         ],
         me,
     );
-    rows.push(fan);
+    place(&mut rows, fan);
 
     let mut ram = rows[find("pounce")].clone();
     ram.key = "ram".to_owned();
@@ -136,7 +149,7 @@ fn content(branched: bool) -> ContentDb {
             ("stun", 1.5),
         ],
     );
-    let me = SkillId(rows.len() as u16);
+    let me = slot_of(&rows, "ram");
     ram.upgrades[0].effects = forks(old, &[("stopFirst", ParamOp::Set, 1.0)], me);
     ram.upgrades[1].effects = forks(
         old,
@@ -152,8 +165,8 @@ fn content(branched: bool) -> ContentDb {
     charge.targeting = Targeting::Direction;
     charge.players = true;
     set(old, &mut charge, &[("petStrike", 50.0)]);
-    rows.push(ram);
-    rows.push(charge);
+    place(&mut rows, ram);
+    place(&mut rows, charge);
 
     set(old, &mut rows[find("lash")], &[("callIn", 1.0)]);
     for key in SKETCHES {
@@ -185,7 +198,11 @@ fn content(branched: bool) -> ContentDb {
         let id = |rows: &[SkillDef], key: &str| {
             SkillId(rows.iter().position(|s| s.key == key).expect(key) as u16)
         };
-        let mut branches = Vec::new();
+        // In the places of the shipped three.
+        let mut branches = old.branches.rows().to_vec();
+        let places: Vec<usize> = (0..branches.len())
+            .filter(|&i| branches[i].class == class)
+            .collect();
         for (i, (key, first)) in [
             ("pack", "sketch_finch"),
             ("beast", "ram"),
@@ -195,9 +212,9 @@ fn content(branched: bool) -> ContentDb {
         .enumerate()
         {
             let first = id(&rows, first);
-            rows[first.index()].branch = Some(BranchId(i as u16));
+            rows[first.index()].branch = Some(BranchId(places[i] as u16));
             let beast = key == "beast";
-            branches.push(BranchDef {
+            branches[places[i]] = BranchDef {
                 key: key.to_owned(),
                 class,
                 basic: id(&rows, "lash"),
@@ -208,7 +225,7 @@ fn content(branched: bool) -> ContentDb {
                 } else {
                     Vec::new()
                 },
-            });
+            };
         }
         new.branches = Table::new(branches);
     }

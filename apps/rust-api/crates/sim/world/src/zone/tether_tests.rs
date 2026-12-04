@@ -121,6 +121,11 @@ fn fixture() -> &'static ContentDb {
 
         let mut rows = old.skills.rows().to_vec();
         let find = |key: &str| old.skills.find(key).expect(key);
+        // The tests have their own rows and resource rules, whatever branches the Tamer ships.
+        let class = old.classes.find("tamer").unwrap();
+        for s in rows.iter_mut().filter(|s| s.class.index() == class) {
+            s.branch = None;
+        }
         let bound = rows[find("bound")].clone();
         // A new row from Bound's, with the test's own numbers.
         let mut add = |key: &str,
@@ -129,7 +134,8 @@ fn fixture() -> &'static ContentDb {
                        range: f32,
                        numbers: &[(&str, f32)],
                        forks: [&[(&str, bool, f32)]; 2]| {
-            let id = SkillId(rows.len() as u16);
+            let at = rows.iter().position(|s| s.key == key).unwrap_or(rows.len());
+            let id = SkillId(at as u16);
             let mut s = bound.clone();
             s.key = key.to_owned();
             s.category = SkillCategory::Core;
@@ -141,7 +147,11 @@ fn fixture() -> &'static ContentDb {
             set(&new, &mut s, &[("castTime", 0.2)]);
             set(&new, &mut s, numbers);
             s.upgrades = forks.map(|f| fork(&new, id, f));
-            rows.push(s);
+            if at < rows.len() {
+                rows[at] = s;
+            } else {
+                rows.push(s);
+            }
         };
         add(
             "back_to_back",

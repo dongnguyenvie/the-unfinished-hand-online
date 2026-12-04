@@ -9,6 +9,7 @@ import { stores, untilTrue } from './page.mjs';
 import { sleep } from './stack.mjs';
 
 const T = (id) => `[data-testid=${id}]`;
+const PHONE = { width: 844, height: 390, touch: true, dpr: 2 };
 /** The branches' keys by row, as the web holds a choice. */
 const ROWS = JSON.parse(readFileSync(new URL('../../../content/branches.json', import.meta.url))).map((r) => r.id);
 
@@ -22,16 +23,18 @@ const points = async (p) => Number(await p.page.locator(T('skill-points')).getAt
  *
  * - `branches`: its three, in the order of content/branches.json. Each: `name`, `basic`, `learn` (the points a level 15
  *   hero puts in, in an order the tree's gates allow), `bar` (the six names to seat; left out when learning fills the bar
- *   as wanted) and `cast` (content keys, by name on the bar). `runs`: its resource comes from the hero's legs, so a
- *   lap is run before each skill.
+ *   as wanted) or `place` (`[name, slot]` for the ones that need seating), `cast` (content keys, by name on the bar) and,
+ *   optionally, `before` (a step of the class's own, run before its skills are used; it returns what it did). `runs`: its
+ *   resource comes from the hero's legs, so a lap is run before each skill.
  * - `prep`: for a skill key that needs another cast first (a dash to a mark), that skill's name on the bar.
  * - `showcase`: a skill of the first branch whose tree card is shot.
- * - `ultimate`: at level 30 on the third branch: `learn`, `name`, `key`.
+ * - `ultimate`: at level 30 on the third branch: `learn`, `name`, `key` (put on `slot`, 1 without one).
  * - `repick`: at level 30 back to the second branch for gold: `learn`, `name`, `key` (put on `slot`).
  * - `borrow`: from the first branch, `take` (`[name, key, slot]`, two of them) and the `third` that is refused.
  * - `presets`: the debug kit's level 60 heroes, `[preset, branch index]`.
+ * - `phone` (optional): each of those on an 844x390 touch screen in Vietnamese, `[preset, label, bar slots used]`.
  */
-export function classBranches({ cls, title, branches, prep = {}, showcase, ultimate, repick, borrow, presets }) {
+export function classBranches({ cls, title, branches, prep = {}, showcase, ultimate, repick, borrow, presets, phone }) {
   const [first, second, third] = branches;
   return {
     title,
@@ -161,6 +164,10 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
           await toBar(b.bar[slot], slot);
           await untilTrue(`${b.bar[slot]} on the bar`, async () => (await titles(a))[slot] === b.bar[slot]);
         }
+        for (const [name, slot] of b.place ?? []) {
+          await toBar(name, slot);
+          await untilTrue(`${name} on the bar`, async () => (await titles(a))[slot] === name);
+        }
         const bar = await untilTrue('six slots filled', async () => {
           const s = await state(a);
           return s.bar.every((id) => id >= 0) ? titles(a) : null;
@@ -204,10 +211,14 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         return `${text} · ${bar}`;
       });
 
-      await c.step(`${first.name}: every skill on the bar, used`, async ({ shot }) => {
+      /** The branch's own step, then its skills on monsters. */
+      const play = async (b, shot) => {
         await toField();
-        return fight(first.cast, shot, 15, first.runs);
-      });
+        const own = b.before ? `${await b.before({ c, a, openTree, tab, closePanels, shot })} · ` : '';
+        return own + (await fight(b.cast, shot, 15, b.runs));
+      };
+
+      await c.step(`${first.name}: every skill on the bar, used`, async ({ shot }) => play(first, shot));
 
       for (const b of [second, third]) {
         await c.step(`${b.name}: chosen at the sage, free below level 20, six slots filled`, async ({ shot }) => {
@@ -220,10 +231,7 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
           await closePanels();
           return `${text} · ${bar}`;
         });
-        await c.step(`${b.name}: every skill on the bar, used`, async ({ shot }) => {
-          await toField();
-          return fight(b.cast, shot, 15, b.runs);
-        });
+        await c.step(`${b.name}: every skill on the bar, used`, async ({ shot }) => play(b, shot));
       }
 
       await c.step(`Level 30: ${ultimate.name}, the ultimate of ${third.name}`, async ({ shot }) => {
@@ -231,8 +239,9 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
         await a.waitFor('s.hud.level === 30', 15_000);
         await openTree();
         for (const [name, ranks] of ultimate.learn) await learn(name, ranks);
-        await toBar(ultimate.name, 1);
-        await untilTrue(`${ultimate.name} on the bar`, async () => (await titles(a))[1] === ultimate.name);
+        const seat = ultimate.slot ?? 1;
+        await toBar(ultimate.name, seat);
+        await untilTrue(`${ultimate.name} on the bar`, async () => (await titles(a))[seat] === ultimate.name);
         await closePanels();
         return fight({ [ultimate.key]: ultimate.name }, shot, 30, third.runs);
       });
@@ -320,6 +329,31 @@ export function classBranches({ cls, title, branches, prep = {}, showcase, ultim
           out.push(`${preset}: ${bar.join(', ')}`);
         }
         return out.join(' · ');
+      });
+
+      if (!phone) return;
+      await c.step('On a phone held sideways, in Vietnamese: each level 60 hero at work', async ({ shot }) => {
+        const p = await c.newPlayer({ name: 'Phone', cls, locale: 'vi', screen: PHONE, query: '&touch=1' });
+        for (const [preset, label, slots] of phone) {
+          await c.applyPreset(p, preset);
+          await c.debug.ops(p.id, [
+            { op: 'teleport', x: 90, z: 60 },
+            { op: 'god', on: true },
+            { op: 'clearCooldowns' },
+          ]);
+          await sleep(1500);
+          await spawn(c, p, { monster: 'bristlehog', level: 60, rank: 1, count: 3 });
+          for (const slot of slots) {
+            await p.target('bristlehog').catch(() => {});
+            await p.cast(0);
+            await sleep(700);
+            await p.cast(slot);
+            await sleep(450);
+            await shot(p, `phone-${label}-${slot}`);
+            await sleep(600);
+          }
+        }
+        return phone.map(([preset]) => preset).join(', ');
       });
     },
   };

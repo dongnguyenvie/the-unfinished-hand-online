@@ -1815,7 +1815,7 @@ fn pack_strike(w: &mut ZoneWorld, ctx: &CastCtx, struck: &MonsterSet, first: usi
     if point > 0.0 {
         pets::point(w, a, first, point);
         if ctx.val(k.call_in) > 0.0 {
-            pets::orders::call_in(w, a);
+            pets::orders::call_in(w, a, ctx.val(k.call_in));
         }
     }
     let coef = ctx.val(k.pet_strike);
@@ -2189,10 +2189,23 @@ fn nova(w: &mut ZoneWorld, ctx: &CastCtx) {
         combat::barrier_avatar(w, a, barrier, duration);
         set_reflect(w, ctx, duration, true);
     }
+    haste_self(w, ctx);
+}
+
+/// `hasteSelf`: the caster runs that much faster for `hasteDur`.
+fn haste_self(w: &mut ZoneWorld, ctx: &CastCtx) {
+    let k = w.skills.keys;
     let haste = ctx.val(k.haste_self);
     if haste != 0.0 {
         let id = w.skills.haste;
-        status::apply_avatar(w, a, id, ctx.or(k.haste_dur, 3.0), haste, 1);
+        status::apply_avatar(
+            w,
+            ctx.owner as usize,
+            id,
+            ctx.or(k.haste_dur, 3.0),
+            haste,
+            1,
+        );
     }
 }
 
@@ -3181,6 +3194,7 @@ fn land_leap(w: &mut ZoneWorld, ctx: &CastCtx) {
     }
     hit_around(w, ctx, mv.x, mv.z, r, k.coef, 1.0, None);
     refill(w, ctx);
+    haste_self(w, ctx);
     tether::landed(w, ctx);
     // Bound: the companions land with the caster; Scatter Ink leaves a blot there.
     if ctx.val(k.pet_follow) > 0.0 {
