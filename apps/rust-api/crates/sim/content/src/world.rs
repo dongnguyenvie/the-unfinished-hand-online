@@ -482,6 +482,97 @@ pub struct NotebookDef {
     pub chest: f32,
 }
 
+/// The most achievements `content/achievements.json` holds (1 `u64` bitset per character).
+pub const MAX_ACHIEVEMENTS: usize = 64;
+/// The highest gold reward an achievement may grant (small gold, never power).
+pub const ACHIEVEMENT_GOLD_MAX: u32 = 50_000;
+
+/// What kind of progress an achievement tracks (`content/achievements.json`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AchievementGoalKind {
+    /// Character reaches level `target`.
+    Level,
+    /// Character completes `target` distinct quests.
+    QuestsDone,
+    /// Character holds `target` titles.
+    TitlesHeld,
+    /// Total monster kills in the collection book reach `target`.
+    MonstersKilled,
+    /// World or lair bosses killed reach `target`.
+    BossesKilled,
+    /// Real-player duels won reach `target` (bots excluded).
+    DuelsWon,
+    /// Highest rift depth cleared reaches `target`.
+    RiftDepth,
+    /// Nemeses beaten reach `target`.
+    NemesesBeaten,
+    /// Highest item upgrade level reached (`+target`).
+    UpgradeLevel,
+    /// Distinct zones visited reach `target`.
+    ZonesVisited,
+    /// Distinct unique items found in the collection book reach `target`.
+    UniquesFound,
+    /// Distinct monster kinds met (kills >= 1) in the collection book reach `target`.
+    MonstersMet,
+    /// Distinct monster kinds mastered (200 kills; 20 for bosses) reach `target`.
+    MonstersMastered,
+}
+
+impl AchievementGoalKind {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Level => "level",
+            Self::QuestsDone => "quests_done",
+            Self::TitlesHeld => "titles_held",
+            Self::MonstersKilled => "monsters_killed",
+            Self::BossesKilled => "bosses_killed",
+            Self::DuelsWon => "duels_won",
+            Self::RiftDepth => "rift_depth",
+            Self::NemesesBeaten => "nemeses_beaten",
+            Self::UpgradeLevel => "upgrade_level",
+            Self::ZonesVisited => "zones_visited",
+            Self::UniquesFound => "uniques_found",
+            Self::MonstersMet => "monsters_met",
+            Self::MonstersMastered => "monsters_mastered",
+        }
+    }
+}
+
+/// What an achievement checks (`content/achievements.json`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AchievementGoal {
+    pub kind: AchievementGoalKind,
+    pub target: u32,
+}
+
+impl AchievementGoal {
+    pub const fn target(self) -> u32 {
+        self.target
+    }
+
+    pub const fn kind_name(self) -> &'static str {
+        self.kind.name()
+    }
+}
+
+/// An achievement (`content/achievements.json`, mmo.md §12.9).
+/// Text: `achievement.<id>.name`, `achievement.<id>.desc`.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AchievementDef {
+    #[serde(rename = "id")]
+    pub key: String,
+    pub goal: AchievementGoal,
+    /// Optional title awarded once on completion.
+    #[serde(default)]
+    pub title: Option<TitleId>,
+    /// Optional small gold reward awarded once on completion.
+    #[serde(default)]
+    pub gold: u32,
+}
+
 closed!(CueKind {
     Hint,
     Cutscene,

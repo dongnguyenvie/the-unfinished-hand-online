@@ -611,6 +611,8 @@ nodes, any one of which opens it. `cleave` needs a melee body, `pierce` a ranged
 one. Saves name roles and nodes by id. The flag `companion_corvin` unlocks the companion.
 
 A **notebook** (`notebooks.json`, issue #195) is `{ id, pages: [page keys], title, elite, chest }`: 3–8 torn pages
+
+An **achievement** (`achievements.json`, mmo.md §12.9, `CONTENT_FORMAT_VERSION` 53) is `{ id, goal: { kind, target }, title?, gold? }`: at most 64 rows, each with `target > 0` and a title or small gold reward (`<= 50_000`). Text keys: `achievement.<id>.name` and `achievement.<id>.desc`.
 in reading order (text `notebook.<id>.name`, `.place` and `.page.<page>`), the `titles` row a character earns when it
 holds them all (one title per notebook), and the chance of a page per earning avatar on an elite or boss kill
 (`elite`) and on a dungeon or rift clear (`chest`). At most 32 notebooks. Saves name a page `<id>.<page>`, so pages

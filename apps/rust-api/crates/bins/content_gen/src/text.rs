@@ -196,6 +196,7 @@ pub fn derived(db: &ContentDb) -> Vec<String> {
             o.push(format!("notebook.{}.page.{page}", nb.key));
         }
     }
+    each(o, &db.achievements, "achievement", &["name", "desc"]);
     each(o, &db.seasons, "season", &["name", "theme"]);
     for s in db.seasons.rows() {
         for g in &s.journey {

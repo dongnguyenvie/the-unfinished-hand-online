@@ -1,0 +1,36 @@
+[
+  { "id": "wet_ink", "goal": { "kind": "level", "target": 5 }, "gold": 250 },
+  { "id": "first_strokes", "goal": { "kind": "level", "target": 15 }, "title": "ach_first_strokes", "gold": 500 },
+  { "id": "steady_hand", "goal": { "kind": "level", "target": 40 }, "title": "ach_steady_hand", "gold": 2000 },
+  { "id": "master_draftsman", "goal": { "kind": "level", "target": 70 }, "title": "ach_master_draftsman", "gold": 5000 },
+  { "id": "final_proof", "goal": { "kind": "level", "target": 99 }, "title": "ach_final_proof", "gold": 20000 },
+
+  { "id": "first_errand", "goal": { "kind": "quests_done", "target": 3 }, "gold": 300 },
+  { "id": "busy_ledger", "goal": { "kind": "quests_done", "target": 15 }, "gold": 1500 },
+  { "id": "errand_ink", "goal": { "kind": "quests_done", "target": 40 }, "title": "ach_errand_ink", "gold": 5000 },
+
+  { "id": "ink_warming", "goal": { "kind": "monsters_killed", "target": 25 }, "gold": 250 },
+  { "id": "heavy_pencil", "goal": { "kind": "monsters_killed", "target": 250 }, "gold": 1500 },
+  { "id": "thousand_blots", "goal": { "kind": "monsters_killed", "target": 1000 }, "title": "ach_thousand_blots", "gold": 5000 },
+
+  { "id": "field_sketcher", "goal": { "kind": "monsters_met", "target": 8 }, "gold": 400 },
+  { "id": "keen_eye", "goal": { "kind": "monsters_mastered", "target": 5 }, "gold": 3000 },
+  { "id": "living_bestiary", "goal": { "kind": "monsters_mastered", "target": 20 }, "title": "ach_living_bestiary", "gold": 10000 },
+
+  { "id": "first_boss", "goal": { "kind": "bosses_killed", "target": 1 }, "gold": 1000 },
+  { "id": "boss_eraser", "goal": { "kind": "bosses_killed", "target": 10 }, "title": "ach_boss_eraser", "gold": 5000 },
+
+  { "id": "first_duel", "goal": { "kind": "duels_won", "target": 1 }, "gold": 500 },
+  { "id": "duel_nib", "goal": { "kind": "duels_won", "target": 15 }, "title": "ach_duel_nib", "gold": 4000 },
+
+  { "id": "torn_seam", "goal": { "kind": "rift_depth", "target": 5 }, "gold": 2000 },
+  { "id": "deep_margin", "goal": { "kind": "rift_depth", "target": 20 }, "title": "ach_deep_margin", "gold": 10000 },
+
+  { "id": "nemesis_blotted", "goal": { "kind": "nemeses_beaten", "target": 3 }, "title": "ach_nemesis_blotted", "gold": 3000 },
+
+  { "id": "first_hone", "goal": { "kind": "upgrade_level", "target": 3 }, "gold": 400 },
+  { "id": "sharp_lead", "goal": { "kind": "upgrade_level", "target": 9 }, "title": "ach_sharp_lead", "gold": 5000 },
+
+  { "id": "off_the_page", "goal": { "kind": "zones_visited", "target": 5 }, "gold": 500 },
+  { "id": "atlas_walker", "goal": { "kind": "zones_visited", "target": 25 }, "title": "ach_atlas_walker", "gold": 5000 }
+]

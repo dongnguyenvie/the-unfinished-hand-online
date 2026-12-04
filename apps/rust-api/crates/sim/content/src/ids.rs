@@ -67,13 +67,15 @@ pub enum Kind {
     Companion,
     /// A lore notebook of torn pages (`content/notebooks.json`).
     Notebook,
+    /// An achievement (`content/achievements.json`).
+    Achievement,
     /// A name local to the row being read: a quest's stage or a dialogue's node.
     Local,
 }
 
 impl Kind {
     /// Every kind with a table, in `ContentDb` order (not `Local`).
-    pub const TABLES: [Kind; 50] = [
+    pub const TABLES: [Kind; 51] = [
         Kind::Stat,
         Kind::Param,
         Kind::Text,
@@ -124,6 +126,7 @@ impl Kind {
         Kind::Pet,
         Kind::Companion,
         Kind::Notebook,
+        Kind::Achievement,
     ];
 
     /// snake_case name: error messages, the text-key prefix and the generated TS table name.
@@ -179,6 +182,7 @@ impl Kind {
             Kind::Pet => "pet",
             Kind::Companion => "companion",
             Kind::Notebook => "notebook",
+            Kind::Achievement => "achievement",
             Kind::Local => "local",
         }
     }
@@ -308,6 +312,10 @@ content_id!(
 content_id!(
     /// A lore notebook (`content/notebooks.json`).
     NotebookId(u16) = Kind::Notebook
+);
+content_id!(
+    /// An achievement (`content/achievements.json`).
+    AchievementId(u16) = Kind::Achievement
 );
 content_id!(AreaId(u16) = Kind::Area);
 content_id!(NpcId(u16) = Kind::Npc);
