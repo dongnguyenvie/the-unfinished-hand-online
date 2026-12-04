@@ -725,10 +725,12 @@ export default classFx({
       const q = await other();
       await bramble(12);
       await build('strider-bramble', q);
-      await c.debug.op(q.id, 'teleport', { x: k.at.x + 3, z: k.at.z - 0.5 });
+      // A phone's buttons lie over the east: the writer whose mark must be seen stands to the west there.
+      const side = k.phone ? -1 : 1;
+      await c.debug.op(q.id, 'teleport', { x: k.at.x + 3 * side, z: k.at.z - 0.5 });
       await sleep(1500);
       const them = await seeOther(p, q.character.name);
-      const m = await dummy(-3, -1);
+      const m = await dummy(-3 * side, -1);
       await sleep(400);
       await p.dbg(
         (d, [w, mob]) =>
