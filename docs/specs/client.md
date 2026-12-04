@@ -2398,7 +2398,11 @@ that paper too, so no blank colour shows before or after it.
   on Windows, `PencilView.heavyFirstDraws`) a program's first draw into the figure target builds its pixel shader again
   on the GPU process' main thread, which also paints the page: 0.5–3 s each on a cold shader cache, after the program's
   own link. There only the figures a zone shows are compiled and warmed (`view.wantFigures`, `features/mmo/
-  zone-figures.ts`, issue 168): heroes and townsfolk, the story's objects and marks, the six ambient monsters every
+  zone-figures.ts`, issue 168), and, with the figures as meshes, **no raymarched program is made for one that meshes
+  replace** (issue 429): it is not linked, not in the warm-up and not drawn raymarched while its meshes come, but left
+  out of the frame until they are on (under the loading screen; later, its mesh's first draw comes as soon as it is
+  linked). It is made after all where the meshes are off (`?meshfigs=0`), fail or take over 30 s for their files, or hold
+  none of a state the figure shows. The lists are: heroes and townsfolk, the story's objects and marks, the six ambient monsters every
   overworld zone spawns, loot and arrows, then the zone's spots' monsters nearest its centre first and its events' world
   bosses (`ZONE_MONSTERS`, generated from the content), and a Tamer's companions. `gfx` waits for the start zone's set
   (Hearthmere: no character is known yet), the gear and sprite composite programs too (`view.warmNext()` under the
