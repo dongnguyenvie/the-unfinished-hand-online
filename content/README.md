@@ -24,9 +24,9 @@ compiler names a typo where it is written. This file is the summary. The sample 
 - A table `<name>` is `content/<name>.json`, every `content/<name>/*.json` in file name order, or both. Each file is a
   JSON array of rows. A table with no file is empty. Quests live in `quests/<kind>.json`, dialogue in
   `dialogue/<npc>.json`.
-- Twelve files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
+- Thirteen files are one object (or list) each, not rows, and must exist: `clusters.json`, `item_rules.json`,
   `monster_rules.json`, `progression.json`, `board.json`, `vendors.json`, `xp_scale.json`, `spot_rules.json`,
-  `rifts.json`, `nemesis.json`, `ink_flood.json`, `pvp.json`.
+  `rifts.json`, `nemesis.json`, `ink_flood.json`, `pvp.json`, `scraper_rules.json`.
 - `text/<lang>.json` is a flat map of text key to prose, for each language: `en` (the source) and `vi`.
   [Languages](#languages) has the rules.
 - `wanderers/` holds the pools of the wanderers service (`rb_bin_wanderers`, [mmo.md §11.7](../docs/specs/mmo.md)):
@@ -114,7 +114,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                                   |
 | Repeatable | `events`, `bounties`, `board`, `puzzles`, `daily_pools`                                                                                                                                                |
-| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`                                                                                                          |
+| Endgame    | `mastery_boards`, `mastery_nodes`, `tiers`, `keys`, `bosses`, `rifts`, `nemesis`, `ink_flood`, `scraper_rules`                                                                                         |
 
 A `stat` effect and a trigger may name a `when`: `resource_high`, `resource_low`, `healthy`, `injured`, `barrier`,
 `pets_gone`, `beside_beast` (within 4 m of the great beast) or `resource_full` (format 33: the resource at its max, which a fill with `overflow` holds while it overflows).
@@ -721,6 +721,16 @@ gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_
   appears at, `far` at most 80); `names_first` and `names_second` (how many name halves the text has); `counter` (a
   character counter that counts nemeses slain) and `title`, granted at `title_at`; the reward: an item of
   `reward_rarity` (`rare` or `legendary`), legendary instead with `legendary_chance`, and `gold`.
+- **Scrapers** (`scraper_rules.json`, one object, mmo.md §11.9; content format 48): the hostile faction's numbers, in
+  metres and seconds. `levels` (first and last level of one that may hunt); `monster` (the row a slain one pays as, at
+  its own level, as an elite; the row never spawns). A hunt: `hunt_range`, `target_life` (the player has more than this
+  share of their life), `warn_s` (the warning), `rest_s` (the player is left alone after one), `hunters` (Scrapers on
+  one player, 0: no hunts), `join_range` (a calm one this near a player who provoked another may join). Its end:
+  `escape_range` for `escape_s`, `outmatched_range` (a provoked one of a higher level stops there), `quiet_s` (no blow
+  for this long). Blows, both ways: `dealt` and `taken` (the shares a player takes of its blows, and it of a
+  player's); `blow_cap` (the most one blow takes of a full life, blows soon after it less and less); `pace` (the share
+  of a full life blows can take a second); `per_level` (what each level the player is above it adds to both, for its
+  life). `cargo test -p rb_sim_world --test scrapers -- --nocapture` prints how long fights last.
 - **Ink flood** (`ink_flood.json`, one object, mmo.md §14.11; content format 30): `floods`, one per level band:
   `{schedule, zones}`, where `schedule` is `{"every": {minutes, offset}}` and each occurrence floods the next zone of
   the list (no `floods`: off). Every flood has the same `minutes`, which divides a day, and the offsets are at least

@@ -20,8 +20,8 @@ use crate::zone::state::{AiState, MonsterRef, NONE, Statuses, Threat};
 use crate::zone::systems::skills::Reflect;
 use crate::zone::systems::{
     ai, avatar_fair, behaviors, endgame, flood, footwork, glyphs, loot, nemesis, openings, pets,
-    progression, pvp, quarry, quests, resource, rift, shell, skills, soak, specials, stakes,
-    status, switches, tally, tether, vendors,
+    progression, pvp, quarry, quests, resource, rift, scrapers, shell, skills, soak, specials,
+    stakes, status, switches, tally, tether, vendors,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneKind, ZoneWorld, event_flags, miss};
 use rb_sim_content::combat::When;
@@ -1251,6 +1251,7 @@ pub(crate) fn fall(w: &mut ZoneWorld, a: usize, src: u16, flags: u8) {
     stakes::fall(w, a);
     pets::owner_fell(w, a);
     nemesis::on_fall(w, a, src, flags);
+    scrapers::fell(w, a, src, flags);
     forget_avatar(w, a as u16);
 }
 

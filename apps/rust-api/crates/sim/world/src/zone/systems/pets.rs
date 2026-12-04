@@ -31,7 +31,7 @@ use crate::zone::systems::movement::{AVATAR_RADIUS, damp_angle, yaw_from_dir};
 use crate::zone::systems::specials::Sector;
 use crate::zone::systems::{
     behaviors, combat, companion, formations, minions, monster_ref_live, pvp, resource, riders,
-    skills, status, tether, vendors, zones,
+    scrapers, skills, status, tether, vendors, zones,
 };
 use crate::zone::world::{ZoneEvent, ZoneEventKind, ZoneWorld, event_flags, miss, pack_sign};
 
@@ -1932,6 +1932,7 @@ pub(crate) fn hit_by_avatar(w: &mut ZoneWorld, a: usize, p: usize, base: f32, el
             is_player: true,
         };
         let dv = defender(w, p, distance);
+        let base = base * scrapers::share(w, a, pet.owner as usize);
         let spec = HitSpec::new(base, el, &[], true);
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
