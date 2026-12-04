@@ -66,9 +66,9 @@ const CHEV_UP = 0.2;
 const HURRY_OWN = 0.36;
 const HURRY_OTHER = 0.24;
 /** Eyes' half width, the player's own, another's and an enemy's, and their height over their width. */
-const EYES_OWN = 0.54;
-const EYES_OTHER = 0.4;
-const EYES_FOE = 0.48;
+const EYES_OWN = 0.37;
+const EYES_OTHER = 0.27;
+const EYES_FOE = 0.37;
 const EYES_TALL = 0.6;
 /** The jagged stroke's half width. */
 const JAG_OWN = 0.34;
@@ -681,7 +681,7 @@ export class LeadLash implements TamerBranch {
       const color = whose === LINE_FOE ? TAMER_FOE : RED;
       const alpha = mine || whose === LINE_FOE ? 1 : 0.7;
       const tall = e.height * e.scale;
-      const bulk = Math.min(1.4, Math.max(0.85, tall / 1.3));
+      const bulk = Math.min(1.15, Math.max(0.9, tall / 1.3));
       const half = (mine ? EYES_OWN : whose === LINE_FOE ? EYES_FOE : EYES_OTHER) * bulk;
       const seed = (t.foe * 0.137) % 1;
       const left = Math.min(1, t.until - time);

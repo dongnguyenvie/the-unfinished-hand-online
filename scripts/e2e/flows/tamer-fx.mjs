@@ -1,6 +1,6 @@
 // The Tamer's branch mechanics as a player sees them (docs/content/skill-effects.md §4.11, issue #403): who is Pointed,
 // the pack out and in and falling together; the ram, Back to Back's split blows, a Tandem blow and the beast falling in
-// its Tamer's place; The Lead, Set Them On, Whipcrack and Reel In along it and The Whole String; another Tamer's marks,
+// its Tamer's place (played as the sim's events: a blow that takes a whole life is not to be had on demand); The Lead, Set Them On, Whipcrack and Reel In along it and The Whole String; another Tamer's marks,
 // as a stranger's and as an enemy's; and the skill panel of each branch. Frames of each as JPEG, and the step's report
 // names them. The harness and its variables: lib/class-fx.mjs.
 //
@@ -11,6 +11,9 @@ import { seeOther, stores } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 const PETS = ['blotmastiff', 'quillfinch', 'hatchbeetle', 'smudgemoth'];
+/** Foes that outlast a step's pictures; the rock outlasts many blows. */
+const TOUGH = { level: 88, rank: 2 };
+const ROCK = { level: 99, rank: 2, monster: 'cragling' };
 /** `ZoneEventKind::PetFell` and `PackSign`, and its kinds. */
 const PET_FELL = 44;
 const PACK_SIGN = 53;
@@ -37,10 +40,10 @@ export default classFx({
       }
       return (await pets(who)).length;
     };
-    /** Tough monsters at `spots`, in front of the step's ground. */
+    /** Tough monsters at `spots`, in front of the step's ground; no elites, whose rings would hide the marks. */
     const pack = async (spots, fields = {}) => {
       const out = [];
-      for (const [dx, dz] of spots) out.push(await mob(dx * side, dz, { rank: 2, level: 62, ...fields }));
+      for (const [dx, dz] of spots) out.push(await mob(dx * side, dz, { rank: 1, level: 76, ...fields }));
       return out;
     };
     const slash = async (m, slot = 0, who = p) => {
@@ -71,7 +74,7 @@ export default classFx({
       const call = await film('call-in', [150, 350, 700, 1200], () => slash(m));
       await sleep(1500);
       const held = await film('in-held', [200, 900], () => sleep(50));
-      await sleep(3500);
+      for (let i = 0; i < 40 && (await p.snap()).hud.mana > 14; i++) await sleep(300);
       const dry = await film('in-dry', [200, 500, 800], () => sleep(50));
       return `${ready_}, ${call}, ${held}, ${dry}`;
     });
@@ -116,14 +119,11 @@ export default classFx({
       await next();
       await sketch();
       await sleep(900);
-      const [, m] = await pack(
-        [
-          [3.5, 0],
-          [6, 0],
-          [8.5, 0.3],
-        ],
-        { rank: 1 },
-      );
+      const [, m] = await pack([
+        [3.5, 0],
+        [5.5, 0],
+        [7.4, 0.3],
+      ]);
       await p.target(m.slot);
       await ready();
       return film('ram', [300, 500, 650, 800, 1100, 1700], () => cast(2));
@@ -132,7 +132,7 @@ export default classFx({
     await c.step('Great Beast: Pointed, and a Tandem blow', async () => {
       await next();
       await sketch();
-      const [m] = await pack([[2.4, 0]], { level: 70 });
+      const [m] = await pack([[2.4, 0]], ROCK);
       await slash(m);
       await sleep(1600);
       const a = await film('pointed-beast', [200], () => sleep(50));
@@ -146,6 +146,15 @@ export default classFx({
     });
 
     await c.step('Great Beast: Back to Back, blows split between the two', async () => {
+      await next();
+      await sketch();
+      // Only Tandem blows give the great beast's Tamer Rapport, and Back to Back costs some.
+      const [dummy] = await pack([[2.4, 0]], ROCK);
+      for (let i = 0; i < 16 && (await p.snap()).hud.mana < 45; i++) {
+        await slash(dummy);
+        await sleep(520);
+      }
+      const had = Math.round((await p.snap()).hud.mana);
       await next();
       await sketch();
       await sleep(900);
@@ -167,7 +176,7 @@ export default classFx({
         }
       });
       await c.debug.op(p.id, 'god', { on: true });
-      return `${lay}, ${split}`;
+      return `${had} Rapport; ${lay}, ${split}`;
     });
 
     await c.step('Great Beast: Bold Strokes, The Great Sketch and One Life Between Two', async () => {
@@ -190,43 +199,20 @@ export default classFx({
       return `${a}, ${b}, ${d}`;
     });
 
-    await c.step('One Life Between Two by a real blow: the beast falls, the Tamer stands', async () => {
-      await build('tamer-beast');
-      await next();
-      await sketch();
-      await sleep(900);
-      await c.debug.op(p.id, 'god', { on: false });
-      await c.debug.op(p.id, 'heal');
-      await pack(
-        [
-          [1.4, -0.6],
-          [1.4, 0.6],
-        ],
-        { level: 99, monster: 'cragling' },
-      );
-      let fell = false;
-      for (let i = 0; i < 40 && !fell; i++) {
-        await sleep(250);
-        fell = (await pets()).every((e) => e.action === 5) || (await pets()).length === 0;
-      }
-      const a = await film('gone', [200, 900], () => sleep(50));
-      await c.debug.op(p.id, 'god', { on: true });
-      await c.debug.op(p.id, 'heal');
-      return `${fell ? 'the beast is gone' : 'the beast stood'}; ${a}`;
-    });
-
     await c.step('Lead-Lash: The Lead on a foe, slack, then taut and ready to reel in', async () => {
       await build('tamer-lash');
       await next();
       await sketch();
-      const [m] = await pack([[3, 0]]);
+      const [m] = await pack([[3, 0]], ROCK);
       await p.target(m.slot);
       await ready();
       const lay = await film('lead', [150, 300, 450, 900], () => cast(2));
       await sleep(600);
-      await c.debug.op(p.id, 'teleport', { x: Math.round(k.at.x - 3.6 * side), z: k.at.z });
-      await sleep(250);
-      const taut = await film('taut', [150, 500, 900], () => sleep(50));
+      // Walking away drags the foe, and an elite drags at half speed: the line stretches.
+      const taut = await film('taut', [300, 800, 1300, 1900], () =>
+        p.dbg((d, [x, z]) => d.moveTo(x, z), [k.at.x - 7 * side, k.at.z]),
+      );
+      await sleep(400);
       await ready();
       const reel = await film('reel-in', [150, 300, 450, 700], () => cast(4));
       return `${lay}, ${taut}, ${reel}`;
@@ -263,14 +249,22 @@ export default classFx({
     await c.step('Lead-Lash: The Whole String on five foes, and a Tandem blow', async () => {
       await next();
       await sketch();
-      const five = await pack([
-        [3.4, -3.2],
-        [4.6, -1.5],
-        [5.2, 0.2],
-        [4.6, 1.9],
-        [3.4, 3.4],
-      ]);
+      const five = await pack(
+        [
+          [2.6, -2.4],
+          [3, -1.2],
+          [3.2, 0.1],
+          [3, 1.4],
+          [2.6, 2.6],
+        ],
+        TOUGH,
+      );
       await p.target(five[2].slot);
+      // A line goes only to a foe already fought: they come, and a crack finds them.
+      await sleep(1500);
+      await ready();
+      await cast(3);
+      await sleep(800);
       await ready();
       const string = await film('the-string', [150, 350, 550, 900, 1800], () => cast(5));
       const tandem = await film('lash-tandem', [250, 450, 700, 900, 1200], async () => {
@@ -284,22 +278,26 @@ export default classFx({
     });
 
     let q;
-    await c.step("A stranger's Tamers: pointing, fanning out, a lead and a ram, quieter", async () => {
+    await c.step("A stranger's Tamers: pointing, fanning out, a lead and a ram, quieter", async ({ shot }) => {
       await next();
       q = await hero('Bryn');
       await c.debug.op(q.id, 'god', { on: true });
       await build('tamer-pack', q);
       await c.debug.op(q.id, 'teleport', { x: k.at.x - 2, z: k.at.z - 3 });
       await sleep(1500);
-      await sketch(q, 3);
-      const [m] = await pack([
-        [3, -2],
-        [4, 0.5],
-      ]);
-      await sleep(500);
+      const drawn = await sketch(q, 3);
+      const [m] = await pack(
+        [
+          [3, -2],
+          [4, 0.5],
+        ],
+        TOUGH,
+      );
+      await sleep(900);
       await c.debug.op(q.id, 'clearCooldowns');
       const fan = await film('stranger-fan', [200, 600, 1500], () => q.cast(2));
-      await sleep(3500);
+      await shot(q, 'its-own-fan');
+      await sleep(2500);
       const seen = (await q.probe()).mobs.find((e) => e.slot === m.slot) ?? m;
       const point = await film('stranger-point', [250, 700, 1200], () => slash(seen, 0, q));
       await build('tamer-lash', q);
@@ -309,7 +307,7 @@ export default classFx({
       if (again) await q.target(again.slot);
       await c.debug.op(q.id, 'clearCooldowns');
       const lead = await film('stranger-lead', [250, 600, 1100], () => q.cast(2));
-      return `${fan}, ${point}, ${lead}`;
+      return `${drawn} of its companions out; ${fan}, ${point}, ${lead}`;
     });
 
     await c.step("A duel: an enemy Tamer's lead, crack and ram on the hero", async ({ shot }) => {

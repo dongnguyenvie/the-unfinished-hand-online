@@ -239,7 +239,7 @@ export class Pack implements TamerBranch {
       pet.x,
       view.world.surface(pet.x, pet.z) + 0.07,
       pet.z,
-      (pet.radius * pet.scale + (out ? 0.66 : 0.46)) * (SCALE[grade] as number),
+      (pet.radius * pet.scale + (out ? 0.55 : 0.3)) * (SCALE[grade] as number),
       0,
       1,
       this.color(grade, stance),

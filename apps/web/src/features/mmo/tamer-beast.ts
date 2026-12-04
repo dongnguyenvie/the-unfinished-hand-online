@@ -50,6 +50,7 @@ const FAR = 50;
 /** The size of a half-ring about the least figure and the largest. */
 const HALF_MIN = 1.05;
 const HALF_MAX = 1.9;
+const BEAST_ROOM = 0.4;
 /** Seconds a half-ring flashes, the least between two flashes of a line, and between two claps, own and others'. */
 const FLASH_S = 0.4;
 const FLASH_EVERY = 0.18;
@@ -461,16 +462,26 @@ export class GreatBeast implements TamerBranch {
       const flash = Math.max(0, 1 - (time - (this.flashAt[a] as number)) / FLASH_S);
       const data = (on ? 1 : 0) + (whose === LINE_FOE ? 2 : 0) + 0.9 * Math.min(1, flash);
       const rot = Math.atan2(dx, dz);
-      this.half(from, rot, whose, on, data, (a * 0.173) % 1);
-      this.half(to, rot + Math.PI, whose, on, data, (a * 0.173 + 0.5) % 1);
+      // Each stands at the other's back: its half ring is on the far side, so the two close round the pair.
+      this.half(from, 0, rot + Math.PI, whose, on, data, (a * 0.173) % 1);
+      // A great beast's body would stand over a ring of its own size.
+      this.half(to, BEAST_ROOM, rot, whose, on, data, (a * 0.173 + 0.5) % 1);
     }
   }
 
-  private half(e: PencilEntity, rot: number, whose: number, on: boolean, data: number, seed: number): void {
+  private half(
+    e: PencilEntity,
+    room: number,
+    rot: number,
+    whose: number,
+    on: boolean,
+    data: number,
+    seed: number,
+  ): void {
     const own = whose === LINE_OWN;
     const foe = whose === LINE_FOE;
     const full = own || foe;
-    const size = Math.min(HALF_MAX, Math.max(HALF_MIN, e.radius * e.scale * 2.1)) * (full ? 1 : 0.82);
+    const size = (Math.min(HALF_MAX, Math.max(HALF_MIN, e.radius * e.scale * 2.1)) + room) * (full ? 1 : 0.82);
     const y = this.kit.host.view.world.surface(e.x, e.z) + 0.085;
     const alpha = own ? 1 : foe ? 0.95 : on ? 0.62 : 0.45;
     this.kit.host.view.fx.put(

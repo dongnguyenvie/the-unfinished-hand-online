@@ -1,5 +1,18 @@
 # Decisions
 
+## Class branches, the Tamer's effects (2026-12-04)
+
+Part of issue 403 ([skill-effects.md §4.11](content/skill-effects.md#411-the-tamers-branches)).
+
+- **One new zone event, 53 `PackSign`** ([mmo.md](specs/mmo.md) §15.17), not client guesses. Who is Pointed, a Tandem
+  blow, a turned foe, a beast that falls in its Tamer's place and the pack's stance must be read in a fight, and nothing
+  on the wire said them: Pointed and Mirage are past the 16 status bits an entity carries, a companion's blow looks like
+  its owner's, and a Damage event has no flag left. It changes no rule; the wire fingerprint is bumped.
+- **A file a branch** for the layer, shapes, recipes, icons and sounds; the Tamer's branch recipes moved out of
+  `skill-vfx.ts`, where the trunk's stay.
+- **The Pointed mark, the Tandem blow and an enemy's ring are one layer for all three**, in the branch's colour: they mean
+  the same whoever draws them.
+
 ## Class branches, the Tamer (2026-12-04)
 
 Part of issue 403: the Pack, the Great Beast and the Lead-Lash in the game

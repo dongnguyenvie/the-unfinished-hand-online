@@ -44,7 +44,7 @@ vec4 fx_packpaw(vec2 uv, float life, float seed, vec4 col) {
 // and 16 while the own Rapport runs dry (the closing mark flickers and breaks), plus 0.9 times the pop of a stance just
 // taken.
 //   0: three loose arcs with wide gaps and a small paw walking away in each gap, turning slowly.
-//   1: a heavy closed ring with three wedges pointing in.
+//   1: a thin closed ring with three small wedges pointing in.
 //   2: paws round the prey, toes inward, stepping in again and again, tied by short strokes of a hoop.
 registerFx(
   'packmark',
@@ -61,7 +61,7 @@ vec4 fx_packmark(vec2 uv, float life, float seed, vec4 col) {
   float ang = atan(uv.y, uv.x);
   float barb = foe * 0.2 * (abs(fract(ang * 1.9099) - 0.5) - 0.25);
   float flick = warn * step(0.5, fract(uTime * 5.5));
-  vec3 dark = mix(col.rgb, FX_INK * 0.35, 0.45);
+  vec3 dark = mix(col.rgb, FX_INK * 0.35, 0.25);
   vec3 fill = dark;
   float d;
   if (kind < 0.5) {
@@ -75,10 +75,10 @@ vec4 fx_packmark(vec2 uv, float life, float seed, vec4 col) {
     fill = col.rgb;
   } else if (kind < 1.5) {
     float rad = r * (1.0 - 0.28 * pop);
-    float ring = abs(rad - 0.7 - barb) - 0.05 - 0.035 * own;
+    float ring = abs(rad - 0.74 - barb) - 0.016 - 0.016 * own;
     ring += warn * step(0.55, fract(ang * 1.2732)) * 10.0;
     float g = abs(fract(ang * 0.4775 + seed) - 0.5) * 2.0944 * rad;
-    float wedge = max(g - (rad - 0.29) * 0.55, max(0.29 - rad, rad - 0.7));
+    float wedge = max(g - (rad - 0.44) * 0.62, max(0.44 - rad, rad - 0.74));
     d = min(ring, wedge);
   } else {
     float n = mix(3.0, 5.0, max(own, foe));

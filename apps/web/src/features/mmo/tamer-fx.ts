@@ -37,8 +37,8 @@ const POINT_UP = 0.95;
 /** Seconds a mark just made pops. */
 const POP_S = 0.3;
 /** A Tandem blow's half size, the hero's own and another's, and its life. */
-const TANDEM_OWN = 1.3;
-const TANDEM_OTHER = 0.75;
+const TANDEM_OWN = 0.92;
+const TANDEM_OTHER = 0.55;
 const TANDEM_S = 0.5;
 const TANDEM_SHAKE = 0.12;
 /** Seconds between two of the hero's own "Tandem!" words, and between two of others' sounds. */
@@ -194,13 +194,14 @@ export class TamerFx {
     const tall = e ? e.height * e.scale : 1.2;
     const y = (e ? e.y + e.lift : kit.host.view.world.surface(x, z)) + tall * 0.6;
     const color = TAMER_MAIN[kit.styleOf(actor)] ?? TAMER_FOE;
-    const size = (mine ? TANDEM_OWN : TANDEM_OTHER) * Math.min(1.5, Math.max(0.85, tall / 1.3));
+    const size = (mine ? TANDEM_OWN : TANDEM_OTHER) * Math.min(1.2, Math.max(0.9, tall / 1.3));
     kit.burst('tandemhit', e?.x ?? x, y, e?.z ?? z, size, TANDEM_S, color, false, mine ? 1 : 0.65);
     if (mine) {
       kit.host.view.fx.shake(TANDEM_SHAKE);
       if (kit.now >= this.wordAt) {
         this.wordAt = kit.now + WORD_EVERY;
-        kit.host.float(e?.x ?? x, y + tall * 0.7 + 0.5, e?.z ?? z, TANDEM_WORD, 'crit tandem');
+        // Beside the head of a tall foe: above it, the word would be under a phone's target card.
+        kit.host.float(e?.x ?? x, y + Math.min(1.1, tall * 0.5 + 0.35), e?.z ?? z, TANDEM_WORD, 'crit tandem');
       }
       kit.host.cue('tamer:tandem', x, z, true, 1);
     } else if (kit.now >= this.heardAt) {
