@@ -53,6 +53,18 @@ for (const lang of ['en', 'vi'] as const) {
       }
     }
     assert.deepEqual(fallen, []);
+
+    // Every box of the Register names its rewards: an unknown key here left the whole tab empty.
+    const register = (await server.ssrLoadModule(
+      '/src/features/mmo/register-text.ts',
+    )) as typeof import('../src/features/mmo/register-text.ts');
+    for (const box of [...story.REGISTER.firstSheet, ...story.REGISTER.repeatSheet]) {
+      for (const level of [1, 99]) {
+        const lines = register.registerRewardLines(content.default, box.rewards, level);
+        assert.ok(lines.length > 0);
+        for (const line of lines) assert.doesNotMatch(line, /^$|\{|undefined|\.name\b/);
+      }
+    }
   });
 }
 

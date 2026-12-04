@@ -1,6 +1,7 @@
 //! Quest slots (`docs/specs/mmo.md` §12.1, §12.5): taking, progressing, finishing, failing and
 //! abandoning quests; the listener index and the event dispatch.
 
+use rb_sim_content::common::MonsterRank;
 use rb_sim_content::dialogue::TALK_RANGE;
 use rb_sim_content::events::BountyKind;
 use rb_sim_content::quests::{
@@ -121,7 +122,12 @@ pub(crate) fn matches(
     match (&obj.kind, e.kind) {
         (Objective::Kill(t), Ev::Killed) => {
             let ok = match t {
-                KillTarget::Monster(m) => e.a == m.0,
+                // A world boss's half-life summons are of its own kind: only the boss ends its event.
+                KillTarget::Monster(m) => {
+                    e.a == m.0
+                        && (d.kind != QuestKind::WorldBoss
+                            || usize::from(e.b) == rank_index(MonsterRank::Boss))
+                }
                 KillTarget::Tag(tag) => {
                     w.db.monsters
                         .get(usize::from(e.a))

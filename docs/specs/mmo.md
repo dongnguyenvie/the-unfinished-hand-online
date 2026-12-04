@@ -2530,8 +2530,8 @@ schedule, duration, multiplier and boss times are content (`content/golden_hour.
 - **Notices & wire.** Every room emits `quest_code::GOLDEN_HOUR` (code 30) 10 minutes before start (`WARN`), at start
   (`STARTED`), at end (`ENDED`) and when a golden hour boss spawns (`BOSS`, naming event and zone). `OwnerEndgame`
   carries `golden_hour_end` (end tick, 0 outside the hour) to `ZONE_OWNER.GOLDEN_HOUR_END_TICK`.
-- **Client.** A compact, non-interactive plate in `.mmo-signs` (`GoldenHourSign`) shows the multiplier and time left
-  (single-line on `body.touch` so nothing covers touch controls); notices show times in the player's local time zone;
+- **Client.** A small, non-interactive plate under the minimap (`GoldenHourSign`; on the minimap's foot on `body.touch`)
+  shows the multiplier and time left; notices show times in the player's local time zone;
   the Character sheet lists the active golden hour kill XP bonus; the Journal's Repeatable tab and the site guide list
   the daily schedule.
 

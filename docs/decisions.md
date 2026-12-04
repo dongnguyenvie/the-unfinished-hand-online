@@ -1,5 +1,12 @@
 # Decisions
 
+## Only the boss ends a world boss event (2026-12-05)
+
+At half life a world boss summons copies of its own kind (`summon_around`). Killing one of them met the event's kill
+objective, so the event ended and took the living boss away, without its loot. A `world_boss` quest now counts a kill of
+the boss rank only. The golden hour plate moved from the middle of the screen to the minimap: it covered the target's
+plate and the toasts for the whole hour.
+
 ## Achievements and the collection book (2026-12-05)
 
 Goals for players who do not like PK: 25 achievements and a collection book, rewarded with titles and a little gold.

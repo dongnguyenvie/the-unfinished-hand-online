@@ -1,42 +1,38 @@
-/* Daily golden hour (mmo.md §14.12). */
+/* Daily golden hour (mmo.md §14.12): under the place's name. */
 .mmo-golden {
-  padding: 6px 14px 8px;
-  border-color: #b8862b;
-  pointer-events: none;
-}
-.mmo-golden header {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 8px;
+  max-width: var(--hr);
+  box-sizing: border-box;
+  padding: 3px 12px 5px;
+  border-color: #b8862b;
+  color: #7c5612;
+  font-size: 16px;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .mmo-golden strong {
   font-weight: 400;
-  font-size: 20px;
-  color: #7c5612;
-}
-.mmo-golden-mul {
-  font-size: 15px;
-  color: #7c5612;
-  white-space: nowrap;
 }
 .mmo-golden time {
-  font-size: 20px;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.mmo-golden .mmo-golden-note {
-  margin: 2px 0 0;
-  color: var(--dim);
-  font-size: 14px;
-}
-/* Compact single-line sign on phones so it never crowds touch controls. */
+/* On a phone: the multiplier and the time, on the foot of the minimap above the place's name. */
 body.touch .mmo-golden {
-  padding: 4px 10px 5px;
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  transform: translateX(-50%);
+  flex-wrap: nowrap;
+  gap: 0 5px;
+  max-width: none;
+  padding: 0 6px 1px;
+  font-size: 12px;
 }
-body.touch .mmo-golden strong,
-body.touch .mmo-golden time {
-  font-size: 17px;
-}
-body.touch .mmo-golden .mmo-golden-note {
+body.touch .mmo-golden strong {
   display: none;
 }
