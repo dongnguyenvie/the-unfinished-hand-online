@@ -16,8 +16,8 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 
 ## The class branches against the live game (issue 403, 2026-12-04)
 
-**Is the release slower than what is live? Not by anything this can measure.** (#435 and #437 reached `class-branches`
-after these runs and are not in them.) `main` (`2c7c22a1`, A) against
+**Is the release slower than what is live? Not by anything this can measure.** (#435, #437 and #438 reached
+`class-branches` after these runs and are not in them.) `main` (`2c7c22a1`, A) against
 `class-branches` (`2008ae6c` with the bench's pin, B), **three runs each, interleaved A B B A A B**, the same harness,
 both production web builds, Graphics Auto **held at scale 0.7, canvas ratio 1.5** in both (`PERF_PIN=0.7:1.5`; Low is
 fixed by itself at 0.55 and 1). **Machine:** Mac mini M4, 16 GB, Darwin 24.5.0, Chromium 157, 1440 × 900 at ratio 2, 60 s

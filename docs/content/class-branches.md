@@ -411,17 +411,10 @@ The texts above are the design. `content/` and the skill panel have the numbers;
 - **Old saves:** the Strider's tree version is 7. Every skill point comes back once, the bar keeps what is still learned, and
   from level 15 the skill panel asks for the choice.
 
-#### Pictures, effects and sounds still to make
+#### Pictures, effects and sounds
 
-The new skills borrow icons and effects. What each should look and sound like:
-
-| Skill | Look | Sound |
-| --- | --- | --- |
-| Thread Through | a needle-thin ink stroke through the foe with a mustard thread trailing behind the Strider | a short taut string pluck over a cloth rustle |
-| Folded Arrow | an arrow creased like folded paper that hangs at the far end, then unfolds back along a dotted line | a paper snap on release, a rising whistle on the way back |
-| Run the Wind | three pencil speed strokes curling off the boots and bow while it lasts | a rush of wind with quickening footfalls |
-| Trip Cord | a taut hatched cord from the foe to the feet with a stake at each end, jerking when crossed | a twine creak when strung, a twang and stumble thud when crossed |
-| Dead End | brambles inking themselves shut round each trap, a fresh trap drawn where one sprang | a dry thorn crackle on cast, a quick scratch of pen for each trap laid again |
+Made: [skill-effects.md §4.13](skill-effects.md#413-the-striders-branches) has what each branch shows and sounds like, and
+how a hero's legs follow the way it runs while it faces what it shoots.
 
 ## Tamer — Thuần Thú Sư (Rapport / Gắn Kết)
 
