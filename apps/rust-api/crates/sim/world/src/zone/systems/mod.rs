@@ -40,6 +40,7 @@ pub mod riders;
 pub mod rift;
 pub(crate) mod rods;
 pub mod run_cast;
+pub mod scrapers;
 pub(crate) mod shell;
 pub mod skills;
 pub(crate) mod soak;

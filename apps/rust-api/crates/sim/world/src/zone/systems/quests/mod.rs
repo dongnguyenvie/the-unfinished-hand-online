@@ -22,6 +22,7 @@ mod party_spawn_tests;
 mod war;
 
 use rb_sim_content::ContentDb;
+use rb_sim_content::dialogue::TALK_RANGE;
 use rb_sim_content::ids::{EventId, ItemBaseId, QuestId, ZoneId};
 use rb_sim_content::quests::{
     ItemRef, MAX_COUNTERS, MAX_FLAGS, MAX_WORLD_COUNTERS, MAX_WORLD_FLAGS, ObjectKind,
@@ -963,6 +964,18 @@ pub fn dialogue(w: &ZoneWorld, slot: u16) -> Option<&DialogueView> {
         .copied()
         .unwrap_or(false)
         .then(|| &w.quests.dialog[a])
+}
+
+/// Avatar `a` is in a dialogue: one is open, and its NPC is still beside them. Walking off closes
+/// none, so an open one alone does not say that somebody is talking.
+pub(crate) fn talking(w: &ZoneWorld, a: usize) -> bool {
+    let v = &w.quests.dialog[a];
+    v.is_open()
+        && (v.npc == NONE
+            || w.npcs.list.get(usize::from(v.npc)).is_some_and(|n| {
+                let m = &w.avatars.mv[a];
+                rb_sim_math::len2(n.x - m.x, n.z - m.z) <= TALK_RANGE * TALK_RANGE
+            }))
 }
 
 /// What the journal of avatar `slot` shows beyond its quest slots: `done` has the quests turned

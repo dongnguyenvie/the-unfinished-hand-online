@@ -7,20 +7,36 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-/// The folder in `content/`.
-pub const DIR: &str = "wanderers";
+/// The names and lines of one cast `rb_bin_wanderers` plays.
+pub struct Cast {
+    /// The folder in `content/`, and the name of the compiled file.
+    pub dir: &'static str,
+    /// The line kinds every language file holds (the service picks from them by name).
+    kinds: &'static [&'static str],
+    /// At least this many Vietnamese lines.
+    vi_min: usize,
+}
 
-/// The line kinds every language file holds (`rb_bin_wanderers` picks from them by name).
-const KINDS: [&str; 6] = ["say", "world", "greet", "reply", "decline", "bye"];
+pub const WANDERERS: Cast = Cast {
+    dir: "wanderers",
+    kinds: &["say", "world", "greet", "reply", "decline", "bye"],
+    vi_min: 150,
+};
+
+/// The hostile faction (`docs/specs/mmo.md` §11.9).
+pub const SCRAPERS: Cast = Cast {
+    dir: "scrapers",
+    kinds: &[
+        "calm", "hunt", "fled", "won", "losing", "again", "provoked", "ambushed",
+    ],
+    vi_min: 16,
+};
 
 /// The languages with a pool, the first being the default.
 const LANGS: [&str; 2] = ["vi", "en"];
 
 /// The chat text limit (`rb_sim_netcode` `CHAT_TEXT_CHARS`).
 const LINE_CHARS: usize = 200;
-
-/// The issue asks for at least this many Vietnamese lines.
-const VI_MIN_LINES: usize = 150;
 
 /// Character name rules, as `rb_mod_characters` checks them on create.
 const NAME_CHARS: core::ops::RangeInclusive<usize> = 3..=16;
@@ -80,15 +96,16 @@ fn name_error(name: &str) -> Option<&'static str> {
     None
 }
 
-fn check_lines(lang: &str, lines: &Lines, errs: &mut Vec<String>) {
+fn check_lines(cast: &Cast, lang: &str, lines: &Lines, errs: &mut Vec<String>) {
+    let dir = cast.dir;
     for kind in lines.keys() {
-        if !KINDS.contains(&kind.as_str()) {
-            errs.push(format!("content/{DIR}/{lang}.json: unknown kind {kind:?}"));
+        if !cast.kinds.contains(&kind.as_str()) {
+            errs.push(format!("content/{dir}/{lang}.json: unknown kind {kind:?}"));
         }
     }
-    for kind in KINDS {
+    for &kind in cast.kinds {
         let Some(list) = lines.get(kind).filter(|l| !l.is_empty()) else {
-            errs.push(format!("content/{DIR}/{lang}.json: no {kind:?} lines"));
+            errs.push(format!("content/{dir}/{lang}.json: no {kind:?} lines"));
             continue;
         };
         let mut seen = BTreeSet::new();
@@ -96,34 +113,36 @@ fn check_lines(lang: &str, lines: &Lines, errs: &mut Vec<String>) {
             let n = line.chars().count();
             if n == 0 || n > LINE_CHARS || line.trim() != line {
                 errs.push(format!(
-                    "content/{DIR}/{lang}.json: {kind} {line:?}: 1 to {LINE_CHARS} characters, no outer spaces"
+                    "content/{dir}/{lang}.json: {kind} {line:?}: 1 to {LINE_CHARS} characters, no outer spaces"
                 ));
             }
             if line.chars().any(char::is_control) {
                 errs.push(format!(
-                    "content/{DIR}/{lang}.json: {kind} {line:?}: control character"
+                    "content/{dir}/{lang}.json: {kind} {line:?}: control character"
                 ));
             }
             if !seen.insert(line.as_str()) {
-                errs.push(format!("content/{DIR}/{lang}.json: {kind} {line:?}: twice"));
+                errs.push(format!("content/{dir}/{lang}.json: {kind} {line:?}: twice"));
             }
         }
     }
     if lang == "vi" {
         let total: usize = lines.values().map(Vec::len).sum();
-        if total < VI_MIN_LINES {
+        if total < cast.vi_min {
             errs.push(format!(
-                "content/{DIR}/vi.json: {total} lines, at least {VI_MIN_LINES} wanted"
+                "content/{dir}/vi.json: {total} lines, at least {} wanted",
+                cast.vi_min
             ));
         }
     }
 }
 
-/// Checks `content/wanderers/` and returns the bytes of `<out>/wanderers.json`.
-pub fn compile(root: &Path) -> Result<String, Vec<String>> {
-    let dir = root.join(DIR);
+/// Checks the folder of `cast` and returns the bytes of its compiled file.
+pub fn compile(root: &Path, cast: &Cast) -> Result<String, Vec<String>> {
+    let dir = cast.dir;
+    let path = root.join(dir);
     let mut errs = Vec::new();
-    if let Ok(entries) = fs::read_dir(&dir) {
+    if let Ok(entries) = fs::read_dir(&path) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             let known = name == "names.json"
@@ -132,12 +151,12 @@ pub fn compile(root: &Path) -> Result<String, Vec<String>> {
                 || LANGS.iter().any(|l| name == format!("{l}.json"));
             if !known {
                 errs.push(format!(
-                    "content/{DIR}/{name}: not names.json or a language in {LANGS:?}"
+                    "content/{dir}/{name}: not names.json or a language in {LANGS:?}"
                 ));
             }
         }
     }
-    let names = match read_json::<Names>(&dir.join("names.json")) {
+    let names = match read_json::<Names>(&path.join("names.json")) {
         Ok(n) => n.names,
         Err(e) => {
             errs.push(e);
@@ -145,22 +164,22 @@ pub fn compile(root: &Path) -> Result<String, Vec<String>> {
         }
     };
     if names.len() < 2 {
-        errs.push(format!("content/{DIR}/names.json: at least 2 names"));
+        errs.push(format!("content/{dir}/names.json: at least 2 names"));
     }
     let mut seen = BTreeSet::new();
     for name in &names {
         if let Some(why) = name_error(name) {
-            errs.push(format!("content/{DIR}/names.json: {name:?}: {why}"));
+            errs.push(format!("content/{dir}/names.json: {name:?}: {why}"));
         }
         if !seen.insert(name.to_ascii_lowercase()) {
-            errs.push(format!("content/{DIR}/names.json: {name:?}: twice"));
+            errs.push(format!("content/{dir}/names.json: {name:?}: twice"));
         }
     }
     let mut lines: BTreeMap<&str, Lines> = BTreeMap::new();
     for lang in LANGS {
-        match read_json::<Lines>(&dir.join(format!("{lang}.json"))) {
+        match read_json::<Lines>(&path.join(format!("{lang}.json"))) {
             Ok(l) => {
-                check_lines(lang, &l, &mut errs);
+                check_lines(cast, lang, &l, &mut errs);
                 lines.insert(lang, l);
             }
             Err(e) => errs.push(e),
@@ -170,7 +189,7 @@ pub fn compile(root: &Path) -> Result<String, Vec<String>> {
         return Err(errs);
     }
     let out = serde_json::json!({ "names": names, "lines": lines });
-    serde_json::to_string(&out).map_err(|e| vec![format!("{DIR}: {e}")])
+    serde_json::to_string(&out).map_err(|e| vec![format!("{dir}: {e}")])
 }
 
 #[cfg(test)]

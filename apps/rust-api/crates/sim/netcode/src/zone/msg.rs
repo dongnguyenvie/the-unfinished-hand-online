@@ -155,7 +155,8 @@ pub enum VendorAction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ActionOp {
-    /// Bar slot `slot` at monster `target` (wire id, generation) and/or a world point.
+    /// Bar slot `slot` at monster `target` (wire id, generation) and/or a world point. `target` may
+    /// also be a Scraper, or for a Scraper its foe (§11.9).
     Cast {
         slot: u8,
         target: Option<(u16, u8)>,
@@ -176,7 +177,7 @@ pub enum ActionOp {
     PickUp {
         drop: u32,
     },
-    /// Select (and maybe walk to) a monster; `entity` `0xFFFF` clears.
+    /// Select (and maybe walk to) a monster, or who `Cast` may name; `entity` `0xFFFF` clears.
     Target {
         entity: u16,
         generation: u8,
@@ -285,6 +286,11 @@ pub enum ActionOp {
     InkChest {
         chest: u8,
         slot: u8,
+    },
+    /// A Scraper asks to hunt the avatar with wire id `target` (§11.9): only the wanderers service
+    /// sends it, and the sim refuses it from anybody else.
+    Hunt {
+        target: u16,
     },
 }
 
@@ -527,8 +533,13 @@ fn equip_slot(i: u8) -> Option<EquipSlot> {
 /// NPC wire ids (`NPC_BASE..DROP_BASE`).
 const MAX_NPC_WIRE: u16 = crate::zone::entity::DROP_BASE - NPC_BASE;
 
-/// The live monster of wire id `id` with wire generation `generation`.
+/// The live monster of wire id `id` with wire generation `generation`. An avatar's id names a
+/// Scraper or a Scraper's foe (§11.9); its wire generation is the frame's, which the sim does not
+/// know, so it is not compared.
 fn monster_ref(w: &ZoneWorld, id: u16, generation: u8) -> Option<MonsterRef> {
+    if id < MAX_AVATARS as u16 {
+        return w.avatar_ref(id);
+    }
     let slot = id.checked_sub(MONSTER_BASE)?;
     let r = w.monster_ref(slot)?;
     (r.generation as u8 == generation).then_some(r)
@@ -886,6 +897,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             ZoneCommandKind::Pet(PetOrder::from_u8(order).ok_or(ActionCode::Invalid)?)
         }
         ActionOp::Typing { on } => ZoneCommandKind::Typing { on },
+        ActionOp::Hunt { target } => ZoneCommandKind::Hunt { target },
         ActionOp::Shop { .. }
         | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }

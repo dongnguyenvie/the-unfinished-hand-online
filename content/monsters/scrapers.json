@@ -1,0 +1,46 @@
+[
+  {
+    "id": "scraper",
+    "archetype": "bristlehog",
+    "scale": 1,
+    "radius": 0.4,
+    "height": 1.6,
+    "hp": 120,
+    "atk": 6,
+    "speed": 3.5,
+    "range": 1.35,
+    "attack_time": 0.7,
+    "cooldown": 1.8,
+    "aggro": 7.5,
+    "xp": 22,
+    "stride": 3.1,
+    "special": {
+      "kind": "charge",
+      "every": 7,
+      "min": 3.5,
+      "max": 10,
+      "windup": 0.8,
+      "mult": 1.9,
+      "params": {
+        "speed": 13,
+        "dist": 11,
+        "winded": 1.4
+      }
+    },
+    "colors": [
+      [126, 92, 160],
+      [70, 58, 92],
+      [214, 206, 196]
+    ],
+    "gold": [6, 14],
+    "mats": [
+      {
+        "material": "outline_scrap",
+        "chance": 1,
+        "count": [1, 2]
+      }
+    ],
+    "potion": 0.2,
+    "tags": ["scraper"]
+  }
+]

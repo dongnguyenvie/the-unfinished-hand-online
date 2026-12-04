@@ -62,6 +62,8 @@ import { ELEMENT_PENCIL, glyph } from '../world/icons';
 import { HOUR_TEXT } from '../world/names';
 import { Plates } from '../world/plates';
 import { AvatarPlates } from './avatar-plates';
+import { Scrapers } from './scrapers';
+import { ScraperHud } from './scrapers-ui';
 import {
   barIcon,
   barName,
@@ -238,6 +240,8 @@ const ZEV_PLACED = 50;
 const ZEV_TURNED_BACK = 52;
 /** What the companions' drawing needs (`ZoneEventKind::PackSign`): tamer-fx.ts. */
 const ZEV_PACK_SIGN = 53;
+/** A step of a Scraper's hunt (`ZoneEventKind::Hunt`; mmo.md §11.9): `scrapers.ts`. */
+const ZEV_HUNT = 54;
 /** The half length of the drawn missile on its way back (m), and its height over the ground, an event's own. */
 const BACK_HALF = 0.65;
 const BACK_UP = 1.1;
@@ -389,6 +393,8 @@ export interface MmoZoneOptions {
   impactMotion: boolean;
   /** Our own hero's health bar whatever `healthBars` says (`MmoZoneHandle.setOwnBar` changes it). */
   ownBar: boolean;
+  /** Settings > Hide Scrapers' taunts (mmo.md §11.9; `MmoZoneHandle.setHideScraperTaunts` changes it). */
+  hideScraperTaunts: boolean;
   onDeadChange(dead: boolean): void;
   onTransfer(tr: ZoneTransferInfo): void;
   /**
@@ -446,6 +452,8 @@ export interface MmoZoneHandle {
   setImpactMotion(on: boolean): void;
   /** The touch HUD without its player frame: our own health bar always shows over the hero (client.md §9.5). */
   setOwnBar(on: boolean): void;
+  /** Settings > Hide Scrapers' taunts: what a Scraper says nearby (mmo.md §11.9). */
+  setHideScraperTaunts(on: boolean): void;
   useSlot(i: number): void;
   /** Points at bar slot `i` for a moment: the hook for a combo or upgrade proc. The server sends no proc event yet,
    *  so nothing calls it. */
@@ -549,7 +557,7 @@ export interface ZoneDebugHooks {
 
 export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle> {
   const { canvas, view, plates, content: contentText, ticket, social, economy, endgame, quests, walk } = opts;
-  const avatarPlates = new AvatarPlates(view, opts.plateRoot);
+  const avatarPlates = new AvatarPlates(view, opts.plateRoot, contentText['tag.scraper.name'] ?? '');
   avatarPlates.bars = opts.healthBars;
   avatarPlates.ownBar = opts.ownBar;
   view.impactMotion = opts.impactMotion;
@@ -641,6 +649,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** Scratch lists the pickers fill at input rate: the hostile players, and Tab's monsters and hostile players. */
   const hostiles = new Foes(N);
   const tabList = new Foes(N * 2);
+  /** The Scrapers (mmo.md §11.9): which avatars are ones, and which of them hunt the hero (`scrapers.ts`). */
+  const scrapers = new Scrapers(N);
+  scrapers.hideTalk = opts.hideScraperTaunts;
+  /** What they put on the screen: the words of a hunt and its blips on the minimap (`scrapers-ui.tsx`). */
+  const scraperHud = new ScraperHud(scrapers, {
+    content: contentText,
+    line: (text) => social.announce(text),
+    toast: showToast,
+  });
   /** The statuses of each slot's figure this frame (`ZEntity.status`, the first 16 status rows). */
   const slotStatus = new Uint16Array(N);
   /** The own avatar's zone flags this frame. */
@@ -725,13 +742,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const sound = new ZoneAudio({ view, zoneKey: ticket.zone.key, slots, heroClass: opts.heroClass });
   const resourceBar = new ResourceBar(opts.heroClass, contentText);
   const resourceFx = new ResourceFx(opts.heroClass);
-  /** A player the hero may be hurt by, as far as the client can tell. */
+  /**
+   * A player the hero may be hurt by, as far as the client can tell. A Scraper hunting the hero is one in Peace too
+   * (`hostile`), so the class marks draw its lines as a foe's.
+   */
   const rivalFoe = (slot: number): boolean => {
     const at = rivals.indexOf(slot);
     if (at < 0) return false;
     // Orange and red names hurt whoever is in the open, in Peace too.
     const named = ((rivals.flags[at] as number) & (ZFLAG_AGGRESSOR | ZFLAG_RED_NAME)) !== 0;
-    return (named && ((rivals.flags[at] as number) & ZFLAG_SAFE) === 0) || (inPk() && hostile(at));
+    return (named && ((rivals.flags[at] as number) & ZFLAG_SAFE) === 0) || hostile(at);
   };
   const branchFx = new BranchFx({
     view,
@@ -1334,8 +1354,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_PET_MEND) {
         petMendFx(view.fx, view.world, x, z);
       } else if (kind === ZEV_TYPING) {
-        // A muted player's dots stay hidden, like their lines.
-        if (actor !== ownId) bubbles.typing(actor, value === 1 && !social.isMuted(slotNames[actor] ?? ''), scene.time);
+        // A muted player's dots stay hidden, like their lines; a Scraper's while its taunts are hidden (mmo.md §11.9).
+        const speaker = slotNames[actor] ?? '';
+        if (actor !== ownId)
+          bubbles.typing(actor, value === 1 && !social.isMuted(speaker) && !scrapers.hides(speaker), scene.time);
+      } else if (kind === ZEV_HUNT) {
+        // A Scraper's hunt (mmo.md §11.9): the warning and the ends of a hunt are `scrapers-ui.tsx`'s.
+        scraperHud.hunt(actor, other, value, ownId, scene.time);
       } else if (kind === ZEV_TONIC) {
         const ent = slots[actor];
         if (ent) view.fx.heal(ent, value === 0 ? FX_COLORS.LEAFY : FX_COLORS.SKY);
@@ -1473,6 +1498,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       }
     }
   };
+  // A Scraper's say lines are hidden with the setting (mmo.md §11.9): the chat asks the zone's Scrapers by name.
+  social.hidesSay = (name) => scrapers.hides(name);
 
   /** Makes the monster in wire slot `s` the target; `pursue` walks up and attacks it (a click on it). */
   const targetFoe = (s: number, pursue: boolean): void => {
@@ -1511,22 +1538,25 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   };
 
   /**
-   * The hero is in a PK fight (mmo.md §15): a duel on, a combat mode, or a vendetta it declared. Only then does
-   * auto-target pick players.
+   * The hero is in a PK fight (mmo.md §15): a duel on, a combat mode, or a vendetta it declared. Only then, or while
+   * a Scraper hunts the hero (mmo.md §11.9), does auto-target pick players.
    */
   const inPk = (): boolean => social.duelFoe() >= 0 || social.pk.mode.peek() !== 0 || social.hunting(performance.now());
 
   /**
    * Entry `i` of `rivals` is a player the hero may hurt, as far as the client can tell (mmo.md §15.1; the server's
    * `pvp::can_damage` decides every hit). In a duel only the opponent; never in a safe area; a vendetta's target; in
-   * Free-kill anyone outside the party; in any other combat mode an orange name (an aggressor, or in Free-kill). A
-   * player of another mode the client cannot see is left out: a tap on them and Attack still swing (`canHurt`).
+   * Free-kill anyone outside the party; in any other combat mode an orange name (an aggressor, or in Free-kill); a
+   * Scraper that is HOSTILE and hunts the hero, in Peace too (mmo.md §11.9: only such a one is picked by Attack, Tab or
+   * a skill by itself; a calm one is a click's). A player of another mode the client cannot see is left out: a tap on
+   * them and Attack still swing (`canHurt`).
    */
   const hostile = (i: number): boolean => {
     const s = rivals.slot[i] as number;
     const duel = social.duelFoe();
     if (duel >= 0) return s === duel;
     if (((rivals.flags[i] as number) & ZFLAG_SAFE) !== 0 || (ownZFlags & ZFLAG_SAFE) !== 0) return false;
+    if (scrapers.mayPick(s, rivals.flags[i] as number)) return true;
     if (social.hunts(slotNames[s] ?? '', performance.now())) return true;
     const mode = social.pk.mode.peek();
     if (mode === PK_FREE_KILL) return true;
@@ -1536,13 +1566,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** Fills `hostiles` with the hostile players in view. */
   const fillHostiles = (): void => {
     hostiles.clear();
-    if (!inPk()) return;
+    // A Scraper hunting the hero is one in Peace too (mmo.md §11.9).
+    if (!inPk() && scrapers.engagedCount === 0) return;
     for (let i = 0; i < rivals.n; i++) if (hostile(i)) hostiles.copy(rivals, i);
   };
 
-  /** The targeted player while the hero may hurt them (a duel on, or a hostile player in PK), else false. */
+  /**
+   * The targeted player while the hero may hurt them (a duel on, or a hostile player in PK), else false. A Scraper the
+   * hero picked by hand is one in every mode, Peace too (mmo.md §11.9): Attack names it, and that is how a fight starts.
+   */
   const hurtableTarget = (): boolean => {
     if (targetSlot < 0 || slots[targetSlot]?.kind !== 'player' || targetSlot === ownId) return false;
+    if (scrapers.is(targetSlot)) return true;
     fillHostiles();
     return hostiles.indexOf(targetSlot) >= 0 || canHurt(targetSlot);
   };
@@ -1623,8 +1658,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const tgt = hasTgt ? slots[targetSlot] : null;
     const tx = tgt ? tgt.x : p.x - Math.sin(p.yaw) * 4;
     const tz = tgt ? tgt.z : p.z + Math.cos(p.yaw) * 4;
-    // A cast names only a monster (the server refuses any other id); a player is aimed at by the point.
-    const named = hasTgt && tgt?.kind !== 'player';
+    // A cast names a monster, or a Scraper the hero picked (mmo.md §11.9: naming it is how a fight with it starts);
+    // another player is aimed at by the point.
+    const named = hasTgt && (tgt?.kind !== 'player' || scrapers.is(targetSlot));
     sendAction({
       kind: 'cast',
       slot: i,
@@ -1847,7 +1883,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           sendAction({ kind: 'target', entity: player ? NO_TARGET : s, generation: player ? 0 : gen, pursue: !player });
           if (player) {
             pressSlot = s;
-            if (canHurt(s)) strike(s);
+            // A Scraper is picked, not struck (mmo.md §11.9): Attack or a skill names it, in Peace too.
+            if (!scrapers.is(s) && canHurt(s)) strike(s);
           }
           return;
         }
@@ -2293,6 +2330,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         slotAffix[slot] = 0;
         slotDropRow[slot] = -1;
         dropLabels.forget(slot);
+        scrapers.forget(slot);
         keepBody(slot);
         moves.forget(slot);
         if (hoverDrop === slot) hoverDrop = -1;
@@ -2424,7 +2462,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         const own = slot === ownId;
         if (!own) social.seeMember(name, e.dead ? 0 : hpFrac, slot, (zflags & ZFLAG_PARTY) !== 0);
         if (own) ownZFlags = zflags;
-        else if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN | ZFLAG_PARTY)) === 0) rivals.add(slot, e.x, e.z, zflags);
+        else {
+          // Every other avatar, a dead or protected Scraper too: its name and its flags are the Scrapers' (§11.9).
+          scrapers.see(slot, e.x, e.z, zflags, name, level, archDef);
+          if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN | ZFLAG_PARTY)) === 0) rivals.add(slot, e.x, e.z, zflags);
+        }
         // The hero a "Go to" or Follow walks after, in view: their position this frame (mmo.md §11.6).
         if (!own && name !== '' && name === walk.following) walk.see(e.x, e.z);
         avatarPlates.show(slot, e, name, level, hpFrac, zflags, own, scene.player.x, scene.player.z);
@@ -2491,6 +2533,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     }
     tethers.frame(performance.now() / 1000, dt, ownId);
     avatarPlates.end();
+    scraperHud.frame(scene.time, ownEntity.x, ownEntity.z, view.camera.yaw);
     dropLabels.hover(hoverDrop);
     dropLabels.end();
     bubbles.end();
@@ -2740,6 +2783,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const ring = document.getElementById('map-ring');
     if (!ring) {
       view.setMapRect(0, 0, 0, 0);
+      scraperHud.map(null, 0, 0);
       return;
     }
     const r = ring.getBoundingClientRect();
@@ -2747,6 +2791,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     // A cutscene is the whole picture: the map in the corner goes too.
     const shown = hud.screen.value === 'game' && r.width > 0 && !watching;
     view.setMapRect(r.left - c.left + r.width / 2, r.top - c.top + r.height / 2, shown ? r.width / 2 - 3 : 0, r.width);
+    // The Scrapers' blips live in the ring, over the disc (`scrapers-ui.tsx`).
+    scraperHud.map(ring, shown ? r.width / 2 - 3 : 0, view.renderer.minimap.rect[3] ?? 0);
   };
   mapLayout = layout;
   // The story's objects stand in Hearthmere, as far as this hero has got.
@@ -2945,6 +2991,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     setOwnBar: (on) => {
       avatarPlates.ownBar = on;
     },
+    setHideScraperTaunts: (on) => {
+      scrapers.hideTalk = on;
+    },
     useSlot,
     procSlot: (i) => {
       procUntil[i] = scene.time + PROC_S;
@@ -2971,6 +3020,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // A fresh join: the avatar may come back in another slot and every entity is sent again in full, so what the
       // page knew of each slot (names, defs, looks, the asked-for info) is forgotten.
       slotGen.fill(-1);
+      scrapers.reset();
       infoReqGen.fill(-1);
       ownId = 0;
       resourceFx.reset();
@@ -2994,11 +3044,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       social.heroAt = null;
       social.onShareWalk = null;
       social.onSay = null;
+      social.hidesSay = null;
       social.onFollow = null;
       social.onTargetMember = null;
       social.findAvatar = null;
       social.onWalkToAvatar = null;
       bubbles.dispose();
+      scraperHud.dispose();
       dropStory();
       dropCamera();
       cam.release();

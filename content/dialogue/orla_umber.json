@@ -30,6 +30,24 @@
         "node": "after"
       },
       {
+        "if": {
+          "quest_state": {
+            "quest": "scrapers_first_look",
+            "state": "active"
+          }
+        },
+        "node": "sc_first_lesson"
+      },
+      {
+        "if": {
+          "quest_state": {
+            "quest": "scrapers_outlines",
+            "state": "active"
+          }
+        },
+        "node": "sc_outlines_active"
+      },
+      {
         "node": "hello"
       }
     ],
@@ -41,6 +59,56 @@
         },
         "text": "dlg.orla_umber.hello",
         "choices": [
+          {
+            "text": "dlg.orla_umber.offer_scrapers_first_look",
+            "show_if": {
+              "all": [
+                {
+                  "level_ge": 10
+                },
+                {
+                  "quest_state": {
+                    "quest": "m3_01_field_term",
+                    "state": "done"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "scrapers_first_look",
+                    "state": "not_started"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "scrapers_first_look"
+              }
+            ],
+            "goto": "end"
+          },
+          {
+            "text": "dlg.orla_umber.offer_scrapers_outlines",
+            "show_if": {
+              "all": [
+                {
+                  "level_ge": 12
+                },
+                {
+                  "quest_state": {
+                    "quest": "scrapers_first_look",
+                    "state": "done"
+                  }
+                }
+              ]
+            },
+            "actions": [
+              {
+                "offer_quest": "scrapers_outlines"
+              }
+            ],
+            "goto": "end"
+          },
           {
             "text": "dlg.orla_umber.offer_variety_names_on_the_barrows",
             "show_if": {
@@ -132,6 +200,44 @@
         },
         "text": "dlg.orla_umber.answer2",
         "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "sc_first_lesson",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.sc_first_lesson",
+        "choices": [
+          {
+            "text": "dlg.orla_umber.sc_else",
+            "goto": {
+              "node": "hello"
+            }
+          },
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "sc_outlines_active",
+        "speaker": {
+          "npc": "orla_umber"
+        },
+        "text": "dlg.orla_umber.sc_outlines_active",
+        "choices": [
+          {
+            "text": "dlg.orla_umber.sc_else",
+            "goto": {
+              "node": "hello"
+            }
+          },
           {
             "text": "dlg.bye",
             "goto": "end"

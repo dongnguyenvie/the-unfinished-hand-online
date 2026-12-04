@@ -1,0 +1,22 @@
+{
+  "levels": [8, 19],
+  "monster": "scraper",
+  "hunt_range": 40,
+  "target_life": 0.5,
+  "warn_s": 7,
+  "rest_s": 480,
+  "hunters": 2,
+  "join_range": 15,
+  "escape_range": 45,
+  "escape_s": 4,
+  "retreat_range": 36,
+  "outmatched_range": 25,
+  "quiet_s": 60,
+  "dealt": 1,
+  "taken": 1.4,
+  "blow_cap_player": 0.12,
+  "blow_cap_scraper": 0.2,
+  "pace_player": 0.056,
+  "pace_scraper": 0.08,
+  "per_level": 0.08
+}

@@ -1,5 +1,29 @@
 # Decisions
 
+## The Scrapers, a hostile faction of bots (2026-12-04)
+
+The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a person-like foe who comes to you.
+
+- **Avatars played by the wanderers service, not monsters.** They have the classes, gear and looks of players at no new
+  drawing or AI. The price is that PvP code had to learn one more kind of pair: all of it asks `scrapers::may_hurt`.
+- **Shown as a faction, never as players.** A violet name and a label. A bot that hunts and passes for a person would
+  make people angry at each other.
+- **The weaker hunts the stronger.** A player who is hunted should usually win. A calm one of any level is left alone
+  by area skills and by the keys that pick a target, so nobody starts a fight by mistake.
+- **A pace limit on life lost**, not only a scale and a cap on a blow. Classes' blows differ tenfold at levels 8 to 19 and
+  some hit in many small ones: with the cap alone a Strider downed a player in 1.1 s. The two sides have numbers of
+  their own (`pace_player`, `pace_scraper`): an equal kills a Scraper in 9 to 13 s, a player 3 levels above in 7 to 9 s,
+  and no player falls under 10 s (class means and soonest, the `scrapers` test of `rb_sim_world`). Known limit: a strong
+  build hits the pace limit with old gear too, so better gear speeds up only the slower builds.
+- **The kill pays through the monster path**, with a content row `scraper` that never spawns: xp, loot and quest counts
+  need no second way.
+- **One faction, one flag** (`characters.scraper`). A faction table waits for a second faction.
+- **One cast per process.** The director runs per cast, each with its own switch, so the Scrapers can move to a container of
+  their own. Sharing one cast between processes needs leases on its slots and is not built. At most 12 of them play, the
+  account slots from 500 to `WANDERER_SLOTS`.
+- **Zones whose band lies inside 10 to 22** (Larkmeadow to Withy Fens). A Scraper outside its level window is retired, not
+  stretched as a wanderer's is.
+
 ## The guard is a second model, not a pose (issue 429, 2026-12-04)
 
 [performance](performance.md#shorter-cold-loading-on-windows-issue-429-2026-12-04).

@@ -156,6 +156,7 @@ impl UseCases {
             entry: None,
             announce_login: false,
             wanderer: row.wanderer,
+            scraper: row.scraper,
         })
     }
 }

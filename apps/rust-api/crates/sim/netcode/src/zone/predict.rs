@@ -100,10 +100,11 @@ pub struct PursuitTrack {
 const TRACK_AHEAD: u32 = 8;
 
 impl PursuitTrack {
-    /// The live monster `id` in the newest frame of `replica`.
+    /// The live monster (or avatar: a Scraper, a Scraper's foe) `id` in the newest frame of `replica`.
     pub fn of(replica: &ZReplica, id: u16) -> Option<Self> {
         let e = replica.get(id)?;
-        if e.kind != ZKind::Monster as u8 || e.flags & zflags::DEAD != 0 {
+        let walks = e.kind == ZKind::Monster as u8 || e.kind == ZKind::Avatar as u8;
+        if !walks || e.flags & zflags::DEAD != 0 {
             return None;
         }
         let q = replica.quant();

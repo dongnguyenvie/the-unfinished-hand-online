@@ -4,6 +4,8 @@
 //! with a brain that plays like a quiet player: hunts the monsters around, picks up its own
 //! loot, rests, walks between spots, talks to the NPCs it passes (takes and hands in bounties),
 //! says a line now and then and answers a whisper or turns down a duel the way a person would.
+//! A Scraper (mmo.md §11.9) is the same session and calm loop with a [`Hunter`] on top, and says
+//! none of those lines but its own.
 //!
 //! It never trades, lists, mails, duels or turns PK; the zone sim refuses those for a wanderer
 //! anyway (`PvpSlot::wanderer`). Party and guild invites are REST and simply run out.
@@ -27,9 +29,11 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 
-use crate::api::{Char, Entry};
+use crate::api::{Char, Entry, Setup};
+use crate::cast::{Behaviour, Cast};
 use crate::director::{Shared, Target};
-use crate::levels::{self, Held, Plan};
+use crate::hunter::{self, Hunter};
+use crate::levels::{Held, Plan};
 use crate::pool::{Kind, Lang};
 use crate::rng::Rng;
 use crate::ws::{CONNECT_TIMEOUT, Ws, next_binary};
@@ -117,7 +121,7 @@ enum End {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Mode {
+pub enum Mode {
     Roam,
     Rest { until_us: u64 },
     Loot { drop: u32, since_us: u64 },
@@ -134,46 +138,50 @@ enum Later {
 }
 
 /// The brain: lives across the transfers of one session.
-struct Mind {
-    rng: Rng,
-    lang: Lang,
-    name: String,
-    zone: String,
+pub struct Mind {
+    pub rng: Rng,
+    pub lang: Lang,
+    pub name: String,
+    pub zone: String,
     slot: u16,
     realm: u16,
     /// Where the real player this wanderer was sent to stood on entry (its zone only).
     player_at: Option<(f32, f32)>,
-    next_us: u64,
-    held: InputFrame,
+    pub next_us: u64,
+    pub held: InputFrame,
     hold_until_us: u64,
-    home: Option<(f32, f32)>,
+    pub home: Option<(f32, f32)>,
     spot: Option<(f32, f32)>,
+    /// The radius of the camp it keeps to; `None`: it wanders about its ground.
+    camp_r: Option<f32>,
     next_spot_us: u64,
-    mode: Mode,
+    pub mode: Mode,
     next_rest_us: u64,
     next_visit_us: u64,
-    target: Option<(u16, u8)>,
+    pub target: Option<(u16, u8)>,
     next_cast_us: u64,
     next_second_us: u64,
     next_potion_us: u64,
     drops: [u32; OWN_DROPS],
     drops_len: usize,
-    next_chat_us: u64,
-    last_line: [u64; 6],
+    pub next_chat_us: u64,
+    last_line: [u64; Kind::COUNT],
     greeted: [u16; GREETED],
     greeted_len: usize,
     later: Option<(Later, u64)>,
     answered_us: u64,
     /// The last player answered: never twice in a row.
     last_answered: Option<[u8; 16]>,
-    talking_until_us: u64,
+    pub talking_until_us: u64,
     leave_at_us: Option<u64>,
     /// The mean wait between its own lines (two thirds of the zone's turn, so a turn is rarely idle).
-    own_chat_us: u64,
+    pub own_chat_us: u64,
     kills: u32,
     route: Route,
     /// The next debug line of where it is.
     next_where_us: u64,
+    /// A Scraper's hunts; `None`: a plain wanderer, with its greetings and answers.
+    pub hunter: Option<Hunter>,
 }
 
 /// The route a wanderer walks (waypoints of the zone's A*, held in place: no allocation).
@@ -205,13 +213,25 @@ impl Default for Route {
 }
 
 impl Mind {
-    fn new(seed: u64, lang: Lang, name: &str, zone: &str, chat_every_s: u64, now: u64) -> Self {
+    fn new(
+        seed: u64,
+        lang: Lang,
+        name: &str,
+        zone: &str,
+        chat_every_s: u64,
+        behaviour: Behaviour,
+        now: u64,
+    ) -> Self {
         let mut rng = Rng::new(seed);
         let own_chat_us = (chat_every_s.saturating_mul(1_000_000) / 3 * 2).max(10_000_000);
         let next_chat_us = now + rng.between(own_chat_us / 6, own_chat_us);
         let next_rest_us = now + rng.around(REST_EVERY_US);
         let next_visit_us = now + rng.around(VISIT_EVERY_US / 2);
         let next_spot_us = now + rng.around(SPOT_EVERY_US);
+        let hunter = match behaviour {
+            Behaviour::Quiet => None,
+            Behaviour::Hunter { look_s } => Some(Hunter::new(look_s, now, &mut rng)),
+        };
         Self {
             rng,
             lang,
@@ -225,6 +245,7 @@ impl Mind {
             hold_until_us: 0,
             home: None,
             spot: None,
+            camp_r: None,
             next_spot_us,
             mode: Mode::Roam,
             next_rest_us,
@@ -236,7 +257,7 @@ impl Mind {
             drops: [0; OWN_DROPS],
             drops_len: 0,
             next_chat_us,
-            last_line: [u64::MAX; 6],
+            last_line: [u64::MAX; Kind::COUNT],
             greeted: [0; GREETED],
             greeted_len: 0,
             later: None,
@@ -248,7 +269,13 @@ impl Mind {
             next_where_us: 0,
             route: Route::default(),
             kills: 0,
+            hunter,
         }
+    }
+
+    /// In a hunt: it does not log off of its own.
+    fn engaged(&self) -> bool {
+        self.hunter.as_ref().is_some_and(Hunter::engaged)
     }
 
     fn own_drop(&mut self, drop: u32) {
@@ -283,19 +310,19 @@ impl Mind {
     }
 
     /// A line of `kind`, not the one this wanderer said last of that kind.
-    fn line<'p>(&mut self, sh: &'p Shared, kind: Kind) -> Option<&'p str> {
-        let n = sh.pool.len(self.lang, kind).max(1) as u64;
+    fn line<'p>(&mut self, cast: &'p Cast, kind: Kind) -> Option<&'p str> {
+        let n = cast.pool.len(self.lang, kind).max(1) as u64;
         let k = kind as usize;
         let mut pick = self.rng.below(n);
         if n > 1 && pick == self.last_line[k] {
             pick = (pick + 1) % n;
         }
         self.last_line[k] = pick;
-        sh.pool.line(self.lang, kind, pick)
+        cast.pool.line(self.lang, kind, pick)
     }
 }
 
-fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
+pub fn dist(a: (f32, f32), b: (f32, f32)) -> f32 {
     ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt()
 }
 
@@ -315,10 +342,11 @@ fn toward(me: (f32, f32), to: (f32, f32)) -> InputFrame {
     stick((to.0 - me.0) / d * k, (to.1 - me.1) / d * k)
 }
 
-/// One session of slot `slot` in `target`'s zone: sign in, find or make the character, set it
-/// up, play until the session's time is up or `stop` turns true, log off.
+/// One session of `cast`'s slot `slot` in `target`'s zone: sign in, find or make the character,
+/// set it up, play until the session's time is up or `stop` turns true, log off.
 pub async fn run(
     sh: Arc<Shared>,
+    cast: Arc<Cast>,
     slot: u16,
     lang: Lang,
     target: Target,
@@ -326,17 +354,17 @@ pub async fn run(
 ) {
     let seed = sh.now_us() ^ (u64::from(slot) << 32);
     let mut rng = Rng::new(seed);
-    let Some((token, character)) = prepare(&sh, slot, &target, &mut rng).await else {
+    let Some((token, character)) = prepare(&sh, &cast, slot, &target, &mut rng).await else {
         return;
     };
     let mut entry = match sh.api.enter(&token, &character.id).await {
         Ok(e) => e,
         Err(e) => {
-            tracing::warn!(slot, error = %e, "wanderer: enter");
+            tracing::warn!(slot, error = %e, "{}: enter", cast.name);
             return;
         }
     };
-    tracing::info!(slot, name = %character.name, zone = %target.zone_key, "wanderer: enters");
+    tracing::info!(slot, name = %character.name, zone = %target.zone_key, "{}: enters", cast.name);
     let now = sh.now_us();
     let mut mind = Mind::new(
         rng.next_u64(),
@@ -344,6 +372,7 @@ pub async fn run(
         &character.name,
         &target.zone_key,
         sh.cfg.chat_every_s,
+        cast.behaviour,
         now,
     );
     mind.slot = slot;
@@ -359,7 +388,16 @@ pub async fn run(
     let mut client = ZoneClient::new(sh.content_hash);
     let mut lost = 0u32;
     loop {
-        let end = session(&sh, &mut client, &mut mind, &entry, ends_us, stop.clone()).await;
+        let end = session(
+            &sh,
+            &cast,
+            &mut client,
+            &mut mind,
+            &entry,
+            ends_us,
+            stop.clone(),
+        )
+        .await;
         match end {
             End::Done => break,
             End::Transfer(t) => match sh.api.transfer(&token, &t).await {
@@ -371,21 +409,21 @@ pub async fn run(
                     entry = e;
                 }
                 Err(e) => {
-                    tracing::warn!(slot, error = %e, "wanderer: transfer");
+                    tracing::warn!(slot, error = %e, "{}: transfer", cast.name);
                     break;
                 }
             },
             End::Lost(why) => {
                 lost += 1;
                 if lost > LOST_IN_ROW || *stop.borrow() || sh.now_us() >= ends_us {
-                    tracing::info!(slot, why, "wanderer: lost, logs off");
+                    tracing::info!(slot, why, "{}: lost, logs off", cast.name);
                     break;
                 }
                 tokio::time::sleep(Duration::from_secs(3)).await;
                 match sh.api.enter(&token, &character.id).await {
                     Ok(e) => entry = e,
                     Err(e) => {
-                        tracing::warn!(slot, error = %e, "wanderer: re-enter");
+                        tracing::warn!(slot, error = %e, "{}: re-enter", cast.name);
                         break;
                     }
                 }
@@ -395,16 +433,22 @@ pub async fn run(
         lost = 0;
     }
     // Levels gained by playing are kept: the slot's character never goes down.
-    sh.roster()
+    cast.roster()
         .observe(slot, u16::from(client.owner().level), sh.now_us());
-    sh.release_ground(slot);
-    tracing::info!(slot, name = %character.name, "wanderer: logs off");
+    cast.release_ground(slot);
+    tracing::info!(slot, name = %character.name, "{}: logs off", cast.name);
 }
 
 /// The slot's token (a new session when the held one is refused), the reset when the
 /// characters are old or the character cannot fit the level wanted, a character of the target's
 /// realm, and its setup. `None` on failure (logged).
-async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Option<(String, Char)> {
+async fn prepare(
+    sh: &Shared,
+    cast: &Cast,
+    slot: u16,
+    target: &Target,
+    rng: &mut Rng,
+) -> Option<(String, Char)> {
     let mut token = match sh.token(slot) {
         Some(t) => t,
         None => fresh_token(sh, slot).await?,
@@ -425,21 +469,21 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
     let reset_s = i64::try_from(sh.cfg.reset_s).unwrap_or(i64::MAX);
     if chars.iter().any(|c| now_s - c.created_s >= reset_s) {
         match sh.api.reset(&token).await {
-            Ok(n) => tracing::info!(slot, removed = n, "wanderer: reset"),
+            Ok(n) => tracing::info!(slot, removed = n, "{}: reset", cast.name),
             Err(e) => return warn(slot, "reset", &e.to_string()),
         }
-        let mut roster = sh.roster();
+        let mut roster = cast.roster();
         for c in &chars {
             roster.retire(slot, &c.name, now);
         }
         chars.clear();
     }
-    let want = levels::wanted(target.level, slot);
+    let want = cast.levels.wanted(target.level, slot);
     // The character and the level it enters at; a level above its own is a level gained.
     let (character, level, last_up) = match chars.into_iter().find(|c| c.realm == target.realm) {
         Some(c) => {
-            let last_up = sh.roster().seen(slot, c.realm, &c.name, c.level, now);
-            match levels::plan(c.level, want, last_up, now) {
+            let last_up = cast.roster().seen(slot, c.realm, &c.name, c.level, now);
+            match cast.levels.plan(c.level, target.level, slot, last_up, now) {
                 Plan::Enter(level) => {
                     let last_up = if level > c.level { Some(now) } else { last_up };
                     (c, level, last_up)
@@ -452,24 +496,29 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
                             old_level = c.level,
                             new_level = want,
                             removed = n,
-                            "wanderer: retired"
+                            "{}: retired",
+                            cast.name
                         ),
                         Err(e) => return warn(slot, "retire", &e.to_string()),
                     }
-                    sh.roster().retire(slot, &c.name, now);
-                    let made = create(sh, &token, target.realm, rng).await.or_else(|| {
-                        tracing::warn!(slot, "wanderer: no character made");
-                        None
-                    })?;
+                    cast.roster().retire(slot, &c.name, now);
+                    let made = create(sh, cast, &token, target.realm, rng)
+                        .await
+                        .or_else(|| {
+                            tracing::warn!(slot, "{}: no character made", cast.name);
+                            None
+                        })?;
                     (made, want, Some(now))
                 }
             }
         }
         None => {
-            let made = create(sh, &token, target.realm, rng).await.or_else(|| {
-                tracing::warn!(slot, "wanderer: no character made");
-                None
-            })?;
+            let made = create(sh, cast, &token, target.realm, rng)
+                .await
+                .or_else(|| {
+                    tracing::warn!(slot, "{}: no character made", cast.name);
+                    None
+                })?;
             (made, want, Some(now))
         }
     };
@@ -477,14 +526,16 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
         return warn(slot, "create", "the season changed: another realm");
     }
     let at = place_near(&target.zone_key, target.near, rng)?;
+    let setup = Setup {
+        level,
+        zone: &target.zone_key,
+        at,
+        scraper: matches!(cast.behaviour, Behaviour::Hunter { .. }),
+    };
     // A save of the last session may still be on its way (409 while the presence clears).
     let mut tries = 0;
     loop {
-        match sh
-            .api
-            .setup(&token, &character.id, level, &target.zone_key, at)
-            .await
-        {
+        match sh.api.setup(&token, &character.id, &setup).await {
             Ok(()) => break,
             Err(e) if e.status == 409 && tries < 8 => {
                 tries += 1;
@@ -493,7 +544,7 @@ async fn prepare(sh: &Shared, slot: u16, target: &Target, rng: &mut Rng) -> Opti
             Err(e) => return warn(slot, "setup", &e.to_string()),
         }
     }
-    sh.roster().record(
+    cast.roster().record(
         slot,
         Held {
             realm: character.realm,
@@ -525,9 +576,9 @@ async fn fresh_token(sh: &Shared, slot: u16) -> Option<String> {
 
 /// A new character with a name from the pool: not one retired in the last day, nor one a slot
 /// holds (the longest-retired when none else is left); another when the API says it is taken.
-async fn create(sh: &Shared, token: &str, realm: u16, rng: &mut Rng) -> Option<Char> {
+async fn create(sh: &Shared, cast: &Cast, token: &str, realm: u16, rng: &mut Rng) -> Option<Char> {
     let now = sh.now_us();
-    let mut names = sh.roster().candidates(&sh.pool.names, now);
+    let mut names = cast.roster().candidates(&cast.pool.names, now);
     for _ in 0..8 {
         if names.is_empty() {
             break;
@@ -540,13 +591,13 @@ async fn create(sh: &Shared, token: &str, realm: u16, rng: &mut Rng) -> Option<C
         );
         match sh.api.create(token, name, class, look, realm != 0).await {
             Ok(c) => {
-                tracing::info!(name = %c.name, class, realm = c.realm, "wanderer: new character");
+                tracing::info!(name = %c.name, class, realm = c.realm, "{}: new character", cast.name);
                 return Some(c);
             }
             // The name is taken (or reserved): another.
             Err(e) if e.status == 409 || e.status == 400 || e.status == 422 => {}
             Err(e) => {
-                tracing::warn!(error = %e, "wanderer: create");
+                tracing::warn!(error = %e, "{}: create", cast.name);
                 return None;
             }
         }
@@ -658,7 +709,7 @@ fn pick_ground(grounds: &[Ground], p: &Pick<'_>, rng: &mut Rng) -> Option<(f32, 
 }
 
 /// `ow:<zx>:<zz>`.
-fn parse_zone(key: &str) -> Option<(i8, i8)> {
+pub fn parse_zone(key: &str) -> Option<(i8, i8)> {
     let mut p = key.strip_prefix("ow:")?.split(':');
     let zx = p.next()?.parse().ok()?;
     let zz = p.next()?.split('/').next()?.parse().ok()?;
@@ -667,6 +718,7 @@ fn parse_zone(key: &str) -> Option<(i8, i8)> {
 
 async fn session(
     sh: &Shared,
+    cast: &Cast,
     client: &mut ZoneClient,
     mind: &mut Mind,
     entry: &Entry,
@@ -711,7 +763,7 @@ async fn session(
         let wake = Instant::now() + Duration::from_micros(wake_us.saturating_sub(now));
         tokio::select! {
             _ = stop.wait_for(|s| *s), if mind.leave_at_us.is_none() => {
-                leave(sh, client, mind, sh.now_us(), 0.4);
+                leave(cast, client, mind, sh.now_us(), 0.4);
             }
             m = next_binary(&mut ws) => {
                 let Some(m) = m else { break End::Lost("closed") };
@@ -732,6 +784,9 @@ async fn session(
                     welcomed = true;
                     mind.target = None;
                     mind.mode = Mode::Roam;
+                    if let Some(h) = mind.hunter.as_mut() {
+                        h.reset();
+                    }
                 }
                 read_events(client, mind, now);
             }
@@ -741,12 +796,14 @@ async fn session(
                     if mind.leave_at_us.is_some_and(|t| now >= t) {
                         break End::Done;
                     }
-                    if mind.leave_at_us.is_none() && now >= ends_us {
-                        leave(sh, client, mind, now, 0.6);
+                    let over = now >= ends_us
+                        || cast.levels.outgrown(u16::from(client.owner().level));
+                    if mind.leave_at_us.is_none() && over && !mind.engaged() {
+                        leave(cast, client, mind, now, 0.6);
                     }
                     if now >= mind.next_us {
                         mind.next_us = now + BRAIN_US;
-                        think(sh, client, mind, now);
+                        think(sh, cast, client, mind, now);
                     }
                     if at != 0 && now >= at {
                         client.advance(now, mind.held);
@@ -798,12 +855,16 @@ fn closed(cause: ZoneCloseCause, client: &ZoneClient) -> End {
 
 /// Logging off: maybe a bye line (it is the zone's line, so it waits its turn like any), then
 /// the socket closes a few seconds later.
-fn leave(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64, bye: f32) {
+fn leave(cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now: u64, bye: f32) {
     mind.held = InputFrame::default();
     mind.leave_at_us = Some(now + mind.rng.between(2_000_000, 5_000_000));
+    if mind.hunter.is_some() {
+        hunter::leave(client, mind);
+        return;
+    }
     if mind.rng.chance(bye)
-        && sh.chat_turn(&mind.zone, now, mind.rng.unit())
-        && let Some(line) = mind.line(sh, Kind::Bye)
+        && cast.chat_turn(&mind.zone, now, mind.rng.unit())
+        && let Some(line) = mind.line(cast, Kind::Bye)
     {
         let channel = if mind.rng.chance(0.5) {
             ChatChannel::Zone
@@ -817,7 +878,10 @@ fn leave(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64, bye: f
 /// A chat line heard: a whisper (or a Say line naming the wanderer) may get a short answer
 /// later, never to the same player twice in a row.
 fn heard(mind: &mut Mind, c: &Chat<'_>, now: u64) {
-    if c.from.eq_ignore_ascii_case(&mind.name) || mind.later.is_some() || mind.leave_at_us.is_some()
+    if mind.hunter.is_some()
+        || c.from.eq_ignore_ascii_case(&mind.name)
+        || mind.later.is_some()
+        || mind.leave_at_us.is_some()
     {
         return;
     }
@@ -901,6 +965,8 @@ fn read_events(client: &mut ZoneClient, mind: &mut Mind, now: u64) {
                 Later::DeclineDuel { from: e.actor, say },
                 now + mind.rng.between(2_000_000, 6_000_000),
             ));
+        } else if e.kind == ZoneEventKind::Hunt as u8 && e.other == own {
+            hunter::heard(client, mind, e.actor, e.value, now);
         } else if e.kind == ZoneEventKind::Trade as u8
             && e.value == trade_event::ASKED
             && e.other == own
@@ -916,7 +982,7 @@ fn read_events(client: &mut ZoneClient, mind: &mut Mind, now: u64) {
     client.clear_events();
 }
 
-fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
+fn think(sh: &Shared, cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
     if client.state() != &ZoneClientState::Running {
         return;
     }
@@ -932,10 +998,12 @@ fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
     if client.predictor().started() && mind.home.is_none() {
         // Off to a hunting ground of the zone that fits its level, as a player walks out of town.
         let (slot, realm) = (mind.slot, mind.realm);
-        let taken = sh.grounds_taken(slot, realm);
-        let ground = parse_zone(&mind.zone).and_then(|zone| {
+        let zone = parse_zone(&mind.zone);
+        let camp = zone.and_then(|z| cast.claim_camp(slot, realm, z));
+        let ground = camp.map(|c| c.at).or_else(|| {
+            let taken = cast.grounds_taken(slot, realm);
             let pick = Pick {
-                zone,
+                zone: zone?,
                 level: client.owner().level,
                 me,
                 avoid: mind.player_at,
@@ -944,8 +1012,9 @@ fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
             pick_ground(&sh.grounds, &pick, &mut mind.rng)
         });
         if let Some(at) = ground {
-            sh.claim_ground(slot, realm, at);
+            cast.claim_ground(slot, realm, at);
         }
+        mind.camp_r = camp.map(|c| c.r);
         mind.home = Some(ground.unwrap_or(me));
         mind.spot = mind.home;
     }
@@ -954,7 +1023,7 @@ fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
         let monster = nearest(client, ZKind::Monster, own, me, 400.0).map(|m| dist(me, m.1));
         tracing::debug!(wanderer = %mind.name, x = me.0, z = me.1, home = ?mind.home, spot = ?mind.spot, mode = ?mind.mode, ?monster, views = client.replica().views().len(), "wanderer: where");
     }
-    answer(sh, client, mind, now);
+    answer(cast, client, mind, now);
     // Dead: the server brings the avatar back after its delay.
     let owner = client.owner();
     let (hp, max_hp, level) = (owner.hp, owner.max_hp, owner.level);
@@ -962,14 +1031,22 @@ fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
         mind.held = InputFrame::default();
         mind.target = None;
         mind.mode = Mode::Roam;
+        if let Some(h) = mind.hunter.as_mut() {
+            h.reset();
+        }
         return;
     }
     let health = if max_hp > 0.0 { hp / max_hp } else { 1.0 };
-    chat(sh, client, mind, own, me, now);
+    if mind.hunter.is_none() {
+        chat(cast, client, mind, own, me, now);
+    }
     // A drink when the fight goes badly.
     if health < POTION_AT && now >= mind.next_potion_us && client.owner().potions > 0 {
         mind.next_potion_us = now + POTION_EVERY_US;
         client.send_action(ActionOp::Potion { tonic: 0 });
+    }
+    if hunter::think(sh, cast, client, mind, me, now) {
+        return;
     }
     match mind.mode {
         Mode::Rest { until_us } => {
@@ -1036,7 +1113,7 @@ fn think(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
 }
 
 /// The answers that were waiting: a whisper back, a Say reply, a declined duel or trade.
-fn answer(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
+fn answer(cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
     let Some((what, at)) = mind.later else {
         return;
     };
@@ -1047,12 +1124,12 @@ fn answer(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
     mind.answered_us = now;
     match what {
         Later::Whisper { to } => {
-            if let Some(l) = mind.line(sh, Kind::Reply) {
+            if let Some(l) = mind.line(cast, Kind::Reply) {
                 send_line(client, &mind.name, ChatChannel::Whisper, Some(to), l);
             }
         }
         Later::SayReply => {
-            if let Some(l) = mind.line(sh, Kind::Reply) {
+            if let Some(l) = mind.line(cast, Kind::Reply) {
                 send_line(client, &mind.name, ChatChannel::Say, None, l);
             }
         }
@@ -1061,12 +1138,12 @@ fn answer(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
                 from,
                 accept: false,
             }));
-            if say && let Some(l) = mind.line(sh, Kind::Decline) {
+            if say && let Some(l) = mind.line(cast, Kind::Decline) {
                 send_line(client, &mind.name, ChatChannel::Say, None, l);
             }
         }
         Later::DeclineTrade => {
-            if let Some(l) = mind.line(sh, Kind::Decline) {
+            if let Some(l) = mind.line(cast, Kind::Decline) {
                 send_line(client, &mind.name, ChatChannel::Say, None, l);
             }
         }
@@ -1075,7 +1152,7 @@ fn answer(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, now: u64) {
 
 /// The wanderer's own lines: a greeting for a newcomer close by, or a line of its own now and
 /// then, each only when the zone's shared turn allows (`WANDERERS_CHAT_EVERY_S`).
-fn chat(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, own: u16, me: (f32, f32), now: u64) {
+fn chat(cast: &Cast, client: &mut ZoneClient, mind: &mut Mind, own: u16, me: (f32, f32), now: u64) {
     let newcomer = client
         .replica()
         .views()
@@ -1087,8 +1164,8 @@ fn chat(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, own: u16, me: (f3
     if let Some(id) = newcomer {
         mind.greeted(id);
         if mind.rng.chance(0.25)
-            && sh.chat_turn(&mind.zone, now, mind.rng.unit())
-            && let Some(l) = mind.line(sh, Kind::Greet)
+            && cast.chat_turn(&mind.zone, now, mind.rng.unit())
+            && let Some(l) = mind.line(cast, Kind::Greet)
         {
             send_line(client, &mind.name, ChatChannel::Say, None, l);
             return;
@@ -1098,7 +1175,7 @@ fn chat(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, own: u16, me: (f3
         return;
     }
     mind.next_chat_us = now + mind.rng.around(mind.own_chat_us);
-    if !sh.chat_turn(&mind.zone, now, mind.rng.unit()) {
+    if !cast.chat_turn(&mind.zone, now, mind.rng.unit()) {
         return;
     }
     let (channel, kind) = if mind.rng.chance(0.3) {
@@ -1106,7 +1183,7 @@ fn chat(sh: &Shared, client: &mut ZoneClient, mind: &mut Mind, own: u16, me: (f3
     } else {
         (ChatChannel::Say, Kind::Say)
     };
-    if let Some(l) = mind.line(sh, kind) {
+    if let Some(l) = mind.line(cast, kind) {
         send_line(client, &mind.name, channel, None, l);
     }
 }
@@ -1197,21 +1274,27 @@ fn fight(
         return false;
     };
     mind.held = InputFrame::default();
-    if now >= mind.next_cast_us {
-        let slot = if now >= mind.next_second_us {
-            mind.next_second_us = now + mind.rng.around(CAST_SECOND_US);
-            1
-        } else {
-            0
-        };
-        mind.next_cast_us = now + mind.rng.around(CAST_US);
-        client.send_action(ActionOp::Cast {
-            slot,
-            target: Some((id, g)),
-            point: None,
-        });
-    }
+    swing(client, mind, (id, g), now);
     true
+}
+
+/// Casts at `target` when the next cast is due: bar slot 0, now and then slot 1.
+pub fn swing(client: &mut ZoneClient, mind: &mut Mind, target: (u16, u8), now: u64) {
+    if now < mind.next_cast_us {
+        return;
+    }
+    let slot = if now >= mind.next_second_us {
+        mind.next_second_us = now + mind.rng.around(CAST_SECOND_US);
+        1
+    } else {
+        0
+    };
+    mind.next_cast_us = now + mind.rng.around(CAST_US);
+    client.send_action(ActionOp::Cast {
+        slot,
+        target: Some(target),
+        point: None,
+    });
 }
 
 /// Walking to the own drop `drop` and taking it; false once taken, gone or given up.
@@ -1329,7 +1412,7 @@ fn quest_business(client: &mut ZoneClient) {
 /// Steers toward `to` along a route around walls, fences and trees, as the auto-walk does: a
 /// new route when the goal moved, the route ran out or a few seconds brought it no nearer (then
 /// first a short sidestep).
-fn walk(
+pub fn walk(
     sh: &Shared,
     client: &ZoneClient,
     mind: &mut Mind,
@@ -1382,9 +1465,11 @@ fn walk(
 }
 
 /// Wandering around the spot (a stick held 1–4 s, a quarter of the time none), back toward it
-/// past [`ROAM_RADIUS`]; now and then the spot moves on, staying near where it came in.
+/// past [`ROAM_RADIUS`]; now and then the spot moves on, staying near where it came in. One that
+/// keeps a camp stays within it.
 fn roam(sh: &Shared, client: &ZoneClient, mind: &mut Mind, me: (f32, f32), now: u64) {
-    if now >= mind.next_spot_us
+    if mind.camp_r.is_none()
+        && now >= mind.next_spot_us
         && let Some(home) = mind.home
     {
         mind.next_spot_us = now + mind.rng.around(SPOT_EVERY_US);
@@ -1400,7 +1485,7 @@ fn roam(sh: &Shared, client: &ZoneClient, mind: &mut Mind, me: (f32, f32), now: 
         mind.spot = Some(next);
     }
     if let Some(spot) = mind.spot
-        && dist(me, spot) > ROAM_RADIUS
+        && dist(me, spot) > mind.camp_r.map_or(ROAM_RADIUS, |r| r.min(ROAM_RADIUS))
     {
         walk(sh, client, mind, me, spot, now);
         mind.hold_until_us = now + 1_000_000;

@@ -307,6 +307,11 @@ export const en = {
     'On: every hero, you too, shows a small health bar overhead, also at full health. Off: only hurt heroes show one.',
   'mmo.settings.healthBarsOn': 'On',
   'mmo.settings.healthBarsOff': 'Off',
+  'mmo.settings.scraperTaunts': "Hide Scrapers' taunts",
+  'mmo.settings.scraperTauntsHint':
+    'On: what a Scraper says nearby is left out of the chat and gets no bubble over its head. The hunt warning always shows.',
+  'mmo.settings.scraperTauntsOn': 'On',
+  'mmo.settings.scraperTauntsOff': 'Off',
   'community.title': 'Community',
   'community.hint': "Join the players' Facebook group",
   'community.open': 'Open group',
@@ -641,6 +646,16 @@ export const en = {
   'pk.name.orange': 'Aggressor',
   'pk.name.red': 'Red name',
   'pk.name.darkRed': 'Outlaw',
+  // The Scrapers, the hostile faction (mmo.md §11.9). The faction's own name comes from the content.
+  'scraper.plate.calm': '{faction}, calm: it fights nobody for now.',
+  'scraper.plate.fight': '{faction}, fighting you.',
+  'scraper.warn.title': 'You are being hunted!',
+  // What to do comes first: a phone's toast is one line and cuts the rest.
+  'scraper.warn.body': 'Pull back or stand and fight. {name} <{faction}>, a level {level} {class}, is closing in.',
+  'scraper.warn.bodyBare': 'Pull back or stand and fight. {name} <{faction}> is closing in.',
+  'scraper.escaped': '{name} <{faction}> is no longer after you.',
+  'scraper.slain': 'You slew {name} <{faction}>.',
+  'scraper.fell': '{name} <{faction}> brought you down.',
   'pk.mode.channel': 'Switching to {mode}…',
   'pk.mode.set': 'PK mode: {mode}.',
   'pk.mode.cancelled': 'The switch was broken off.',

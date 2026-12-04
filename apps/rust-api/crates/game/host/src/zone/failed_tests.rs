@@ -253,6 +253,7 @@ fn character(id: u8) -> CharacterDto {
         entry: None,
         announce_login: false,
         wanderer: false,
+        scraper: false,
     }
 }
 

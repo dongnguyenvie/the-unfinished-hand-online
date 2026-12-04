@@ -62,3 +62,13 @@ test('settings from before Graphics (quality) load as Low', () => {
   put({ quality: 'lite' });
   assert.equal(loadSettings().graphics, 'low');
 });
+
+test("the Scrapers' taunts show until they are hidden, and stay hidden once saved", () => {
+  assert.equal(loadSettings().hideScraperTaunts, false, 'off by default');
+  put({ hideScraperTaunts: 'yes' });
+  assert.equal(loadSettings().hideScraperTaunts, false, 'anything but true is off');
+  const s = loadSettings();
+  saveSettings({ ...s, hideScraperTaunts: true }, 'u1');
+  assert.equal(loadSettings('u1').hideScraperTaunts, true);
+  assert.equal(loadSettings().hideScraperTaunts, true, 'saved for the browser too');
+});

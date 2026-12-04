@@ -7,7 +7,8 @@ use rb_sim_math::{angle_diff, atan2, exp, len2, sqrt};
 
 use crate::zone::state::{AvatarAct, NONE};
 use crate::zone::systems::{
-    behaviors, combat, footwork, monster_ref_live, mounts, run_cast, skills, status, stride,
+    behaviors, combat, footwork, monster_ref_live, mounts, run_cast, scrapers, skills, status,
+    stride,
 };
 use crate::zone::terrain::{SEA_LEVEL, ZoneArea, ZoneAreaKind, ZoneTerrain};
 use crate::zone::world::ZoneWorld;
@@ -133,6 +134,11 @@ pub fn pursuit(p: &ZoneWorld, a: usize) -> Option<(u16, f32)> {
     Some((t.slot, stop))
 }
 
+/// [`pursuit`] of an avatar: a Scraper, or for a Scraper its foe (§11.9).
+pub fn pursuit_avatar(p: &ZoneWorld, a: usize) -> Option<(u16, f32)> {
+    scrapers::chased(p, a)
+}
+
 /// One tick of the pursuit walk from `(x, z)` toward a target at `(tx, tz)`: a unit step toward
 /// it, nothing once within `stop`. The server and the client's prediction both run it.
 #[inline]
@@ -179,12 +185,17 @@ fn effective_input(p: &ZoneWorld, a: usize, act: &AvatarAct) -> (InputFrame, boo
     {
         return (act.input, false);
     }
-    let Some((m, stop)) = pursuit(p, a) else {
+    let (x, z, stop) = if let Some((m, stop)) = pursuit(p, a) {
+        let at = &p.monsters.pos[m as usize];
+        (at.x, at.z, stop)
+    } else if let Some((b, stop)) = pursuit_avatar(p, a) {
+        let at = &p.avatars.mv[b as usize];
+        (at.x, at.z, stop)
+    } else {
         return (InputFrame::default(), false);
     };
     let mv = &p.avatars.mv[a];
-    let mp = &p.monsters.pos[m as usize];
-    (pursuit_input(mv.x, mv.z, mp.x, mp.z, stop), true)
+    (pursuit_input(mv.x, mv.z, x, z, stop), true)
 }
 
 /// Avatar walking, pursuit, safe areas and waystone attunement.
@@ -244,13 +255,22 @@ pub fn run(p: &mut ZoneWorld) {
         if let Some(t) = act.target
             && act.cast.is_none()
             && !held
-            && monster_ref_live(p, t)
         {
-            let mp = p.monsters.pos[t.slot as usize];
-            let reach = skills::engage_range(p, a) + p.monsters.info[t.slot as usize].radius + 0.15;
-            if len2(mp.x - x, mp.z - z) <= reach * reach {
-                let mv = &mut p.avatars.mv[a];
-                mv.yaw = damp_angle(mv.yaw, yaw_from_dir(mp.x - x, mp.z - z), 18.0, dt);
+            let foe = if monster_ref_live(p, t) {
+                let mp = &p.monsters.pos[t.slot as usize];
+                Some((mp.x, mp.z, p.monsters.info[t.slot as usize].radius))
+            } else {
+                scrapers::target(p, a).map(|b| {
+                    let at = &p.avatars.mv[b];
+                    (at.x, at.z, AVATAR_RADIUS)
+                })
+            };
+            if let Some((fx, fz, radius)) = foe {
+                let reach = skills::engage_range(p, a) + radius + 0.15;
+                if len2(fx - x, fz - z) <= reach * reach {
+                    let mv = &mut p.avatars.mv[a];
+                    mv.yaw = damp_angle(mv.yaw, yaw_from_dir(fx - x, fz - z), 18.0, dt);
+                }
             }
         }
         visit_sites(p, a, x, z);

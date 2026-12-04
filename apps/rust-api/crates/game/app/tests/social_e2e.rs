@@ -424,6 +424,7 @@ fn character(id: &str, user: &str, name: &str, epoch: u64) -> CharacterDto {
         entry: None,
         announce_login: false,
         wanderer: false,
+        scraper: false,
     }
 }
 

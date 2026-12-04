@@ -11,6 +11,9 @@ use crate::zone::systems::movement::{AvatarMove, InputFrame};
 
 /// No avatar, monster or npc.
 pub const NONE: u16 = u16::MAX;
+/// The first [`MonsterRef`] slot past every monster: `AVATAR_REF | slot` names an avatar
+/// (`systems::scrapers`). No monster lives there, so what looks for one finds none.
+pub const AVATAR_REF: u16 = 1 << 15;
 /// Statuses per actor (§8.1); a 9th replaces the one with the least time left.
 pub const STATUS_SLOTS: usize = 8;
 /// Monster threat table entries (§8.4).

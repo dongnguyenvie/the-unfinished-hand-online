@@ -1459,6 +1459,66 @@ is one index read).
 
 ---
 
+### 11.9 Scrapers (the hostile faction)
+
+Status: built. `pnpm e2e scrapers` plays it through the real service, sim and UI.
+
+The Scrapers (Vietnamese **Vô Danh Hội**; saga: Mother Rasp's Erased, who lift Wayfarers' outlines) are a faction
+**played only by the wanderers service** (§11.7). Nobody can join it. A Scraper is a real avatar: one of the five
+classes, with that class's skills, gear and a name. First version: levels 8 to 19, zones of band 10 to 22.
+
+**They are shown as what they are.** A violet name with the faction's label; calm: pale, fighting you: strong, with a
+mark. Never passed off as a player: that is the one difference from a wanderer.
+
+| State | What it does | Who may hurt whom |
+|---|---|---|
+| **Calm** (most of the time, about 80 %) | hunts monsters, loots, rests, levels as a wanderer does | nobody |
+| **Hunting** | follows a player of a **higher level** than its own, after a warning | both, once the warning is over; the player at once |
+| **Provoked** | a player attacked it, whatever the levels: it fights back at once | both |
+
+- **Data.** `characters.scraper` (boolean, only with `wanderer`), set by the setup call (`scraper`, default false) →
+  `CharacterDto.scraper` → `PvpRestore.scraper` → `PvpSlot.scraper`. It keeps every wanderer rule (no market, trade,
+  duel, ladder) but the PvP ones.
+- **Who may hurt whom** (`scrapers`, asked by `pvp::can_damage` before the wanderer refusal): a Scraper and a player only
+  while the two are **engaged**, and never in a safe area, under respawn protection or at 0 life. Scrapers never hurt
+  each other or a plain wanderer. The level floor of §15.2, PK modes, aggressor flags, PK points and kill records do not
+  apply either way. One engagement per pair; a Scraper has one foe, a player at most 2 Scrapers hunting it.
+- **A hunt.** The service sends `ActionOp::Hunt{target}`. The sim accepts it only from a calm Scraper, with a target that
+  is alive, a real player, of a **higher** level, within 40 m, not in a safe area, above half life, not fighting a
+  boss, not in a dialogue (its NPC beside them) or shop, and not hunted in the last 8 minutes (kept by character in this room). A refusal is silent. It answers with event `Hunt` (kind 54, to both):
+  `WARNED`, then `FIGHT` after 7 s (at once if the player strikes first).
+- **The end.** `ESCAPED` when the player is 36 m from where the hunt began, or from where they last hurt the Scraper (it
+  runs as fast as they do, so running off at the warning must be enough), the two are 45 m apart for 4 s, the player enters a safe area, or 60 s pass without a
+  blow; `SLAIN`; `FELL`. Then the Scraper is calm. `ActionOp::Hunt{target: 0xFFFF}` from a Scraper gives up.
+- **Provoking.** Only a `Cast`, or a `Target` with `pursue`, that **names** the calm Scraper: `PROVOKED`. An area skill,
+  a splash or a companion never hurts or wakes a calm one, and the client never picks one by itself (Attack button, Tab,
+  skill with no target). Calm Scrapers of a lower level than the player within 15 m may join by a `Hunt` without the 7 s
+  (at most 1; the service does not ask for it yet). A higher one stops when the player is 25 m away.
+- **Damage.** Blows land as between players, under two limits on **life** (barriers apart): a cap on one blow, and a pace,
+  the share of a life that may go in a second, counted on the one who is hurt, so more Scrapers are no faster than one.
+  The player's side is strict: nobody falls in under 8 s. The Scraper's is looser and grows with the levels its foe is
+  above it. Numbers in `scraper_rules.json`.
+- **Reward.** The kill pays as an elite of the content monster `scraper` at the Scraper's level (xp, gold, personal loot,
+  quest kills with the tag `scraper`, its material `outline_scrap`). That row never spawns. Nothing of the Scraper's own
+  gear drops. A player it kills loses what a monster's kill costs (§15.5, first row).
+- **Talk.** Near chat (Say) only, from `content/scrapers/<lang>.json`, kinds `calm`, `hunt`, `fled`, `won`, `losing`, `again`,
+  `provoked`, `ambushed`. At most 3 lines a fight, never the same twice running. A client setting hides them; the warning is
+  never hidden.
+- **The warning** is the client's, from the event: a private line from the system in the chat, a toast, a sound and
+  a violet blip. Name, class and level; retreat or fight.
+- **Where.** Ground like a wanderer's, plus their camp: area `scraper_camp` in The Pressing, away from its spots. The
+  service fills them under its own limits (`SCRAPERS_MAX`, `SCRAPERS_PER_ZONE`), slots from 500 up, only where a player
+  is; in a zone, levels are spread from 3 below a player's to 2 above. They never level past the band.
+- **Module boundaries.** The faction can be changed, switched off or taken out without touching the rest:
+  - Sim: all of it in `zone/systems/scrapers/`. Other systems only call its few functions (may hurt, is a Scraper, a blow
+    landed, an avatar fell, left), never read its state.
+  - Numbers: `content/scraper_rules.json` (times, ranges, damage, caps, level band), as `nemesis.json`: tuning is no code change.
+  - Service: one director and one mind, run per **cast** (slots, limits, names, lines, levels, behaviour). `WANDERERS_ENABLED`
+    and `SCRAPERS_ENABLED` are independent, so a second process can play only one cast. One process per cast.
+  - Client: `features/mmo/scrapers.ts` (and `scrapers-ui.tsx` if it needs one); the zone loop, plates and chat only call it.
+  - One faction, one flag. A general faction table waits for a second faction.
+- **Not in the first version:** a named captain, a bounty on players who hunt them, their own zone, joining them.
+
 ## 12. Quest engine and dialogue
 
 ### 12.1 Model

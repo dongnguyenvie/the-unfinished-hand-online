@@ -117,6 +117,9 @@ pub mod zflags {
     /// A companion that is a great beast (mmo.md §15.17). [`ELITE`]'s bit: only a monster sets
     /// that, the kind tells them apart.
     pub const GREAT: u16 = ELITE;
+    /// An avatar of the Scrapers, the hostile faction (§11.9). [`ELITE`]'s bit: the kind tells
+    /// them apart. With [`HOSTILE`] it is fighting the receiver.
+    pub const SCRAPER: u16 = ELITE;
     /// The PK name colour (mmo.md §15.3, P27): neither white, `AGGRESSOR` orange (flagged or in
     /// FreeKill), `RED_NAME` red (1..=4 points), both dark red (5 or more).
     pub const RED_NAME: u16 = 1 << 5;
@@ -404,6 +407,9 @@ pub struct ZoneFrame {
     target: Vec<u16>,
     /// Per avatar slot: party id (0 = none).
     party: Vec<u16>,
+    /// Per avatar slot: the player a Scraper is engaged with, or `NONE` (§11.9); and whether any is.
+    foe: Vec<u16>,
+    hunts: bool,
     /// Monsters with avatar `a` in their threat table: `threat_items[threat_start[a]..[a+1]]`.
     threat_start: Vec<u16>,
     threat_items: Vec<u16>,
@@ -448,6 +454,8 @@ impl ZoneFrame {
             hazards: IdMap::new(HAZARD_IDS),
             target: vec![NONE; a],
             party: vec![0; a],
+            foe: vec![NONE; a],
+            hunts: false,
             threat_start: vec![0; a + 1],
             threat_items: vec![0; MAX_MONSTERS * 4],
             companion_base: 0,
@@ -519,6 +527,21 @@ impl ZoneFrame {
         self.target.get(slot as usize).copied().unwrap_or(NONE)
     }
 
+    /// A Scraper is engaged with a player somewhere in the zone.
+    #[inline]
+    pub fn hunts(&self) -> bool {
+        self.hunts
+    }
+
+    /// The avatar with wire id `id` is engaged with avatar `slot` (§11.9), one of them a Scraper.
+    #[inline]
+    pub fn fighting(&self, id: u16, slot: u16) -> bool {
+        let foe = |s: u16| self.foe.get(usize::from(s)).copied().unwrap_or(NONE);
+        let other = id - AVATAR_BASE;
+        self.hunts && (foe(other) == slot || foe(slot) == other)
+    }
+
+    /// The party of avatar `slot`.
     #[inline]
     pub fn party_of(&self, slot: u16) -> u16 {
         self.party.get(slot as usize).copied().unwrap_or(0)
@@ -630,6 +653,7 @@ impl ZoneFrame {
         let q = self.quant;
 
         // Avatars.
+        self.hunts = false;
         let av = w.avatars();
         for s in 0..MAX_AVATARS.min(av.used.len()) {
             let used = av.used[s];
@@ -639,6 +663,8 @@ impl ZoneFrame {
             self.avatar_used[s] = used;
             self.target[s] = NONE;
             self.party[s] = 0;
+            self.foe[s] = w.scraper_foe(s as u16).filter(|_| used).unwrap_or(NONE);
+            self.hunts |= self.foe[s] != NONE;
             if !used {
                 continue;
             }
@@ -652,7 +678,9 @@ impl ZoneFrame {
             self.target[s] = act
                 .target
                 .filter(|t| w.monster_ref(t.slot) == Some(*t))
-                .map_or(NONE, |t| monster_wire(t.slot));
+                .map(|t| monster_wire(t.slot))
+                .or_else(|| w.targeted_avatar(s as u16).map(avatar_wire))
+                .unwrap_or(NONE);
             self.party[s] = av.party[s];
             let mut flags = 0u16;
             if life.dead {
@@ -673,6 +701,9 @@ impl ZoneFrame {
                 NameColour::Red => zflags::RED_NAME,
                 NameColour::DarkRed => zflags::RED_NAME | zflags::AGGRESSOR,
             };
+            if w.scraper(s as u16) {
+                flags |= zflags::SCRAPER;
+            }
             if motion.dash.is_some() {
                 flags |= zflags::DASHING;
             }

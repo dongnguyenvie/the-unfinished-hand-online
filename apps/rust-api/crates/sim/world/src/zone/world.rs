@@ -33,8 +33,8 @@ pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, allies, arena, combat, companion, crafting, discover, flood, loot, mail, market, mounts,
-    movement, nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes,
-    status, trade, typing, vendors, zones,
+    movement, nemesis, pets, progression, pvp, respawn, rift, scrapers, spawner, specials, spots,
+    stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -321,6 +321,9 @@ pub enum ZoneEventKind {
     /// (`INSTEAD`) or [`NONE`] (`STANCE`); `x, z` where; `a` seconds (`POINT`, `TURN`). The rest of
     /// `value` is `TURN`'s quarry (a monster slot, [`NONE`] for none) or `STANCE`'s stance.
     PackSign = 53,
+    /// A step of a Scraper's hunt (`scrapers`, §11.9): `actor` the player, `other` the Scraper's
+    /// avatar, `value` a `scrapers::hunt_code`. Both are told.
+    Hunt = 54,
 }
 
 /// The kinds of a [`ZoneEventKind::PackSign`].
@@ -527,6 +530,8 @@ pub enum ZoneCommandKind {
     Pet(pets::PetOrder),
     /// The player is typing a chat line (`on`), or stopped: run by the typing step.
     Typing { on: bool },
+    /// A Scraper asks to hunt avatar `target` (`scrapers`, §11.9). Refused for anyone else.
+    Hunt { target: u16 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -906,6 +911,7 @@ pub struct ZoneWorld {
     pub(crate) allies: allies::Allies,
     /// The chat typing flags (`typing`).
     pub(crate) typing: typing::Typing,
+    pub(crate) scrapers: scrapers::ScraperState,
 }
 
 impl ZoneWorld {
@@ -1038,6 +1044,7 @@ impl ZoneWorld {
             pets: pets::Pets::new(db, na),
             allies: allies::Allies::default(),
             typing: typing::Typing::new(na),
+            scrapers: scrapers::ScraperState::new(na),
         };
         spawner::spawn_site_npcs(&mut w);
         w.events.clear();
@@ -1080,6 +1087,7 @@ impl ZoneWorld {
         quests::reset(self, slot);
         zones::reset(self, slot);
         pvp::reset(self, slot);
+        scrapers::left(self, slot);
         arena::forget(self, slot);
         endgame::reset(self, slot);
         pets::reset(self, slot);
@@ -1266,6 +1274,7 @@ impl ZoneWorld {
         stakes::reset(self, i);
         skills::leave(self, slot);
         quests::forget(self, i);
+        scrapers::left(self, i);
         pvp::forget(self, i);
         arena::forget(self, i);
         pets::leave(self, i);
@@ -1387,6 +1396,29 @@ impl ZoneWorld {
     #[inline]
     pub fn riding(&self, slot: u16) -> bool {
         mounts::riding(self, slot)
+    }
+
+    /// Avatar `a` is a Scraper (§11.9).
+    #[inline]
+    pub fn scraper(&self, a: u16) -> bool {
+        scrapers::is(self, usize::from(a))
+    }
+
+    /// The player Scraper `a` is after or fighting (§11.9).
+    #[inline]
+    pub fn scraper_foe(&self, a: u16) -> Option<u16> {
+        scrapers::foe_of(self, usize::from(a))
+    }
+
+    /// The name of avatar `b` for a `Target` or a `Cast`, when it is a live Scraper or the foe of
+    /// one (§11.9): no other avatar can be named.
+    pub fn avatar_ref(&self, b: u16) -> Option<MonsterRef> {
+        scrapers::foe_ref(self, usize::from(b))
+    }
+
+    /// The avatar that avatar `a` has targeted by such a name.
+    pub fn targeted_avatar(&self, a: u16) -> Option<u16> {
+        scrapers::target(self, usize::from(a)).map(|b| b as u16)
     }
 
     /// Avatar `a` may hurt avatar `b` now (§15.1).
@@ -1616,7 +1648,10 @@ impl ZoneWorld {
                             skills::clear_queue(self, i);
                         }
                     }
-                    Some(_) => {}
+                    // A Scraper, or a Scraper's foe; a stale or wrong name does nothing.
+                    Some(t) => {
+                        scrapers::want_target(self, i, t, pursue);
+                    }
                     None => {
                         let act = &mut self.avatars.act[i];
                         act.target = None;
@@ -1656,6 +1691,7 @@ impl ZoneWorld {
                 ZoneCommandKind::Endgame(op) => endgame::latch(self, i, op),
                 ZoneCommandKind::Pet(o) => pets::want_order(self, i, o),
                 ZoneCommandKind::Typing { on } => typing::want(self, i, on),
+                ZoneCommandKind::Hunt { target } => scrapers::want_hunt(self, i, target),
             }
         }
     }
@@ -1702,6 +1738,7 @@ impl ZoneWorld {
         quests::run(self);
         respawn::run(self);
         typing::run(self);
+        scrapers::run(self);
         self.tick += 1;
     }
 
@@ -1931,6 +1968,7 @@ impl ZoneWorld {
         rift::hash_state(&mut h, self);
         nemesis::hash_state(&mut h, self);
         flood::hash_state(&mut h, self);
+        scrapers::hash_state(&mut h, self);
         h.u64(self.unix_ms);
         h.finish()
     }

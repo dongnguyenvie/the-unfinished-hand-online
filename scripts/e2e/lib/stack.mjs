@@ -381,6 +381,9 @@ export class Stack {
         WANDERERS_ORIGIN: this.webUrl,
         WANDERERS_CONTENT_PATH: join(ROOT, 'content/gen/content.bin'),
         WANDERERS_POOL_PATH: join(ROOT, 'content/gen/wanderers.json'),
+        // The hostile faction (§11.9) only for a flow that turns it on.
+        SCRAPERS_ENABLED: 'false',
+        SCRAPERS_POOL_PATH: join(ROOT, 'content/gen/scrapers.json'),
         ...env,
       },
     });
@@ -394,7 +397,9 @@ export class Stack {
     this.procs = this.procs.filter((x) => x !== e);
     if (e.exited === null) {
       try {
-        process.kill(-e.p.pid, 'SIGTERM');
+        // Windows has no process groups and no SIGTERM: the process is ended at once, with its children.
+        if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(e.p.pid), '/T', '/F']);
+        else process.kill(-e.p.pid, 'SIGTERM');
       } catch {
         /* gone */
       }
