@@ -11,7 +11,8 @@ use rb_sim_content::endgame::{
     MAX_WORLD_BOSSES, NEMESIS_MAX, SCRAP_MATERIAL, TIERS,
 };
 use rb_sim_content::events::{
-    BountyTarget, INK_CHESTS_MAX, PuzzleKind, Schedule, Solution, ZonePick,
+    BountyTarget, INK_CHESTS_MAX, PuzzleKind, REGISTER_BOXES, RegisterBox, RegisterReward,
+    Schedule, Solution, ZonePick,
 };
 use rb_sim_content::ids::{Kind, ParamId, QuestId, ZoneId};
 use rb_sim_content::items::{
@@ -103,6 +104,7 @@ pub fn validate(loaded: &Loaded) -> Result<(), Vec<String>> {
     rewards(&mut cx);
     seasons(&mut cx);
     notebooks(&mut cx);
+    register(&mut cx);
     if cx.errs.is_empty() {
         Ok(())
     } else {
@@ -3437,6 +3439,147 @@ fn seasons(cx: &mut Ctx) {
                 );
             }
         }
+    }
+}
+
+fn register(cx: &mut Ctx) {
+    let db = cx.db;
+    let r = &db.register;
+    let mut err = |msg: String| cx.errs.push(format!("content/register.json: {msg}"));
+    if r.active_seconds == 0 || r.active_seconds > 3600 {
+        err("`active_seconds` must be in 1..=3600".into());
+    }
+    if r.grace_seconds == 0 || r.grace_seconds > 300 {
+        err("`grace_seconds` must be in 1..=300".into());
+    }
+    let check_counter = |id: Option<rb_sim_content::ids::CounterId>,
+                         field: &str,
+                         reset: CounterReset,
+                         min_max: u16,
+                         errs: &mut Vec<String>| {
+        let Some(c) = id.and_then(|id| db.counters.get(id.index())) else {
+            errs.push(format!("content/register.json: `{field}` is not a counter"));
+            return;
+        };
+        if c.scope != FlagScope::Character {
+            errs.push(format!(
+                "content/register.json: `{field}` counter `{}` must have character scope",
+                c.key
+            ));
+        }
+        if c.reset != reset {
+            errs.push(format!(
+                "content/register.json: `{field}` counter `{}` has wrong reset",
+                c.key
+            ));
+        }
+        if c.max < min_max {
+            errs.push(format!(
+                "content/register.json: `{field}` counter `{}` max {} < {min_max}",
+                c.key, c.max
+            ));
+        }
+    };
+    check_counter(
+        r.present_counter,
+        "present_counter",
+        CounterReset::Daily,
+        1,
+        &mut cx.errs,
+    );
+    check_counter(
+        r.box_counter,
+        "box_counter",
+        CounterReset::Never,
+        REGISTER_BOXES as u16,
+        &mut cx.errs,
+    );
+    check_counter(
+        r.active_counter,
+        "active_counter",
+        CounterReset::Daily,
+        r.active_seconds.max(1),
+        &mut cx.errs,
+    );
+    let check_sheet = |name: &str, boxes: &[RegisterBox], errs: &mut Vec<String>| {
+        if boxes.len() != REGISTER_BOXES {
+            errs.push(format!(
+                "content/register.json: `{name}` must have {REGISTER_BOXES} boxes, found {}",
+                boxes.len()
+            ));
+        }
+        for (i, b) in boxes.iter().enumerate() {
+            let day = i + 1;
+            if b.rewards.is_empty() {
+                errs.push(format!(
+                    "content/register.json: `{name}` box {day} has no rewards"
+                ));
+            }
+            for rw in &b.rewards {
+                match rw {
+                    RegisterReward::Gold { amount, .. } => {
+                        if *amount == 0 {
+                            errs.push(format!(
+                                "content/register.json: `{name}` box {day}: gold amount must be > 0"
+                            ));
+                        }
+                    }
+                    RegisterReward::Material {
+                        count,
+                        at_level,
+                        high_material,
+                        high_count,
+                        ..
+                    } => {
+                        if *count == 0 {
+                            errs.push(format!(
+                                "content/register.json: `{name}` box {day}: material count must be > 0"
+                            ));
+                        }
+                        let any_high =
+                            at_level.is_some() || high_material.is_some() || high_count.is_some();
+                        let all_high =
+                            at_level.is_some() && high_material.is_some() && high_count.is_some();
+                        if any_high && !all_high {
+                            errs.push(format!(
+                                "content/register.json: `{name}` box {day}: `at_level`, `high_material`, and `high_count` must all be set together"
+                            ));
+                        }
+                        if high_count == &Some(0) {
+                            errs.push(format!(
+                                "content/register.json: `{name}` box {day}: `high_count` must be > 0"
+                            ));
+                        }
+                    }
+                    RegisterReward::Gem { grade, count } => {
+                        if *count == 0 {
+                            errs.push(format!(
+                                "content/register.json: `{name}` box {day}: gem count must be > 0"
+                            ));
+                        }
+                        if !db.gems.rows().iter().any(|g| g.grade == *grade) {
+                            errs.push(format!(
+                                "content/register.json: `{name}` box {day}: no gem of grade {grade}"
+                            ));
+                        }
+                    }
+                    RegisterReward::Roll { .. }
+                    | RegisterReward::Boon(_)
+                    | RegisterReward::Title(_) => {}
+                }
+            }
+        }
+    };
+    check_sheet("first_sheet", &r.first_sheet, &mut cx.errs);
+    check_sheet("repeat_sheet", &r.repeat_sheet, &mut cx.errs);
+    if let Some(last) = r.first_sheet.last()
+        && !last
+            .rewards
+            .iter()
+            .any(|rw| matches!(rw, RegisterReward::Title(_)))
+    {
+        cx.errs
+            .push("content/register.json: `first_sheet` box 28 must grant a title".into());
     }
 }
 

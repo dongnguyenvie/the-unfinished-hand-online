@@ -21,6 +21,39 @@ of `level_race`, but `freeze_season` previously mailed titles only. Rules: mmo.m
   and `domain::season::tests::seasons_match_content` now verifies `ladder[].item` matches `content/seasons.json` and
   exists in `ITEM_BASES`.
 
+## The Register: 28-box daily login rewards (2026-12-05)
+
+A simpler version of the Register attendance sheet in `docs/story/quests/grind.md` is built so players have a daily
+reason to return, especially in their first week.
+
+- **No late slips; missed days keep the place.** A sheet has 28 boxes. Being present ticks the next box and pays at
+  once; skipping days simply picks up at the next box on the next present day. After box 28 a new sheet begins.
+- **Active play, not idle.** A character is present once per UTC day (`day_of`) after 10 minutes (`600 s`) of active
+  play. Movement or any player command (excluding `Stop`, clearing target, or starting meditation) keeps an avatar
+  active for a 30-second grace window (`grace_seconds`); standing still and idle does not count. Arena matches do not
+  advance or pay the Register.
+- **No database migration.** State lives in three existing character counters (`register_present_today` daily,
+  `register_box` never, `register_active_s` daily) saved in `journey.counters` atomically alongside gold, materials,
+  items and titles in the same save transaction. Ticking a box sets `s.priority = true` in `ZoneRoom` so the save runs
+  immediately; a crash before save leaves neither counter nor reward committed, and a save + reload on the same day
+  never pays twice.
+- **Welcome week and existing content only.** First sheet boxes 1–7 give Minor Tonics, starter gold, upgrade/craft
+  materials (`soot`, `scrap`, `thread`), `fresh_ink`, an Inlay Grain, a Sitting Slip, and a bound Rare weapon rolled
+  for the hero's class and level on box 7. Boxes 8–28 and later sheets use existing materials, gems and boons in place
+  of unbuilt items/cosmetics; box 28 of the first sheet grants the title `on_the_register`. Full bag drops rolled gear
+  at the hero's feet as a personal drop, matching quests.
+- **Wire & UI.** `Journal` appends 4 bytes (`register_box u16`, `register_flags u8`, `register_mins_left u8`) and
+  `quest_code::REGISTER` (31) fires the toast. The 28-box panel lives in a new Register tab of the Journal and can
+  also be opened directly from Clerk Mottram's dialogue.
+- `CONTENT_FORMAT_VERSION` 53 (`content/register.json`).
+
+## Act II part 2 main quests: m3_06 to m3_10 (2026-12-05)
+
+Appended the remaining five Term 3 main quests (`m3_06_the_pressing`, `m3_07_not_him`, `m3_08_marrowby_inn`, `m3_09_the_flower_press`, `m3_10_aldos_road`, levels 14–16) to `content/quests/main_act2.json`, finishing Term 3 at `m3_10_aldos_road` (which sets character flag `saw_aldos_road` for Part 3 / Term 4).
+
+- **Varied mechanics:** `m3_06` uses an order puzzle (`order_of_flowers`, 6 `plate` elements, `reset_on_fail: false`); `m3_07` uses `Survive 30` against 3 personally spawned Scrapers that despawn into `cue.not_him_pip`; `m3_08` is a quiet branching dialogue with Linnet at Marrowby Inn (using `{player_name}`); `m3_09` spawns Bindweed (`bindweed`, reusing the `cellar_heart` archetype with a 50 % sproutling phase) as a `party` boss in `the_pressing` (replacing unbuilt `dn.flower_press`, gap Q2) followed by `Deliver` to Hen; `m3_10` uses `Deliver` (`field_term_map` to Grisaille) + `Interact board` at `atelier` + `mark_map(strand_aldos_road)`.
+- **Pacing:** Level gates are 14 (`m3_06`) and 16 (`m3_09`), each leaving under 10 minutes of hunting (~4.5 min and ~8 min by `pace.rs`) with doubled ≤20 quest XP. `CONTENT_FORMAT_VERSION` unchanged.
+
 ## Server news in World chat and short toasts (2026-12-05)
 
 Notable realm events announce one line to everyone online on `mmo:world` (mmo.md §11.1):

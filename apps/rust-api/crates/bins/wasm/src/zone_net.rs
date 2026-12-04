@@ -77,7 +77,8 @@ pub const ZONE_JOURNAL_WORDS: u32 = 1
     + 2
     + (BOARD_SLOTS + QUEST_SLOTS) as u32 * ZONE_BOUNTY_WORDS
     + 2 * PAGE_WORDS as u32
-    + 2;
+    + 2
+    + 1;
 /// Words of one bounty row: `slot | quest << 16`, `target | need << 16`, xp, gold.
 pub const ZONE_BOUNTY_WORDS: u32 = 4;
 /// Words of `zone_dialogue_ptr`: seq (0: none yet), the NPC's wire id (`0xFFFF`: none), `dialogue
@@ -431,9 +432,12 @@ impl ZoneSim {
             rest[1] = taken.len() as u32;
             let (held, bounties) = rest[2..].split_at_mut(BOARD_SLOTS * ZONE_BOUNTY_WORDS as usize);
             let (bounties, pages) = bounties.split_at_mut(QUEST_SLOTS * ZONE_BOUNTY_WORDS as usize);
-            let (pages, ways) = pages.split_at_mut(2 * PAGE_WORDS);
-            ways[0] = journal.ways as u32;
-            ways[1] = (journal.ways >> 32) as u32;
+            let (pages, tail) = pages.split_at_mut(2 * PAGE_WORDS);
+            tail[0] = journal.ways as u32;
+            tail[1] = (journal.ways >> 32) as u32;
+            tail[2] = u32::from(journal.register_box)
+                | (u32::from(journal.register_flags) << 16)
+                | (u32::from(journal.register_mins_left) << 24);
             for (pair, word) in (pages.as_chunks_mut::<2>().0.iter_mut()).zip(&journal.pages.words)
             {
                 pair[0] = *word as u32;

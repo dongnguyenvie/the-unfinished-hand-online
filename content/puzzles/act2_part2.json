@@ -1,0 +1,39 @@
+[
+  {
+    "id": "order_of_flowers",
+    "kind": "order",
+    "area": "pressing_great_presses",
+    "elements": [
+      {
+        "object": "plate",
+        "at": [-3, -2]
+      },
+      {
+        "object": "plate",
+        "at": [0, -3]
+      },
+      {
+        "object": "plate",
+        "at": [3, -2]
+      },
+      {
+        "object": "plate",
+        "at": [3, 2]
+      },
+      {
+        "object": "plate",
+        "at": [0, 3]
+      },
+      {
+        "object": "plate",
+        "at": [-3, 2]
+      }
+    ],
+    "solution": {
+      "seeded": {
+        "len": 6
+      }
+    },
+    "reset_on_fail": false
+  }
+]

@@ -1,0 +1,89 @@
+[
+  {
+    "id": "memory_pressing_order",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.memory_pressing_order.1",
+        "focus": {
+          "area": "pressing_great_presses"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.memory_pressing_order.2",
+        "focus": {
+          "area": "pressing_great_presses"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "not_him_pip",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.not_him_pip.1",
+        "focus": {
+          "area": "pressing_pip_tree"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.not_him_pip.2",
+        "focus": {
+          "area": "pressing_pip_tree"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.not_him_pip.3",
+        "focus": {
+          "area": "pressing_pip_tree"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "bindweed_falls",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.bindweed_falls.1",
+        "focus": {
+          "area": "pressing_flower_press"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.bindweed_falls.2",
+        "focus": {
+          "area": "pressing_flower_press"
+        },
+        "secs": 4
+      }
+    ]
+  },
+  {
+    "id": "aldos_road_on_map",
+    "kind": "cutscene",
+    "beats": [
+      {
+        "text": "cue.aldos_road_on_map.1",
+        "focus": {
+          "area": "atelier"
+        },
+        "secs": 4
+      },
+      {
+        "text": "cue.aldos_road_on_map.2",
+        "focus": {
+          "area": "atelier"
+        },
+        "secs": 5
+      }
+    ]
+  }
+]

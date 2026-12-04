@@ -1,0 +1,57 @@
+[
+  {
+    "id": "bindweed",
+    "archetype": "cellar_heart",
+    "scale": 2.0,
+    "radius": 1.1,
+    "height": 3.0,
+    "hp": 110,
+    "atk": 6,
+    "speed": 1.7,
+    "range": 2.4,
+    "attack_time": 1.2,
+    "cooldown": 2.6,
+    "aggro": 12,
+    "xp": 220,
+    "stride": 5.5,
+    "glow": true,
+    "special": {
+      "kind": "cloud",
+      "every": 7.5,
+      "min": 0,
+      "max": 4.5,
+      "windup": 0.9,
+      "mult": 0.65,
+      "element": "poison",
+      "params": {
+        "r": 3.4,
+        "life": 4.0,
+        "tick": 0.6
+      }
+    },
+    "phases": [
+      {
+        "hp_pct": 0.5,
+        "speed_mul": 1.15,
+        "atk_mul": 1.15,
+        "summon": "bindweed_sprouts"
+      }
+    ],
+    "colors": [
+      [186, 68, 92],
+      [88, 134, 76],
+      [226, 176, 52]
+    ],
+    "gold": [40, 80],
+    "mats": [
+      {
+        "material": "raw_ink",
+        "chance": 1,
+        "count": [2, 4]
+      }
+    ],
+    "potion": 1,
+    "resist": [["poison", 0.4]],
+    "tags": ["inkbound"]
+  }
+]

@@ -1038,6 +1038,10 @@ ground, with scope `Near`: §15.14.
 milliseconds left before the avatar goes in, 0 when cancelled). No layout change; `ZONE_WIRE_FINGERPRINT` …001e.
 An event's gate uses the same kind with `flags` 3 cancelled and 2 started (§7.1); `ZONE_WIRE_FINGERPRINT` …002a.
 
+**As built (The Register, 2026-12-05).** `Journal` ends with `register_box u16 · register_flags u8 · register_mins_left u8`
+(bit 0 of `register_flags` is present today; `register_mins_left` is 0 when present, else whole minutes left).
+`ZoneEventKind::Quest` adds `quest_code::REGISTER` (31; `other` box index 0..27, `a` 0 first sheet / 1 repeat sheet).
+
 ### 9.2 `ZEntity` record
 
 The server.md §4.6 record plus RPG fields, same op scheme (full / delta / remove):
@@ -1776,6 +1780,12 @@ quests. Area membership is computed on movement (enter/leave events) from the ar
   transaction (a rise also adds house cup points), and loads the guild rank.
 - **World state.** At most 64 world flags and 16 world counters (checked by `content_gen`): the record travels in
   the room's inline effect queue. A change sends `ZoneEffect::ZoneStateSave`, as does closing.
+- **The Register (`zone/systems/register.rs`, `content/register.json`).** 28-box daily attendance sheet. Once per UTC
+  day (`day_of`), 10 minutes of active play (movement or command within `grace_seconds`; idle and meditation excluded;
+  disabled in arena) ticks the next box, pays its rewards at once (bound gear; full bag scatters a personal drop at
+  feet), and triggers a priority save. Progress uses three character counters (`register_present_today`, `register_box`,
+  `register_active_s`) saved in `journey.counters`. Missed days keep the place; after box 28 the sheet wraps to
+  `repeat_sheet`.
 
 **As built (ally NPCs).** An NPC row with `ally` and a spawn group stand a companion up for a quest's owner
 (`zone/systems/allies.rs`, after the companions step). It walks at 5.8 u/s to within 2.2 units of the owner, is brought

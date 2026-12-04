@@ -1,0 +1,610 @@
+//! Act II part 2 (`m3_06_the_pressing` through `m3_10_aldos_road`) played through the sim on the
+//! real overworld terrain of `the_pressing`, `petalwood_verge`, and `hearthmere`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
+
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::OnceLock;
+
+use rb_sim_content::ids::{AreaId, ClassId, NpcId, QuestId, ZoneId};
+use rb_sim_content::quests::{
+    Action, Condition, Giver, KillTarget, Objective, ObjectiveDef, QuestDef,
+};
+use rb_sim_content::world::AreaShape;
+use rb_sim_content::{Content, ContentDb};
+use rb_sim_math::{len2, sqrt};
+use rb_sim_rng::Pcg32;
+use rb_sim_world::rpg::build::CharacterSheet;
+use rb_sim_world::rpg::stats::stat_points_earned;
+use rb_sim_world::zone::systems::quests::{QuestLog, QuestOp, QuestSlot};
+use rb_sim_world::zone::systems::skills::{CastRequest, Tonic};
+use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
+use rb_sim_world::zone::{
+    InputFrame, MonsterRef, NONE, ZoneCommand, ZoneCommandKind, ZoneConfig, ZoneWorld,
+};
+
+fn db() -> &'static ContentDb {
+    static C: OnceLock<Content> = OnceLock::new();
+    &C.get_or_init(|| {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../../../content/gen/content.bin"
+        );
+        let bytes = std::fs::read(path)
+            .expect("content/gen/content.bin missing; run `pnpm generate:content` first");
+        Content::decode(&bytes).expect("valid content.bin")
+    })
+    .db
+}
+
+fn quest_id(key: &str) -> QuestId {
+    QuestId(
+        db().quests
+            .find(key)
+            .unwrap_or_else(|| panic!("no quest {key}")) as u16,
+    )
+}
+
+fn qdef(q: QuestId) -> &'static QuestDef {
+    db().quests.get(q.index()).unwrap()
+}
+
+fn level_of(c: &Condition) -> u8 {
+    match c {
+        Condition::LevelGe(n) => *n,
+        Condition::All(all) => all.iter().map(level_of).max().unwrap_or(1),
+        _ => 1,
+    }
+}
+
+struct Play {
+    w: ZoneWorld,
+    t: u64,
+    a: u16,
+    x0: i32,
+    z0: i32,
+    now: String,
+}
+
+impl Play {
+    fn in_zone(
+        zone_key: &str,
+        start_x: f32,
+        start_z: f32,
+        sheet: &CharacterSheet,
+        log: &QuestLog,
+    ) -> Self {
+        let zone = db()
+            .zones
+            .find(zone_key)
+            .unwrap_or_else(|| panic!("no zone {zone_key}"));
+        let [zx, zz] = db().zones.get(zone).unwrap().at.unwrap();
+        let (zx, zz) = (i32::from(zx), i32::from(zz));
+        let (x0, z0, _, _) = ZoneTerrain::zone_bounds(zx, zz);
+        let terrain = ZoneTerrain::generate_overworld(DEFAULT_WORLD_SEED, zx, zz);
+        let cfg = ZoneConfig {
+            spawning: false,
+            ..ZoneConfig::overworld(11)
+        };
+        let mut w = ZoneWorld::new(cfg, db(), terrain).unwrap();
+        w.set_zone(ZoneId(zone as u16));
+        let t = 20_000 * 86_400_000;
+        w.set_clock(t);
+        let a = w.join_avatar(sheet, start_x, start_z).unwrap();
+        w.set_quests(a, log);
+        let mut p = Self {
+            w,
+            t,
+            a,
+            x0,
+            z0,
+            now: String::new(),
+        };
+        p.step(20);
+        p
+    }
+
+    fn i(&self) -> usize {
+        usize::from(self.a)
+    }
+
+    fn sheet(&self) -> CharacterSheet {
+        self.w.avatars().sheet[self.i()]
+    }
+
+    fn log(&self) -> &QuestLog {
+        self.w.quests(self.a).unwrap()
+    }
+
+    fn step(&mut self, n: u32) {
+        for _ in 0..n {
+            self.t += 50;
+            self.w.set_clock(self.t);
+            self.w.tick();
+        }
+    }
+
+    fn cmd(&mut self, kind: ZoneCommandKind) {
+        let avatar = self.a;
+        self.w.apply(&[ZoneCommand { avatar, kind }]);
+        self.step(1);
+        assert!(
+            !self.w.avatars().life[self.i()].dead,
+            "{}: the avatar died at {:?}",
+            self.now,
+            self.pos()
+        );
+    }
+
+    fn op(&mut self, op: QuestOp) {
+        self.cmd(ZoneCommandKind::Quest(op));
+    }
+
+    fn slot(&self, q: QuestId) -> Option<QuestSlot> {
+        let l = self.log();
+        l.slot_of(q.0).map(|s| l.slots[s])
+    }
+
+    fn done(&self, q: QuestId) -> bool {
+        self.log().done.has(q.index())
+    }
+
+    fn flag(&self, key: &str) -> bool {
+        self.log().flags.has(db().flags.find(key).unwrap())
+    }
+
+    fn pos(&self) -> (f32, f32) {
+        let m = &self.w.avatars().mv[self.i()];
+        (m.x, m.z)
+    }
+
+    fn raise_level(&mut self, level: u8) {
+        let mut sheet = self.w.avatars().sheet[self.i()];
+        sheet.level = sheet.level.max(level);
+        let free = stat_points_earned(sheet.level).saturating_sub(sheet.attributes.spent() as u16);
+        let own = free - free / 2;
+        sheet.attributes.vigor += free / 2;
+        sheet.attributes.might += own;
+        sheet.stat_points = 0;
+        self.w.set_sheet(self.a, &sheet);
+        self.step(1);
+    }
+
+    fn area_centre(&self, a: AreaId) -> (f32, f32, f32) {
+        let def = db().areas.get(a.index()).unwrap();
+        match def.shape {
+            AreaShape::Circle { x, z, r } => (x, z, r),
+            _ => panic!("{}: area {} is not a circle", self.now, def.key),
+        }
+    }
+
+    fn path(&self, tx: f32, tz: f32, near: f32) -> Vec<(f32, f32)> {
+        let terrain = self.w.terrain();
+        let n = 1024_i32;
+        let centre = |c: i32| {
+            (
+                (self.x0 + c % n) as f32 + 0.5,
+                (self.z0 + c / n) as f32 + 0.5,
+            )
+        };
+        let (sx, sz) = self.pos();
+        let start = (sz.floor() as i32 - self.z0) * n + (sx.floor() as i32 - self.x0);
+        let mut from = vec![-1_i32; (n * n) as usize];
+        from[start as usize] = start;
+        let mut open = VecDeque::from([start]);
+        while let Some(c) = open.pop_front() {
+            let (x, z) = centre(c);
+            if len2(x - tx, z - tz) <= near * near {
+                let mut path = vec![(x, z)];
+                let mut at = c;
+                while at != start {
+                    at = from[at as usize];
+                    path.push(centre(at));
+                }
+                path.reverse();
+                return path;
+            }
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (cx, cz) = (c % n + dx, c / n + dz);
+                if !(1..n - 1).contains(&cx) || !(1..n - 1).contains(&cz) {
+                    continue;
+                }
+                let next = cz * n + cx;
+                let (nx, nz) = centre(next);
+                if from[next as usize] < 0 && terrain.is_circle_walkable(nx, nz, 0.45) {
+                    from[next as usize] = c;
+                    open.push_back(next);
+                }
+            }
+        }
+        panic!("{}: no way on foot to ({tx}, {tz})", self.now);
+    }
+
+    fn head_for(&mut self, x: f32, z: f32) {
+        let (px, pz) = self.pos();
+        let (ex, ez) = (x - px, z - pz);
+        let d = sqrt(len2(ex, ez)).max(0.001);
+        self.cmd(ZoneCommandKind::Input(InputFrame {
+            move_x: ex / d,
+            move_z: ez / d,
+            flags: 0,
+        }));
+    }
+
+    fn walk(&mut self, tx: f32, tz: f32, near: f32) {
+        let (px, pz) = self.pos();
+        if len2(px - tx, pz - tz) <= near * near {
+            return;
+        }
+        for (x, z) in self.path(tx, tz, near) {
+            let mut ticks = 0;
+            loop {
+                let (px, pz) = self.pos();
+                if len2(x - px, z - pz) < 0.4 * 0.4 {
+                    break;
+                }
+                self.head_for(x, z);
+                ticks += 1;
+                assert!(ticks < 200, "{}: stuck near ({px}, {pz})", self.now);
+            }
+        }
+        self.cmd(ZoneCommandKind::Stop);
+    }
+
+    fn walk_into(&mut self, a: AreaId) {
+        let (x, z, r) = self.area_centre(a);
+        self.walk(x, z, (r * 0.6).max(1.0));
+    }
+
+    fn npc(&self, n: NpcId) -> Option<u16> {
+        self.w
+            .npcs()
+            .list
+            .iter()
+            .position(|s| s.npc == Some(n) && s.owner == self.a)
+            .or_else(|| {
+                self.w
+                    .npcs()
+                    .list
+                    .iter()
+                    .position(|s| s.npc == Some(n) && s.owner == NONE)
+            })
+            .map(|i| i as u16)
+    }
+
+    fn approach(&mut self, n: NpcId) -> u16 {
+        let key = &db().npcs.get(n.index()).unwrap().key;
+        let slot = self
+            .npc(n)
+            .unwrap_or_else(|| panic!("{}: {key} is not standing anywhere", self.now));
+        let s = self.w.npcs().list[usize::from(slot)];
+        self.walk(s.x, s.z, 2.0);
+        slot
+    }
+
+    fn talk(&mut self, n: NpcId) {
+        let slot = self.approach(n);
+        self.op(QuestOp::Talk { npc: slot });
+        self.read(None);
+    }
+
+    fn read(&mut self, offer: Option<QuestId>) -> bool {
+        let mut offered = false;
+        for _ in 0..60 {
+            let view = *self.w.dialogue(self.a).unwrap();
+            if !view.is_open() {
+                return offered;
+            }
+            let d = db().dialogues.get(usize::from(view.dialogue)).unwrap();
+            let node = &d.nodes[usize::from(view.node)];
+            let allowed: Vec<usize> = (0..node.choices.len())
+                .filter(|c| view.choices & (1 << c) != 0)
+                .collect();
+            let offers = |c: &usize, q: Option<QuestId>| {
+                node.choices[*c]
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::OfferQuest(o) if q.is_none_or(|q| q == *o)))
+            };
+            let wanted = offer.and_then(|q| allowed.iter().copied().find(|c| offers(c, Some(q))));
+            let choice = if let Some(c) = wanted {
+                offered = true;
+                c
+            } else {
+                *allowed
+                    .first()
+                    .unwrap_or_else(|| panic!("{}: `{}` has no way on", self.now, node.key))
+            };
+            self.op(QuestOp::Choose {
+                node: view.node,
+                choice: choice as u8,
+            });
+        }
+        panic!("{}: the dialogue does not end", self.now);
+    }
+
+    fn take(&mut self, q: QuestId) {
+        let d = qdef(q);
+        self.raise_level(level_of(&d.requires).max(d.level));
+        if let Giver::Auto(when) = &d.giver {
+            self.raise_level(level_of(when));
+        }
+        match &d.giver {
+            Giver::Npc(n) => {
+                let slot = self.approach(*n);
+                self.op(QuestOp::Talk { npc: slot });
+                if self.slot(q).is_none() && !self.read(Some(q)) {
+                    self.op(QuestOp::Talk { npc: slot });
+                    assert!(
+                        self.read(Some(q)),
+                        "{}: the giver never offers it",
+                        self.now
+                    );
+                }
+                self.read(None);
+                if self.slot(q).is_none() {
+                    self.op(QuestOp::Accept { quest: q });
+                }
+            }
+            Giver::Area(a) => self.walk_into(*a),
+            Giver::Auto(_) => self.step(40),
+            other => panic!("{}: unexpected giver {other:?}", self.now),
+        }
+        self.step(2);
+        assert!(
+            self.slot(q).is_some() || self.done(q),
+            "{}: the quest was not given",
+            self.now
+        );
+    }
+
+    fn find(&self, pred: impl Fn(usize) -> bool) -> Option<MonsterRef> {
+        let (px, pz) = self.pos();
+        let m = self.w.monsters();
+        (0..m.used.len())
+            .filter(|&s| {
+                m.used[s]
+                    && m.life[s].hp > 0.0
+                    && (m.info[s].personal_to == NONE || m.info[s].personal_to == self.a)
+                    && pred(s)
+            })
+            .min_by(|&x, &y| {
+                let d = |s: usize| len2(m.pos[s].x - px, m.pos[s].z - pz);
+                d(x).total_cmp(&d(y))
+            })
+            .and_then(|s| self.w.monster_ref(s as u16))
+    }
+
+    fn rest(&mut self) {
+        for _ in 0..900 {
+            let l = self.w.avatars().life[self.i()];
+            let (px, pz) = self.pos();
+            let near = |s: usize| {
+                let p = self.w.monsters().pos[s];
+                len2(p.x - px, p.z - pz) < 144.0
+            };
+            if l.hp >= l.max_hp * 0.9 || self.find(near).is_some() {
+                return;
+            }
+            self.cmd(ZoneCommandKind::Stop);
+        }
+    }
+
+    fn fight(&mut self, r: MonsterRef) {
+        for tick in 0..2400_u32 {
+            if self.w.monster_ref(r.slot) != Some(r)
+                || self.w.monsters().life[usize::from(r.slot)].hp <= 0.0
+            {
+                self.cmd(ZoneCommandKind::Stop);
+                return;
+            }
+            if tick % 200 == 0 {
+                let p = self.w.monsters().pos[usize::from(r.slot)];
+                self.walk(p.x, p.z, 3.0);
+            }
+            let l = self.w.avatars().life[self.i()];
+            if l.hp < l.max_hp * 0.6 {
+                self.cmd(ZoneCommandKind::Tonic(Tonic::Healing));
+            }
+            if tick % 10 == 5 {
+                let p = self.w.monsters().pos[usize::from(r.slot)];
+                self.cmd(ZoneCommandKind::Cast(CastRequest {
+                    slot: (tick / 10 % 2) as u8,
+                    target: Some(r),
+                    point: Some((p.x, p.z)),
+                }));
+            } else {
+                self.cmd(ZoneCommandKind::Target {
+                    target: Some(r),
+                    pursue: true,
+                });
+            }
+        }
+        panic!("{}: the monster did not die", self.now);
+    }
+
+    fn solve(&mut self, q: QuestId, puzzle: usize) {
+        let p = db().puzzles.get(puzzle).unwrap();
+        assert!(!p.reset_on_fail, "{}: trying would reset it", self.now);
+        let (cx, cz, _) = self.area_centre(p.area);
+        let start = self.slot(q).unwrap().stage;
+        for _ in 0..=p.elements.len() {
+            for (i, el) in p.elements.iter().enumerate() {
+                if self.slot(q).is_none_or(|s| s.stage != start) {
+                    return;
+                }
+                self.walk(cx + el.at[0], cz + el.at[1], 0.8);
+                self.op(QuestOp::Use {
+                    object: el.object,
+                    element: i as u8,
+                });
+                self.step(2);
+            }
+        }
+        panic!("{}: the puzzle was not solved", self.now);
+    }
+
+    fn work(&mut self, q: QuestId, obj: &'static ObjectiveDef, turn: u32) {
+        if let Some(a) = obj.area
+            && !matches!(obj.kind, Objective::Reach | Objective::Puzzle(_))
+            && turn == 0
+        {
+            self.walk_into(a);
+        }
+        match &obj.kind {
+            Objective::Reach => self.walk_into(obj.area.unwrap()),
+            Objective::Talk(n) | Objective::Deliver { npc: n, .. } => self.talk(*n),
+            Objective::Interact { object, .. } => {
+                if let Some(a) = obj.area {
+                    self.walk_into(a);
+                }
+                self.op(QuestOp::Use {
+                    object: *object,
+                    element: 0,
+                });
+            }
+            Objective::Puzzle(p) => self.solve(q, p.index()),
+            Objective::Survive => {
+                for _ in 0..20 {
+                    let l = self.w.avatars().life[self.i()];
+                    if l.hp < l.max_hp * 0.65 {
+                        self.cmd(ZoneCommandKind::Tonic(Tonic::Healing));
+                    } else if let Some(r) = self.find(|_| true) {
+                        let p = self.w.monsters().pos[usize::from(r.slot)];
+                        self.cmd(ZoneCommandKind::Cast(CastRequest {
+                            slot: 0,
+                            target: Some(r),
+                            point: Some((p.x, p.z)),
+                        }));
+                    } else {
+                        self.step(1);
+                    }
+                }
+            }
+            Objective::Kill(KillTarget::Monster(id)) => {
+                self.rest();
+                let r = self
+                    .find(|s| self.w.monsters().info[s].def == *id)
+                    .unwrap_or_else(|| panic!("{}: no live monster for kill objective", self.now));
+                self.fight(r);
+            }
+            other => panic!("{}: unexpected objective {other:?}", self.now),
+        }
+    }
+
+    fn play_stages(&mut self, key: &str, stop_at: Option<&str>) {
+        let q = quest_id(key);
+        self.now = key.into();
+        let mut turns: BTreeMap<(u8, usize), u32> = BTreeMap::new();
+        for _ in 0..600 {
+            if self.done(q) {
+                return;
+            }
+            self.read(None);
+            let slot = self
+                .slot(q)
+                .unwrap_or_else(|| panic!("{key}: the quest left the log unfinished"));
+            let d = qdef(q);
+            let stage = &d.stages[usize::from(slot.stage)];
+            if stop_at.is_some_and(|s| s == stage.key) {
+                return;
+            }
+            self.now = format!("{key}, stage `{}`", stage.key);
+            let Some((n, obj)) = stage
+                .objectives
+                .iter()
+                .enumerate()
+                .find(|(n, _)| slot.done & (1 << n) == 0)
+            else {
+                self.step(5);
+                continue;
+            };
+            let turn = turns.entry((slot.stage, n)).or_insert(0);
+            let t = *turn;
+            *turn += 1;
+            assert!(
+                t < 80,
+                "{}: objective {n} is stuck at {:?}",
+                self.now,
+                slot.counters
+            );
+            self.work(q, obj, t);
+            self.step(2);
+        }
+        panic!("{key} did not finish");
+    }
+
+    fn play(&mut self, key: &str) {
+        let q = quest_id(key);
+        self.now = key.into();
+        assert!(!self.done(q), "{key} was done before it was played");
+        self.rest();
+        self.take(q);
+        self.play_stages(key, None);
+    }
+}
+
+#[test]
+fn act2_part2_chain_plays_in_order() {
+    let cid = ClassId(db().classes.find("warden").unwrap() as u16);
+    let mut uid = 1;
+    let mut sheet = CharacterSheet::new_starter(db(), cid, &mut Pcg32::new(5, 1), &mut uid);
+    sheet.level = 14;
+    let free = stat_points_earned(sheet.level).saturating_sub(sheet.attributes.spent() as u16);
+    sheet.attributes.vigor += free / 2;
+    sheet.attributes.might += free - free / 2;
+    sheet.stat_points = 0;
+    // `m3_01_field_term` gives `field_term_map` ×1.
+    let map_idx = db().materials.find("field_term_map").unwrap();
+    sheet.inventory.materials[map_idx] = 1;
+
+    let mut log = QuestLog::default();
+    log.flags.set(db().flags.find("first_term_done").unwrap());
+    log.flags.set(db().flags.find("paired_linnet").unwrap());
+    log.done.set(quest_id("m3_01_field_term").index());
+    log.done.set(quest_id("m3_02_fallowgate").index());
+    log.done.set(quest_id("m3_03_the_child_waved").index());
+    log.done.set(quest_id("m3_04_kitefield_spill").index());
+    log.done.set(quest_id("m3_05_marrowby").index());
+
+    // The Pressing: m3_06_the_pressing (puzzle) -> m3_07_not_him (survive + talk)
+    let mut p = Play::in_zone("the_pressing", 928.0, 992.0, &sheet, &log);
+    p.play("m3_06_the_pressing");
+    assert!(p.done(quest_id("m3_06_the_pressing")));
+    p.play("m3_07_not_him");
+    assert!(p.flag("saw_not_him"));
+
+    // Petalwood Verge: m3_08_marrowby_inn (Linnet by the fire), then accept m3_09 from Hen
+    let sheet = p.sheet();
+    let log = *p.log();
+    let mut p = Play::in_zone("petalwood_verge", 1040.0, 40.0, &sheet, &log);
+    p.play("m3_08_marrowby_inn");
+    assert!(p.flag("linnet_trust_1"));
+    p.take(quest_id("m3_09_the_flower_press"));
+
+    // The Pressing: fight Bindweed (m3_09 stage `press`)
+    let sheet = p.sheet();
+    let log = *p.log();
+    let mut p = Play::in_zone("the_pressing", 992.0, 1216.0, &sheet, &log);
+    p.play_stages("m3_09_the_flower_press", Some("hen"));
+    let rose_idx = db().materials.find("pressed_rose_from_the_press").unwrap();
+    assert!(
+        p.sheet().inventory.materials[rose_idx] >= 1,
+        "defeating Bindweed should award pressed_rose_from_the_press"
+    );
+
+    // Petalwood Verge: deliver Pressed Rose to Hen (m3_09 stage `hen`)
+    let sheet = p.sheet();
+    let log = *p.log();
+    let mut p = Play::in_zone("petalwood_verge", 1040.0, 40.0, &sheet, &log);
+    p.play_stages("m3_09_the_flower_press", None);
+    assert!(p.done(quest_id("m3_09_the_flower_press")));
+
+    // Hearthmere: m3_10_aldos_road (deliver field_term_map to Grisaille + inspect Atelier wall)
+    let sheet = p.sheet();
+    let log = *p.log();
+    let mut p = Play::in_zone("hearthmere", 0.0, 4.0, &sheet, &log);
+    p.play("m3_10_aldos_road");
+    assert!(p.done(quest_id("m3_10_aldos_road")));
+    assert!(p.flag("saw_aldos_road"));
+}

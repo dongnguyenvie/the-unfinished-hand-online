@@ -1,0 +1,20 @@
+[
+  {
+    "id": "register_present_today",
+    "scope": "character",
+    "reset": "daily",
+    "max": 1
+  },
+  {
+    "id": "register_box",
+    "scope": "character",
+    "reset": "never",
+    "max": 60000
+  },
+  {
+    "id": "register_active_s",
+    "scope": "character",
+    "reset": "daily",
+    "max": 600
+  }
+]

@@ -164,6 +164,8 @@ pub mod quest_code {
     /// `WARN` (`b` minutes left), `STARTED` (`b` seconds left), `ENDED`, `BOSS` (`a` event id,
     /// `b` zone id). Every room says it (§14.12).
     pub const GOLDEN_HOUR: u32 = 30;
+    /// A Register box ticked (`other` box index 0..27, `a` 0 for first sheet or 1 for repeat).
+    pub const REGISTER: u32 = 31;
 }
 
 /// Why a [`QuestOp`] was refused (`flags` of a `REFUSED` event).
