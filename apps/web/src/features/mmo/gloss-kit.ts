@@ -52,6 +52,8 @@ export interface GlossHost {
   /** An avatar's life, 0 to 1, as last seen; 1 for one never seen. */
   life(slot: number): number;
   name(slot: number): string;
+  /** The kinds `slot` writes beside its points are a Bramble's venom doses, never corrections. */
+  venom(slot: number): boolean;
   /** A short word rising over a point: a class of the damage numbers' (`crit debt`). */
   float(x: number, y: number, z: number, text: string, cls: string): void;
   readonly cue: Cue;

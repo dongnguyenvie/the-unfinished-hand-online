@@ -20,6 +20,11 @@ import {
   type ZoneTransferInfo,
 } from '@repo/engine';
 import {
+  strideCadence,
+  LINE_FOE,
+  LINE_OTHER,
+  LINE_OWN,
+  turnBetween,
   CREATURES,
   FX_COLORS,
   ELEMENT_FX,
@@ -95,6 +100,7 @@ import { BranchFx } from './branch-fx';
 import { EmberFx } from './ember-fx';
 import { GlossFx } from './gloss-fx';
 import { TamerFx } from './tamer-fx';
+import { StriderFx } from './strider-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,
@@ -116,6 +122,10 @@ import { versionClose } from './version-watch';
 import { refusedLine, type ZoneTicket } from './zone-travel';
 
 const TAU = Math.PI * 2;
+/** The speeds (m/s) that are steps a figure's legs follow (gait.ts), and how fast they turn towards a new way. */
+const WAY_FROM = 0.6;
+const WAY_TO = 20;
+const WAY_TURN = 14;
 const HOLD_EVERY = 0.14;
 /** A right click moves at most this many px, or it is a camera drag. */
 const CLICK_SLOP = 4;
@@ -604,6 +614,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   // The figure each slot was last dressed as: a new one is dressed again.
   const slotEntity: (PencilEntity | null)[] = new Array(N).fill(null);
   const slotLook = new Uint32Array(N);
+  /** The class of the avatar in each slot, from its figure's def. */
+  const slotClass = new Int8Array(N).fill(-1);
   const slotOutfit = new Uint8Array(N);
   // An avatar's face and hair style (`EntityInfo.affix_mask`): only the info carries it, not the frame.
   const slotAffix = new Uint8Array(N);
@@ -727,6 +739,20 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     name: (slot) => slotNames[slot] ?? '',
     collected: (x, y, z, n) =>
       plates.float(null, x, y, z, t('zone.float.collected', { n }), n >= 5 ? 'crit debt' : 'debt'),
+    get doses() {
+      return striderFx.doses;
+    },
+    cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
+  });
+  const striderRow = content.CLASS_KEYS.indexOf('strider');
+  const striderFx: StriderFx = new StriderFx({
+    view,
+    slots,
+    whose: (slot) => (slot === ownId ? LINE_OWN : branchFx.isFoe(slot) ? LINE_FOE : LINE_OTHER),
+    strider: (slot) => (slot === ownId ? opts.heroClass === 'strider' : slotClass[slot] === striderRow),
+    target: () => targetSlot,
+    foes,
+    rivals,
     cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
   });
   /** Each avatar's life, 0 to 1, as last seen in a frame. */
@@ -740,6 +766,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       party: (slot) => partySlots[slot] === true,
       life: (slot) => avatarLife[slot] ?? 1,
       name: (slot) => slotNames[slot] ?? '',
+      venom: (slot) => striderFx.doses.writtenBy(slot),
       float: (x, y, z, text, cls) => plates.float(null, x, y, z, text, cls),
       cue: (name, x, z, mine, weight) => sound.branch(name, x, z, mine, weight),
     },
@@ -774,6 +801,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       emberFx.draw(hero, time);
       glossFx.draw(hero, time);
       tamerFx.draw(hero, time);
+      striderFx.draw(hero, time);
     },
   });
   view.heldMarks = openings;
@@ -1020,6 +1048,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     );
     resourceFx.build(economy.tree.peek(), economy.worn.peek());
     branchFx.own(ownId);
+    striderFx.own(ownId);
     let words = w;
     if (import.meta.env.VITE_DEBUG_TOOLS === '1') lastOwner = w;
     if (import.meta.env.VITE_DEBUG_TOOLS === '1' && fakeTally) {
@@ -1084,6 +1113,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       currentTick,
       serverTickHz,
     );
+    striderFx.owner(w);
   };
 
   const onZoneEvents = (words: Uint32Array, count: number): void => {
@@ -1123,6 +1153,13 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           b,
         );
         emberFx.struck(
+          (flags & EFLAG_FROM_MONSTER) !== 0 ? NO_AVATAR : actor,
+          other,
+          a,
+          (flags & EFLAG_DOT) !== 0,
+          value,
+        );
+        striderFx.struck(
           (flags & EFLAG_FROM_MONSTER) !== 0 ? NO_AVATAR : actor,
           other,
           a,
@@ -1238,14 +1275,17 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           emberFx.cast(castFx, value, fork);
           glossFx.cast(castFx, value, fork < 3 ? fork : 0);
           tamerFx.cast(castFx, value, fork < 3 ? fork : 0);
+          striderFx.cast(castFx, value, fork < 3 ? fork : 0);
           if (castFx.own) resourceFx.cast(content.SKILL_KEYS[value], fork, castFx, view.world);
           if (isRamSkill(value)) ramTell(actor, value, castFx.target, a, b, castFx.delay);
         }
       } else if (kind === ZEV_PLACED) {
-        // Nibs and cold lines are the Emberwright's, the written marks the Glossator's; every other mark is a fire line.
+        // Nibs and cold lines are the Emberwright's, the written marks the Glossator's, cords the Strider's; every other
+        // mark is a fire line.
         if (
           !emberFx.placed(actor, other, x, z, a, b, value, serverTickHz) &&
-          !glossFx.placed(actor, other, x, z, a, b, value, serverTickHz)
+          !glossFx.placed(actor, other, x, z, a, b, value, serverTickHz) &&
+          !striderFx.placed(actor, other, x, z, a, b, value, serverTickHz)
         )
           branchFx.placed(actor, other, x, z, a, b, value, serverTickHz);
       } else if (
@@ -1256,6 +1296,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       } else if (kind === ZEV_BLAST && (flags & BLAST_WORD) === 0 && glossFx.blast(actor, x, z, a)) {
         // A last strike or an erasing: drawn whole by gloss-fx.ts.
       } else if (kind === ZEV_BLAST) {
+        striderFx.blast(actor, x, z, a, value);
         const col = ELEMENT_FX[value % ELEMENT_FX.length] ?? FX_COLORS.FLAME;
         view.fx.spawn('ring', x, y - 0.8, z, { size: Math.max(1.2, a), life: 0.35, color: col, ground: true });
         skillFxBlast(view.fx, view.world, actor, x, z, value);
@@ -1263,9 +1304,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if ((flags & BLAST_WORD) !== 0) glossFx.word(actor, x, z, value);
         if (actor === ownId && (flags & BLAST_WORD) !== 0) resourceFx.blast(view.fx, x, z, value);
       } else if (kind === ZEV_TURNED_BACK) {
-        // Drawn as an arrow that points the way it flies and is gone as it arrives.
-        const to = view.world.surface(a, b) + BACK_UP;
-        view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
+        if (!striderFx.turnedBack(actor, other, x, z, a, b, value / 1000)) {
+          // Drawn as an arrow that points the way it flies and is gone as it arrives.
+          const to = view.world.surface(a, b) + BACK_UP;
+          view.fx.quills.homeward(x, y - 1.1 + BACK_UP, z, a, to, b, value / 1000, BACK_HALF, FX_COLORS.INK);
+        }
       } else if (kind === ZEV_CHAIN) {
         if (!emberFx.chain(actor, x, z, a, b, other)) impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
@@ -2263,6 +2306,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         e.y = y;
         e.z = z;
         e.yaw = yaw;
+        e.way = 0;
         // A cloud drawn on the ground by its monster's move needs no mark in the air.
         e.grow = kind === 11 && moves.strikes.drawsCloud(x, z) ? 0 : 1;
         e.flash = 0;
@@ -2286,7 +2330,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         infoReqGen[slot] = -1;
       }
 
-      const distMoved = Math.hypot(x - e.x, z - e.z);
+      const stepX = x - e.x;
+      const stepZ = z - e.z;
+      const distMoved = Math.hypot(stepX, stepZ);
       e.x = x;
       e.y = y;
       e.z = z;
@@ -2306,7 +2352,11 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         walkedFrom = e.walk;
         ownMoved = distMoved;
       }
-      e.walk += distMoved * 2.2;
+      // A person's legs follow the way they move, whatever they face (a cast on the run, a step back): turned towards
+      // it over a few frames, and left alone by a jump (a blink, a new place), which is no step.
+      if (e.archetype === 'humanoid' && speed > WAY_FROM && speed < WAY_TO)
+        e.way += turnBetween(e.way, Math.atan2(stepX, stepZ) - yaw) * Math.min(1, dt * WAY_TURN);
+      e.walk += distMoved * 2.2 * (e.archetype === 'humanoid' ? strideCadence(e.way) : 1);
       e.action = actionId;
       e.actionT = actionT;
       if (kind === KIND_PET) sound.pet(slot, e, actionId, actionT);
@@ -2367,6 +2417,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         avatarLife[slot] = e.dead ? 0 : hpFrac;
         slotLevels[slot] = level;
         partySlots[slot] = (zflags & ZFLAG_PARTY) !== 0;
+        slotClass[slot] = archDef;
         impact.avatar(slot, archDef, zflags);
         const name = slotNames[slot] as string;
         const own = slot === ownId;
@@ -2926,6 +2977,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       emberFx.reset();
       glossFx.reset();
       tamerFx.reset();
+      striderFx.reset();
       openings.reset();
       tethers.clear();
       targetSlot = -1;

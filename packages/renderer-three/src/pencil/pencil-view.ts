@@ -16,6 +16,7 @@ import { World } from './vendor/world/world.js';
 import type { MeshFigureSet } from './baked/figure-set';
 import type { DungeonGen } from './dungeon-ground';
 import { dropBlip, putDropBeams } from './drop-beams';
+import { wayBits } from './gait';
 import { GearPass } from './gear/pass';
 import type { MeshPropStats } from './mesh-props/pass';
 import { MeshFigureSwitch, type MeshFiguresInfo } from './mesh-figures';
@@ -949,6 +950,8 @@ export class PencilView {
         pose[1] = e.walk;
         pose[2] = e.action;
         pose[3] = e.actionT;
+        // The way it runs is held with its walk phase.
+        pose[4] = e.archetype === 'humanoid' && e.move > 0.01 ? wayBits(e.way) : 0;
       }
       if (!prop && e.kind !== 'drop' && e.kind !== 'missile' && dist < CASTER_RANGE && casters < MAX_FIGURES) {
         // Insertion into the distance-sorted list.
@@ -970,7 +973,7 @@ export class PencilView {
       // 131072 cloak.
       const dressed = e.kind === 'player' || e.kind === 'npc';
       const worn = e.kind === 'player' ? this.gear.bodyBits(e.outfit) : 0;
-      const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face;
+      const spare = (dressed ? e.gear + worn + 16384 * e.hairStyle + 131072 * e.cloak : 0) + 8 * e.face + pose[4]!;
       const rank = e.kind === 'monster' ? e.rank : 0;
       // A figure the mesh passes cover (the switch's, mesh-figures.ts, or the debug kit's) is drawn by them
       // (baked/figure-set.ts), its worn gear by the gear pass as a live figure's. One drawn as meshes

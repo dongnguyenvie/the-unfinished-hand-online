@@ -1,6 +1,6 @@
 // Sounds of our own, added to the vendored table (docs/audio.md, "How to add a sound"). A sound is written with the
 // kit's `tone`, `noise`, `bell` and `piano`; it runs once, when the event happens. The bigger groups have files of their
-// own: class-voices.ts, branch-sounds.ts, gloss-sounds.ts, tamer-sounds.ts, pet-sounds.ts, creature-sounds.ts,
+// own: class-voices.ts, branch-sounds.ts, gloss-sounds.ts, strider-sounds.ts, tamer-sounds.ts, pet-sounds.ts,
 // quill-sounds.ts, story-sounds.ts and social-sounds.ts; the Emberwright's branches are kiln-sounds.ts, frost-sounds.ts
 // and nib-sounds.ts.
 import { BRANCH_SOUNDS } from './branch-sounds';
@@ -14,6 +14,7 @@ import { PET_SOUNDS } from './pet-sounds';
 import { QUILL_SOUNDS } from './quill-sounds';
 import { SOCIAL_SOUNDS } from './social-sounds';
 import { STORY_SOUNDS } from './story-sounds';
+import { STRIDER_SKILLS, STRIDER_SOUNDS } from './strider-sounds';
 import { TAMER_SOUNDS, TAMER_VOICES } from './tamer-sounds';
 import type { Kit, SoundFn } from './vendor/audio';
 
@@ -26,6 +27,7 @@ export const GAME_SOUNDS: Record<string, SoundFn<never>> = {
   ...NIB_SOUNDS,
   ...GLOSS_SOUNDS,
   ...TAMER_SOUNDS,
+  ...STRIDER_SOUNDS,
   ...PET_SOUNDS,
   ...CREATURE_SOUNDS,
   ...QUILL_SOUNDS,
@@ -68,4 +70,5 @@ export const SKILLS: Record<string, (k: Kit) => void> = {
   ...NIB_SKILLS,
   ...GLOSS_VOICES,
   ...TAMER_VOICES,
+  ...STRIDER_SKILLS,
 };

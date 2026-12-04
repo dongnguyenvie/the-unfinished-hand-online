@@ -50,16 +50,17 @@ export default {
     mkdirSync(dir, { recursive: true });
     const manifest = { cls: show.cls, parts: [] };
     const browser = await launchVideoBrowser();
+    let k;
     try {
-      let k;
       let icons;
       const record = (id, part, extra = {}) =>
         c.step(`record: ${id}`, async () => {
           await part.setup?.(k);
           icons ??= await branchIcons(k.p);
+          if (part.field) await k.field(...part.field, show.zone);
+          // After the travel: another zone forgets the pinned hour and graphics.
           await k.bare(false);
           await k.dress();
-          if (part.field) await k.field(...part.field);
           await sleep(1200);
           const { clip, heals } = await part.play(k);
           c.assert(clip.audio, `${id} was recorded without sound`);
@@ -97,6 +98,7 @@ export default {
         return `${made.summary}; ${made.mp4}, ${made.sheet}`;
       });
     } finally {
+      await k?.disband();
       await browser.close().catch(() => {});
     }
   },

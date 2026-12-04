@@ -290,8 +290,10 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `monster-moves` | a monster's moves frame by frame, pictures only: `E2E_MOVES=monster[:rank][:take+take],...` with takes `hit` and `miss` (from 6 m), `near` and `dodge` (beside it), `still` (from afar, unnoticed) and `end` (its death); per take a folder of frames with `frames.json` and a 4x4 strip. `E2E_PHONE=1` is 844x390, `E2E_HUD=1` keeps the HUD and the minimap |
 | `warden-fx` | the Warden's branch mechanics (issue 403), pictures of each: Debt growing, lapsing, collected and on the hero; fire lines laid, crossed, taken up, a stranger's and an enemy's, sixty in view; waves; Keep the Door with a blow caught in its free time; a duel of two heroes; Avalanche. 1280x720, or `E2E_PHONE=1` for 844x390; `E2E_MESHFIGS=0/1`, `E2E_GRAPHICS`, `E2E_ONLY` (a pattern of step names), `E2E_FIELDS`, `E2E_FOE` |
 | `emberwright-fx` | the Emberwright's branches (issue 403), pictures of each: nibs joined, apart and running out; Ruled Bolt with its forks; Back to the Nib; the Living Storm's triangle; the Temper counted and the Freeze; Frost Rule crossed; Hammer-Tap; vented Heat; Crackle Glaze whole and broken; the Kiln's shut door and its Vent; whose nibs are whose, forty in view; a duel; the icons. The settings of `warden-fx` (the stage of both is `scripts/e2e/lib/class-fx.mjs`) |
+| `strider-fx` | the Strider's branches (issue 403), pictures of each: Thread Through and the Needle's other skills, an Opening taken; the Folded Arrow out, hanging and home, Run the Wind, a loaded shot, the legs of a hero that runs one way and shoots another; venom doses, trip cords, traps and Dead End; a stranger's and an enemy's. Same harness and variables as `warden-fx` (`scripts/e2e/lib/class-fx.mjs`); `E2E_ENTER_MS` for a machine where a headless page is slow to its first frame |
 | `glossator-fx` | the Glossator's branch mechanics (issue 403), pictures of each: corrections written, struck through, mixed, copied and on the hero, the final strikes, Blotch puddles; formations, a volley and Rub Out; mending Words, Stand By You, drying ink and other heroes' Words; a duel of two heroes; the skill panel of each branch. Same harness and variables as `warden-fx` (`scripts/e2e/lib/class-fx.mjs`, the class is a parameter) |
 | `tamer-fx` | the Tamer's branch mechanics (issue 403), pictures of each: the pack fanned out, called in, running dry and falling together; the ram, Pointed and Tandem blows, Back to Back's split blows and the beast falling in its Tamer's place (that one and the pack's fall played as events); The Lead slack and taut, Reel In, Set Them On, Whipcrack round a held foe and The Whole String; another Tamer's marks as a stranger's and in a duel; the skill panel of each branch. Same harness and variables as `warden-fx` |
+| `perf-crowd` | a measurement (run `--headed`): ten heroes of the classes with branches on one elite group, one page measured: frames, GPU, CPU and its GPU passes with one hero alone, ten standing, fighting, fighting with the other nine hardly drawing, and at Graphics auto pinned. `E2E_PHONE=1` is 844x390, `PERF_ONLY`, `PERF_MS`, `PERF_PIN` |
 | `hp-bars` | health bars over heroes (issue 110) in Vietnamese: own hero and another player at full and partial health with Settings > Health bars over heroes On and Off, and the Settings panel |
 | `drop-labels` | drop labels (issues 238 and 303), pictures and rules: a pack of tonics, gold and a material out of reach with one counted label each and two items with a label each, labelled at the drop; 8 s later every label has faded; while Alt is held (the mouse on a drop; Settings > Drop labels: Always on; Only when held shows a new drop's label only while Alt is held) they are back; no label for the auto-picked kinds inside the magnet with labels asked for; on a phone the menu's Drop labels row shows and hides them; the hero's own rare and legendary items with a minute left (`ageDrops`) show their label, blinking, once the others have hidden; a 1280x720 page and a phone held upright (390x844) |
 | `drop-beams` | great drops and upgrade glow (issue 192), pictures only: a rare, a legendary and a unique sword dropped beside a hero (beams, minimap marks) and the hero holding a +5 and a +7 sword, at Graphics Low and High, on a 1280x720 page and a phone held upright (390x844); the bag with a glowing +7 sword |
@@ -390,15 +392,25 @@ to `.local/class-videos/` of the **main** checkout (`CLASS_VIDEO_DIR` for anothe
 - **Scenes** are each class's own, `scripts/e2e/lib/class-video/scenes/<class>.mjs`: the hero's name, `opening`, `end`
   and one part per branch with its `color`, `field`, an unfilmed `setup` (a level 60 build of the kit, gear, ranks, the
   bar) and the filmed `play`. In `play`, `k.beat(skill, ...)` brings up the caption that names those skills, in time with
-  them, and `k.still({who, hold, zoom})` holds a small sign on screen, drawn nearer by the cut. The kit is
-  `lib/class-video/kit.mjs`. A class is added by writing its scenes file.
+  them, and `k.still({who, hold, zoom})` holds a small sign on screen, drawn nearer by the cut (`{on: selector}` looks at
+  a plate of the HUD instead). The kit is `lib/class-video/kit.mjs`. A class is added by writing its scenes file.
+- **Each class plays in its own lands** (the scenes' `zone`; the Warden's is Hearthmere), so the videos do not look
+  alike. The kit travels to a part's `field` before it pins the hour and the graphics, because another zone forgets both.
+  A change of zone also sends away what a class has left standing (the Sketch-Guard's soldiers).
+- **A scene must not depend on a damage number:** `k.far` brings fresh foes in before a beat that needs some,
+  `k.standing` replaces a foe that fell too soon, and `k.must` presses a skill again until its cooldown runs.
+- **Companions** are monsters to the page: the kit never aims at them. `k.sketch` draws them and `k.stance` fans them
+  out or calls them in, whatever the last take left. Foes stay on the field between takes of one session.
+- **A party** (`k.company`, `k.gather`, `k.fight`) is played by more heroes in a second, plain browser. Each wears a hood:
+  with a bare head, the renderer draws their class's headwear on the recorded hero's head as well.
 - **The picture** is recorded at 1920x900 from a headless Chrome window of its own scale (a screencast of an emulated
   viewport comes out in CSS pixels), the HUD cut down to the status bars and the skill bar. The 180 px above it are the
   caption band, so a caption never covers the hero or the fight; its letters are 1/18 of the height, two lines at most
-  (a longer one is refused). A branch's title card holds its first 3 s.
+  (a longer one is refused). A branch's title card holds its first 3 s or so, and is gone before the first caption comes.
 - **What the kit does for the picture:** the build, the gear (the weakest, or the foes fall before a branch shows
   anything), monsters of level 60 put down round the hero, cooldowns cleared before a cast, loot cleared, and a heal when
-  the hero falls under 55% (the run's report counts them). Every blow is the game's own, and nothing is sped up.
+  the hero falls under about half its life (the run's report counts them). Every blow is the game's own, and nothing is
+  sped up.
 - **The cut** (`lib/class-video/cut.mjs`) sets the sound to -16 LUFS with one gain and a limiter, and warns of a part or
   a video outside its length, a caption faster than 18 characters a second, or a true peak over -1 dBFS.
 - Raw clips are in `node_modules/.cache/class-video/<class>/` (about 2 GB a class); delete them when the cut is good.
