@@ -151,6 +151,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
     props: loadProps,
     // The figures as meshes or raymarched (issue 338), apart from the world's switch.
     meshFigures: { all: meshes, files: figureFiles() },
+    // Hero style Classic: the strokes of before too, from the next load (a page's programs have one set). Where the setting
+    // is not shown only the link asks for them.
+    classicStrokes: initialSettings.heroStyle === 'classic' && (meshes || q.has('hero')),
   });
   view.setHeroStyle(initialSettings.heroStyle === 'new');
   view.fill(3.5, 6.5);

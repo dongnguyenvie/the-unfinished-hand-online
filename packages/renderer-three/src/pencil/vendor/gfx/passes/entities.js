@@ -1,6 +1,7 @@
 // Vendored from procedural-rpg src/gfx/passes/entities.js (MIT, Copyright (c) 2026 kevintngo, THIRD_PARTY_NOTICES.md).
 import { Program } from '../gl.js';
 import '../glsl/lighting.js';
+import '../../../strokes.js';
 import { glsl } from '../shaderlib.js';
 import { STAND_IN, standInOf } from '../../../stand-ins.js';
 
@@ -51,6 +52,11 @@ uniform vec3 uCamPos, uCamRight, uCamUp;
 uniform vec2 uBound;
 out vec3 vWorld;
 flat out vec4 vPosScale, vPose, vLook, vColA, vColB, vColC;
+#ifdef FORM_STROKES
+#include <common>
+#include <slices>
+flat out vec3 vSliceA, vSliceB;
+#endif
 // Triangle-strip order of the octagon's corners (corner k at angle (k + 0.5) * 45 degrees).
 // brushwild-online: gl_VertexID is read as int(gl_VertexID): ANGLE Metal gives it as a uint, and min(gl_VertexID, 3)
 // became metal::min(uint, int), "ambiguous" to the Metal compiler of older iOS, so no figure linked there
@@ -77,6 +83,11 @@ void main() {
   }
   vWorld = wp;
   vPosScale = iPosScale; vPose = iPose; vLook = iLook; vColA = iColA; vColB = iColB; vColC = iColC;
+#ifdef FORM_STROKES
+  vec3 toEye = uCamPos - c;
+  toEye.xz = rot2(iPose.x) * toEye.xz;
+  sliceAxes(toEye, vSliceA, vSliceB);
+#endif
   gl_Position = uViewProj * vec4(wp, 1.0);
   if (uSprite.x > 0.5) {
     gl_Position.xy = gl_Position.xy * (uScreen / uSprite.yz) + ((uScreen + 2.0 * iTile.xy) / uSprite.yz - 1.0) * gl_Position.w;
@@ -99,6 +110,11 @@ uniform float uFar, uPixel;
 #include <frame>
 #include <pencil>
 #include <lighting>
+// brushwild-online: the strokes that lie on the figure (../../../strokes.js), in place of those on the sheet.
+#ifdef FORM_STROKES
+#include <strokes>
+flat in vec3 vSliceA, vSliceB;
+#endif
 
 vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
@@ -235,6 +251,13 @@ void main() {
     float cover = s.cover * (1.0 - 0.9 * lift);
     shade *= (1.0 - lift) * (1.0 - 0.5 * pool);
 
+#ifdef FORM_STROKES
+    // Slices of the figure as it stands: a pixel along the surface moves p by what the plane through it gives, exactly.
+    vec3 page = uSprite.x > 0.5 ? PAPER : paperSheet(gl_FragCoord.xy);
+    float px = pix * t, away = dot(n, ld);
+    float g = px * length(vSliceA - n * (dot(vSliceA, ld) / (abs(away) > 0.05 ? away : -0.05)));
+    col = formColour(page, pig, cover, shade, s.soft, s.solid, vec2(dot(p, vSliceA), dot(p, vSliceB)), g, px);
+#else
     float sheet = max(dot(vPosScale.xyz - uCamPos, uCamFwd), 0.5);
     vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - vPosScale.xyz;
     vec2 boil = (hash22(vec2(uPencil.z, eLook.x * 91.0)) - 0.5) * 0.01;
@@ -249,6 +272,7 @@ void main() {
     if (vLod >= 0.25) m2 = mix(m2, pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, eLook.x + 5.0), 0.5);
     m2 *= 1.0 - s.solid;
     col = shadeOn(col, shadowPencil(pig), m2);
+#endif
     // brushwild-online: the rank's rim, a lay of its pencil where the surface turns from the eye (strong on a boss,
     // light on an elite).
     if (rank > 0.5) {

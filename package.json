@@ -25,6 +25,7 @@
     "bake:monsters": "node apps/web/tools/monsters/bake-monsters.mjs",
     "bake:hero": "node apps/web/tools/bake-hero.mjs",
     "hero:sheet": "node apps/web/tools/hero-sheet.mjs",
+    "strokes:bench": "node apps/web/tools/strokes-bench.mjs",
     "check:prod-build": "node scripts/check-prod-build.mjs",
     "gen": "node scripts/gen/gen.mjs",
     "generate": "pnpm generate:contract && pnpm generate:content && pnpm --filter rust-api build:wasm",

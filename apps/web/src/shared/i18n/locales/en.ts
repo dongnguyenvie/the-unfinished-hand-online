@@ -264,7 +264,7 @@ export const en = {
   'mmo.settings.qualityMedium': 'Medium',
   'mmo.settings.qualityLow': 'Low',
   'mmo.settings.hero': 'Hero style',
-  'mmo.settings.heroHint': 'How every player is drawn. Townsfolk stay as they are.',
+  'mmo.settings.heroHint': 'How players are drawn. The pencil strokes of townsfolk, monsters and the scenery follow after you reload the page.',
   'mmo.settings.heroNew': 'New',
   'mmo.settings.heroClassic': 'Classic',
   'mmo.settings.fps': 'Frame rate',

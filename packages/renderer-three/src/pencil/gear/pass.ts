@@ -5,6 +5,7 @@
 import { SKELETON } from '../vendor/gfx/archetypes/humanoid.js';
 import { flatIndices, Program } from '../vendor/gfx/gl.js';
 import '../vendor/gfx/glsl/lighting.js';
+import '../strokes.js';
 import { INSTANCE_FLOATS } from '../vendor/gfx/passes/entities.js';
 import { glsl } from '../vendor/gfx/shaderlib.js';
 import {
@@ -48,8 +49,7 @@ export interface GearStyle {
   tip: string;
   /** The outline's width, figure units (`pix`: a pixel there). */
   line: string;
-  /** More fragment functions, and the lines that set `col` from `s`, `N`, `shade`, `cover`, `pig` (below). */
-  head: string;
+  /** The lines that set `col` from `s`, `N`, `shade`, `cover`, `pig` (below) and the strokes' `vStroke` and `strokeG`. */
   lay: string;
 }
 
@@ -77,17 +77,21 @@ const PLACE = `
     o = turn * o;`;
 
 const LAY = `
+    vec3 page = paperSheet(gl_FragCoord.xy);
+#ifdef SLICED
+    col = formColour(page, pig, cover, shade, s.soft, s.solid, vStroke, strokeG, uPixel * dist / scale);
+#else
     float sheet = max(dot(vPosScale.xyz - uCamPos, uCamFwd), 0.5);
     vec3 rel = uCamPos + rdW * (sheet / dot(rdW, uCamFwd)) - vPosScale.xyz;
     vec2 boil = (hash22(vec2(uPencil.z, vLook.x * 91.0)) - 0.5) * 0.01;
     vec2 uv = vec2(dot(rel, uCamRight), dot(rel, uCamUp)) + vec2(vLook.x * 7.3, vLook.x * 3.1) + boil;
     vec2 lod = pencilLod(sheet);
-    vec3 page = paperSheet(gl_FragCoord.xy);
     float m1 = mix(pencilLay(uv, lod, cover, s.soft, SLANT, vLook.x), step(0.02, cover), s.solid);
     col = layOn(page, pig, m1);
     // One shadow stroke layer, where a figure averages two: gear pieces are small.
     float m2 = pencilLay(uv, lod, shade * 0.8, 1.0, SLANT - 0.105, vLook.x + 5.0) * (1.0 - s.solid);
-    col = shadeOn(col, shadowPencil(pig), m2);`;
+    col = shadeOn(col, shadowPencil(pig), m2);
+#endif`;
 
 const vertexShader = (style?: GearStyle): string => glsl`
 layout(location = 0) in vec3 aPos;
@@ -118,6 +122,10 @@ vec4 ePose, eLook;
 vec3 eColA, eColB, eColC;
 float eMove, eExtra, eSpare;
 ${style?.skeleton ?? SKELETON}
+#ifdef SLICED
+#include <slices>
+out vec2 vStroke;
+#endif
 
 const float WEIGHT[6] = float[6](${floats(LINE_WEIGHT)});
 
@@ -131,6 +139,7 @@ void main() {
   int cls = int(iPiece.x + 0.5);
   float limb = aInfo.y, cord = aInfo.z;
   vec3 q = aPos, p, n = aNormal, o = aOut;
+  float fit = 1.0;
 
   if (uHold == ${ALONE}) {
     // Alone: a pair side by side, centred, held things on the diagonal, about 0.94 units across.
@@ -139,7 +148,7 @@ void main() {
     int form = int(iPiece.y + 0.5);
     float turn = form == ${Hold.hand} || form == ${Hold.upright} || form == ${Hold.arm} ? 0.7 : 0.0;
     mat2 tilt = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-    float fit = 0.47 / max(uCentre.z + uPair, 0.16);
+    fit = 0.47 / max(uCentre.z + uPair, 0.16);
     p = vec3(tilt * (q.xy - uCentre.xy), q.z) * fit + vec3(0.0, 0.5, 0.0);
     n.xy = tilt * n.xy;
     o.xy = tilt * o.xy;
@@ -171,6 +180,11 @@ ${style?.place ?? PLACE}
   float dist = length(world - uCamPos);
   vNormal = vec3(back * n.xz, n.y).xzy;
   vItem = aPos;
+#ifdef SLICED
+  // The strokes are cut from the piece itself (strokes.js).
+  vec3 toEye = uCamPos - iPosScale.xyz - vec3(0.0, 0.8 * scale, 0.0);
+  vStroke = formSlices(q * fit, vec3(mat2(c, -s, s, c) * toEye.xz, toEye.y).xzy);
+#endif
   vPosScale = iPosScale;
   vLook = iLook;
   vCls = cls;
@@ -197,6 +211,10 @@ uniform vec3 uTint;
 #include <frame>
 #include <pencil>
 #include <lighting>
+#ifdef SLICED
+#include <strokes>
+in vec2 vStroke;
+#endif
 
 const vec3 ACCENT[6] = vec3[6](${ACCENTS.map(vec3).join(', ')});
 const float HATCHING[6] = float[6](${floats(HATCH)});
@@ -204,7 +222,6 @@ const float HATCHING[6] = float[6](${floats(HATCH)});
 const vec3 GLOW_FAINT = vec3(0.52, 0.72, 0.88);
 const vec3 GLOW_STRONG = vec3(0.96, 0.64, 0.27);
 
-${style?.head ?? ''}
 void gearSurf(int mat, int cls, vec3 p, inout Surf s) {
   vec3 accent = ACCENT[cls];
   if (mat == ${Mat.metal}) { s.albedo = mix(P_SLATE, accent, cls >= 2 ? 0.45 : 0.0); s.cover = cls >= 2 ? 0.42 : 0.22; }
@@ -264,6 +281,9 @@ void main() {
     gearSurf(vMat, vCls, vItem, s);
     vec3 N = normalize(vNormal);
     vec3 rdW = (vWorld - uCamPos) / dist;
+#ifdef SLICED
+    float strokeG = length(vec2(dFdx(vStroke.x), dFdy(vStroke.x)));
+#endif
     float shade = max(smoothstep(0.2, -0.45, N.y) * 0.85, (1.0 - vLook.z) * 0.75) * s.occ;
     float pool = lightPool(vWorld, N);
     float lift = max(s.glow, vLook.y);
@@ -337,8 +357,12 @@ export class GearPass {
   private readonly pixel = new Float32Array(1);
   private readonly time = new Float32Array(1);
 
+  /** Whether pieces on a humanoid and drops have the strokes that lie on the form (strokes.js): as the figures. */
+  private readonly strokes: Record<string, number>;
+
   constructor(gl: WebGL2RenderingContext) {
     this.gl = gl;
+    this.strokes = (gl as { formStrokes?: boolean }).formStrokes ? { SLICED: 1 } : {};
   }
 
   /**
@@ -346,14 +370,14 @@ export class GearPass {
    * for its first draw ahead of time (renderer.js warmNext, issue 168).
    */
   warm(): Program {
-    return (this.program ??= new Program(this.gl, 'gear', vertexShader(), fragmentShader()));
+    return (this.program ??= new Program(this.gl, 'gear', vertexShader(), fragmentShader(), this.strokes));
   }
 
   private readonly styles: (Program | undefined)[] = [];
 
   /** Worn gear on the figures `wear` is given style `id` (1 and up) for is drawn this way, by a program of its own. */
   useStyle(id: number, style: GearStyle): Program {
-    return (this.styles[id] ??= new Program(this.gl, `gear-${id}`, vertexShader(style), fragmentShader(style)));
+    return (this.styles[id] ??= new Program(this.gl, `gear-${id}`, vertexShader(style), fragmentShader(style), { SLICED: 1 }));
   }
 
   /** The id of an item's look, its mesh built on first use; -1 for an item this content does not have. */
@@ -515,7 +539,7 @@ export class GearPass {
   }
 
   private use(): Program {
-    this.program ??= new Program(this.gl, 'gear', vertexShader(), fragmentShader());
+    this.program ??= new Program(this.gl, 'gear', vertexShader(), fragmentShader(), this.strokes);
     return this.program.use();
   }
 

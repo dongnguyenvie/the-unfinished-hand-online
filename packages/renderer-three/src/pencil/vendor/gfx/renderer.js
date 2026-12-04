@@ -56,6 +56,8 @@ export class Renderer {
     this.canvas = canvas;
     const { gl } = createContext(canvas);
     this.gl = gl;
+    // brushwild-online: which pencil strokes the programs of this context are made with (gl.js Program, ../../strokes.js).
+    gl.formStrokes = !opts.classicStrokes;
     this.worldTex = new WorldTextures(gl, world);
     this.minimap = new Minimap(this.worldTex);
     // brushwild-online: the world is meshes (issue 338), where the reference raymarched it in one pass: the ground with the

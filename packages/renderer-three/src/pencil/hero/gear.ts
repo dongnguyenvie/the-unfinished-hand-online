@@ -4,7 +4,6 @@ import { Hold } from '../gear/forms';
 import type { GearStyle } from '../gear/pass';
 import type { HeroModel } from './model';
 import { heroSkeleton } from './pose';
-import { HERO_SLICES, HERO_STROKES } from './surface';
 
 type V3 = [number, number, number];
 interface Fit {
@@ -31,7 +30,7 @@ const vec = (v: Readonly<V3>): string => `vec3(${v.map((x) => x.toFixed(4)).join
 export function heroGear(m: HeroModel): GearStyle {
   const put = (f: Fit): string => `k = ${vec(f.scale)}; off = ${vec(f.at)};`;
   return {
-    skeleton: `${heroSkeleton(m)}${HERO_SLICES}out vec2 vStroke;`,
+    skeleton: `${heroSkeleton(m)}`,
     tip: `uTip * vec2(${FIT.held.scale[0].toFixed(2)}, ${FIT.held.scale[1].toFixed(2)})`,
     line: 'max(1.15 * pix, 0.012)',
     place: `
@@ -58,24 +57,20 @@ export function heroGear(m: HeroModel): GearStyle {
     else { ${put(FIT.feet)} boneAt(limb < 0.0 ? 13 : 14, turn, J, at); }
     p = turn * (q * k + off) + at;
     n = turn * normalize(n / k);
-    o = turn * normalize(o / k);
-    vec3 toEye = uCamPos - iPosScale.xyz - vec3(0.0, 0.8 * scale, 0.0);
-    float yc = cos(iPose.x), ys = sin(iPose.x);
-    vStroke = heroSlices(q, vec3(mat2(yc, -ys, ys, yc) * toEye.xz, toEye.y).xzy);`,
-    head: `in vec2 vStroke;${HERO_STROKES}`,
+    o = turn * normalize(o / k);`,
     lay: `
     float px = uPixel * dist / scale;
     vec2 st = vStroke;
-    float g = length(vec2(dFdx(st.x), dFdy(st.x)));
+    float g = strokeG;
     float flatly = max(smoothstep(0.55, 0.25, g / px), 0.92 * smoothstep(0.005, 0.013, px));
     g = clamp(g, 0.45 * px, 6.0 * px);
     vec2 lod = strokeLod(g);
     vec3 page = paperSheet(gl_FragCoord.xy);
-    col = layOn(page, pig, mix(heroLay(st, lod, cover, g, flatly), step(0.02, cover), s.solid));
+    col = layOn(page, pig, mix(formLay(st, lod, cover, flatly), step(0.02, cover), s.solid));
     vec3 dark = shadowPencil(pig);
     vec3 sun = normalize(vec3(uSunDir.x * 0.8, 1.0, uSunDir.z * 0.8));
     shade = max(shade, smoothstep(0.62, -0.5, dot(N, sun)) * 0.9 * (1.0 - lift) * (1.0 - 0.5 * pool)) * (1.0 - s.solid);
     col = shadeOn(col, dark, shade * mix(0.42, 0.6, flatly));
-    col = shadeOn(col, dark, heroHatch(st, lod, smoothstep(0.15, 0.9, shade) * 0.7, g) * 0.6 * (1.0 - flatly));`,
+    col = shadeOn(col, dark, formHatch(st, lod, smoothstep(0.15, 0.9, shade) * 0.7, g) * 0.6 * (1.0 - flatly));`,
   };
 }

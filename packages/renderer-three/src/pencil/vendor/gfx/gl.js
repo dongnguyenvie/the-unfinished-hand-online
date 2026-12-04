@@ -83,6 +83,8 @@ export class Program {
     this.gl = gl;
     this.name = name;
     const p = (this.handle = gl.createProgram());
+    // brushwild-online: the context's pencil strokes (../../strokes.js): one set of them is ever compiled on a page.
+    if (gl.formStrokes) defines = { FORM_STROKES: 1, ...defines };
     this.vsSource = assemble(vs, defines);
     this.fsSource = assemble(fs, defines);
     this.vs = shader(gl, gl.VERTEX_SHADER, this.vsSource);
