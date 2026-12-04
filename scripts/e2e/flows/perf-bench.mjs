@@ -14,7 +14,10 @@
 // share where the OS gives it (macOS `ioreg` with watts and clock, lib/power.mjs `HostSampler`; Windows `typeperf`,
 // `WinGpuSampler`), Chrome's CPU % (CDP, every OS), the render scale and the frame cap. Written to `bench.json` and
 // `bench.md` in the run folder (`--out <dir>`, default docs/playtest/runs/perf-bench).
-// Env: PERF_GRAPHICS (comma list of auto|high|medium|low, default `low,auto`), PERF_MS (default 60000),
+// Env: PERF_PIN=`<scale>:<ratio>` (such as `0.7:1.5`) holds Graphics auto at that internal scale and canvas pixel ratio
+// (`__debug.pinScale`), so that two builds draw the same pixels: left to adapt, each run settles its own, and GPU and
+// CPU figures of two such runs do not compare. The other settings are fixed already. PERF_GRAPHICS (comma list of
+// auto|high|medium|low, default `low,auto`), PERF_MS (default 60000),
 // PERF_SETTLE_MS (default 10000), PERF_ONLY (comma list of town|field|boss), PERF_DPR (device pixel ratio; default 2 on
 // macOS, 1 elsewhere), PERF_LABEL (a name for the run in bench.json, e.g. `main` or the branch), PERF_SHOTS=1 (a JPEG
 // of each scene), PERF_PROFILE=1 (a main-thread CPU profile of each window, lib/profile.mjs: `<graphics>-<scene>
@@ -69,6 +72,10 @@ const NO_GPU_TIMER = process.env.PERF_NO_GPU_TIMER === '1';
  * Graphics setting's boss scene.
  */
 const BOSS_CROWD = process.env.PERF_BOSS_CROWD === '1';
+/** Graphics auto held at `[scale, ratio]` (`PERF_PIN=0.7:1.5`), or null. */
+const PIN = process.env.PERF_PIN ? process.env.PERF_PIN.split(':').map(Number) : null;
+if (PIN && !(PIN.length === 2 && PIN.every((v) => v > 0)))
+  throw new Error('PERF_PIN is <scale>:<ratio>, such as 0.7:1.5');
 /** Figures added in town. */
 const CROWD = 20;
 /** The spill basin's fight: the boss, elites and normals kept up. */
@@ -162,6 +169,7 @@ export default {
       browser: '',
       gl: '',
       screen: SCREEN,
+      ...(PIN ? { pin: { scale: PIN[0], ratio: PIN[1] } } : {}),
       ms: MS,
       settleMs: SETTLE_MS,
       web: c.stack.webMode(),
@@ -193,6 +201,9 @@ export default {
 
     /** One scene's window: `busy` runs in a loop during it. */
     const measure = async (graphics, scene, busy) => {
+      // Again for each scene: a zone entered anew may have set the Graphics setting's own sizes.
+      const pin = graphics === 'auto' ? PIN : null;
+      if (pin) await a.dbg((d, [s, ratio]) => d.pinScale(s, 'high', ratio), pin);
       await c.sleep(SETTLE_MS);
       const run = { on: !!busy };
       const loop = busy
@@ -269,6 +280,9 @@ export default {
         ...(allocated ? { allocMB: allocated.totalMB, allocTop: allocated.top } : {}),
       };
       if (view.graphics !== graphics) warnings.push(`${graphics}/${scene}: the page reports Graphics ${view.graphics}`);
+      if (pin && (Math.abs(view.scale - pin[0]) > 0.001 || Math.abs(view.dpr - pin[1]) > 0.001)) {
+        warnings.push(`${graphics}/${scene}: pinned at ${pin.join(':')}, drawn at ${view.scale}:${view.dpr}`);
+      }
       if (cap === 30) warnings.push(`${graphics}/${scene}: the page drew at the quiet 30 (window without focus?)`);
       (out.runs[graphics] ??= {})[scene] = m;
       return (
@@ -396,7 +410,8 @@ export default {
       `${out.date}, \`${commit}\`${out.dirty ? ' (with local changes)' : ''} on ${out.branch}. ` +
         `${out.machine.model || out.machine.platform}, ${out.machine.cpu}, ${out.machine.memGB} GB, ${out.machine.os}; ` +
         `${out.browser}, ${out.gl}; ${SCREEN.width} x ${SCREEN.height} at ratio ${DPR}; ${MS / 1000} s a scene ` +
-        `after ${SETTLE_MS / 1000} s to settle; web ${out.web}.`,
+        `after ${SETTLE_MS / 1000} s to settle; web ${out.web}` +
+        `${PIN ? `; Graphics auto pinned at scale ${PIN[0]}, canvas ratio ${PIN[1]}` : ''}.`,
       '',
       'fps p5: the 5th percentile of the frames drawn in each second. ft: the time between two frames drawn (ms).',
       '',
