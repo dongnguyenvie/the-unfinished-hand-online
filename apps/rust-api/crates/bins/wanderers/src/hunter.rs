@@ -17,9 +17,6 @@ use crate::director::Shared;
 use crate::pool::Kind;
 use crate::rng::Rng;
 
-/// A calm Scraper looks for somebody to hunt this often.
-const LOOK_MIN_US: u64 = 120_000_000;
-const LOOK_MAX_US: u64 = 300_000_000;
 /// The sim takes a target within 40 m; a little less, as both move.
 const HUNT_RANGE: f32 = 38.0;
 /// The sim takes a target above this share of life; a Scraper under it does not look either.
@@ -207,6 +204,8 @@ pub struct Hunter {
     refused: [(u16, u8, u64); REFUSED],
     refused_next: usize,
     next_look_us: u64,
+    /// The shortest and longest wait between two looks (µs).
+    look_us: (u64, u64),
     /// A fight the sim ended left the pursuit on: to be ended.
     release: bool,
     /// Name hashes of the players fought, the latest first; 0: none.
@@ -215,13 +214,18 @@ pub struct Hunter {
 }
 
 impl Hunter {
-    pub fn new(now: u64, rng: &mut Rng) -> Self {
+    /// A calm Scraper looks for somebody to hunt every `look_s` seconds on average, 4/7 to 10/7
+    /// of it.
+    pub fn new(look_s: u64, now: u64, rng: &mut Rng) -> Self {
+        let mean = look_s.saturating_mul(1_000_000);
+        let look_us = (mean.saturating_mul(4) / 7, mean.saturating_mul(10) / 7);
         Self {
+            look_us,
             fight: None,
             asked: None,
             refused: [(NOBODY, 0, 0); REFUSED],
             refused_next: 0,
-            next_look_us: now + rng.between(LOOK_MIN_US, LOOK_MAX_US),
+            next_look_us: now + rng.between(look_us.0, look_us.1),
             release: false,
             fought: [0; REMEMBERED],
             taunts: Taunts::default(),
@@ -353,7 +357,7 @@ impl Hunter {
         if self.fight.is_some() || now < self.next_look_us {
             return None;
         }
-        self.next_look_us = now + rng.between(LOOK_MIN_US, LOOK_MAX_US);
+        self.next_look_us = now + rng.between(self.look_us.0, self.look_us.1);
         if health < HUNT_HEALTH {
             return None;
         }
@@ -688,10 +692,14 @@ mod tests {
 
     const S: u64 = 1_000_000;
     const FOE: u16 = 7;
+    /// The default `SCRAPERS_LOOK_S` and its shortest and longest wait.
+    const LOOK_S: u64 = 210;
+    const LOOK_MIN_US: u64 = 120 * S;
+    const LOOK_MAX_US: u64 = 300 * S;
 
     fn hunter() -> (Hunter, Rng) {
         let mut rng = Rng::new(11);
-        (Hunter::new(0, &mut rng), rng)
+        (Hunter::new(LOOK_S, 0, &mut rng), rng)
     }
 
     fn avatar(id: u16, level: u8) -> Avatar {
@@ -874,7 +882,7 @@ mod tests {
         let mut runs = 0;
         for seed in 0..1000 {
             let mut rng = Rng::new(seed);
-            let mut h = Hunter::new(0, &mut rng);
+            let mut h = Hunter::new(LOOK_S, 0, &mut rng);
             h.on_hunt(hunt_code::PROVOKED, FOE, None, false, 0);
             let low = Sight {
                 health: 0.19,

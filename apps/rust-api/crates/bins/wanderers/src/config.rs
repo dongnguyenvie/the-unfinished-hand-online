@@ -9,6 +9,10 @@ use crate::cast::{SCRAPER_FIRST_SLOT, SLOT_END};
 /// The API's key check wants at least this many characters (`rb_kernel_config` validate).
 const KEY_MIN: usize = 32;
 
+/// The default of `SCRAPERS_LOOK_S`, and the most it may be (a day).
+const LOOK_S: u64 = 210;
+const LOOK_S_MAX: u64 = 86_400;
+
 /// The Scrapers' account slots: the most of them at once.
 const SCRAPER_SLOTS: u32 = (SLOT_END - SCRAPER_FIRST_SLOT) as u32;
 
@@ -53,6 +57,9 @@ pub struct Config {
     pub scrapers_max: u32,
     /// `SCRAPERS_PER_ZONE`: in a zone of theirs with a player.
     pub scrapers_per_zone: u32,
+    /// `SCRAPERS_LOOK_S`: the mean seconds between a calm Scraper's looks for somebody to hunt,
+    /// each wait 4/7 to 10/7 of it (the default 210: 2 to 5 minutes).
+    pub scrapers_look_s: u64,
     /// `SCRAPERS_POOL_PATH`: their names and lines (`scrapers.json` beside the wanderers').
     pub scrapers_pool_path: PathBuf,
 }
@@ -118,12 +125,16 @@ impl Config {
             scrapers_enabled: flag(&var, "SCRAPERS_ENABLED", true)?,
             scrapers_max: num(&var, "SCRAPERS_MAX", SCRAPER_SLOTS)?,
             scrapers_per_zone: num(&var, "SCRAPERS_PER_ZONE", 4)?,
+            scrapers_look_s: num(&var, "SCRAPERS_LOOK_S", LOOK_S)?,
             scrapers_pool_path,
         };
         if c.scrapers_max > SCRAPER_SLOTS {
             return Err(format!(
                 "SCRAPERS_MAX: at most {SCRAPER_SLOTS} (account slots {SCRAPER_FIRST_SLOT} up)"
             ));
+        }
+        if !(1..=LOOK_S_MAX).contains(&c.scrapers_look_s) {
+            return Err(format!("SCRAPERS_LOOK_S: 1 to {LOOK_S_MAX}"));
         }
         if c.max > u32::from(SLOT_END) {
             return Err("WANDERERS_MAX: at most 512 (the account slots)".to_owned());
@@ -196,6 +207,17 @@ mod tests {
         assert!(c.not_ready().is_none() && c.scrapers_not_ready().is_some());
         let c = config(&[]).unwrap_or_else(|e| panic!("{e}"));
         assert!(c.scrapers_not_ready().is_some());
+    }
+
+    #[test]
+    fn the_scrapers_look_for_prey_this_often() {
+        let c = config(&[]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.scrapers_look_s, 210);
+        let c = config(&[("SCRAPERS_LOOK_S", "12")]).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(c.scrapers_look_s, 12);
+        assert!(config(&[("SCRAPERS_LOOK_S", "0")]).is_err());
+        assert!(config(&[("SCRAPERS_LOOK_S", "86401")]).is_err());
+        assert!(config(&[("SCRAPERS_LOOK_S", "soon")]).is_err());
     }
 
     #[test]

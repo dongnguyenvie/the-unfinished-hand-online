@@ -31,8 +31,9 @@ const CAMP_AREA: &str = "scraper_camp";
 pub enum Behaviour {
     /// A plain wanderer: greets, answers, says a line now and then.
     Quiet,
-    /// A Scraper: hunts players and taunts them ([`crate::hunter`]).
-    Hunter,
+    /// A Scraper: hunts players and taunts them ([`crate::hunter`]), looking for one every
+    /// `look_s` seconds on average.
+    Hunter { look_s: u64 },
 }
 
 /// A place one of a cast keeps to.
@@ -94,7 +95,9 @@ impl Cast {
     pub fn scrapers(cfg: &Config, pool: Pool, content: &Content) -> Self {
         Self {
             name: "scraper",
-            behaviour: Behaviour::Hunter,
+            behaviour: Behaviour::Hunter {
+                look_s: cfg.scrapers_look_s,
+            },
             first_slot: SCRAPER_FIRST_SLOT,
             max: cfg.scrapers_max,
             // One number: a zone with a player wants that many.

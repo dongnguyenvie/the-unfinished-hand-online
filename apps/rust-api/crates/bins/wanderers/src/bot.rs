@@ -230,7 +230,7 @@ impl Mind {
         let next_spot_us = now + rng.around(SPOT_EVERY_US);
         let hunter = match behaviour {
             Behaviour::Quiet => None,
-            Behaviour::Hunter => Some(Hunter::new(now, &mut rng)),
+            Behaviour::Hunter { look_s } => Some(Hunter::new(look_s, now, &mut rng)),
         };
         Self {
             rng,
@@ -530,7 +530,7 @@ async fn prepare(
         level,
         zone: &target.zone_key,
         at,
-        scraper: cast.behaviour == Behaviour::Hunter,
+        scraper: matches!(cast.behaviour, Behaviour::Hunter { .. }),
     };
     // A save of the last session may still be on its way (409 while the presence clears).
     let mut tries = 0;
