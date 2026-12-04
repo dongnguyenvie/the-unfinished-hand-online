@@ -6846,8 +6846,8 @@ body.touch .scrim > .panel .mmo-install-done {
 }
 
 /* Upright sheets (client.md §9.5 "Upright", "Sheets"): a sheet is the phone's width, so what sits side by side held
-   sideways stacks here. The skill tree: a compact header (the title and ✕ on the first row, the two tabs as one
-   segmented row with the points as a small badge on the second), the tree on top at the full width in a tighter grid,
+   sideways stacks here. The skill tree: a compact header (the title and ✕ on the first row, the tabs as one
+   segmented row with the points as a small badge on the second, or beside the title where there are three tabs), the tree on top at the full width in a tighter grid,
    and the chosen node's card under it (at most 46 % of the sheet, scrolling on its own, the tree always in view), its
    two buttons on one line and the four bar slots as small buttons with the slot's skill icon. */
 @media (orientation: portrait) {
@@ -6914,6 +6914,27 @@ body.touch .scrim > .panel .mmo-install-done {
     white-space: nowrap;
     font-size: 14px;
     padding-inline: 8px;
+  }
+  /* A class with branches has a third tab, which leaves the points no room beside the tabs: they go up beside the
+     title, and the tabs and the Sage's buttons share the second row. */
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) h2 {
+    grid-column: 1;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) [data-testid='skill-points'] {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) .tabs {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  body.touch.upright .skilltree > header:has(.tab:nth-child(3)) .btn.small {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
   body.touch.upright .skilltree .tree-layout {
     display: flex;

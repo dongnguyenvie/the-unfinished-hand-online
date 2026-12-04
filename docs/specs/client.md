@@ -1740,7 +1740,8 @@ change.
     what the skill does, costs and waits, and every learned skill as a button that puts it in the slot (the server
     swaps the two slots when the skill is on the bar already).
   - **Skill tree upright.** Its header is two compact rows: the title (whole, never cut) and ✕, then the two tabs as
-    one segmented row with the unspent points as a small badge (and the sage's refund button). The tree fills the
+    one segmented row with the unspent points as a small badge (and the sage's refund button). A class with branches
+    has three tabs, so its badge sits beside the title on the first row instead, whole on a 375 px phone. The tree fills the
     width on top in a tighter grid (56 px skills, 44 px upgrades, passives and keys); the chosen node's card sits under
     it, at most 46 % of the sheet and scrolling on its own: the name with its kind and rank on one line, the two
     buttons on one line, and the six bar slots as two rows of three small buttons showing the slot's skill icon and name.
