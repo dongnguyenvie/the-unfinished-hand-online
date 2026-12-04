@@ -397,8 +397,10 @@ to `.local/class-videos/` of the **main** checkout (`CLASS_VIDEO_DIR` for anothe
 - **Each class plays in its own lands** (the scenes' `zone`; the Warden's is Hearthmere), so the videos do not look
   alike. The kit travels to a part's `field` before it pins the hour and the graphics, because another zone forgets both.
   A change of zone also sends away what a class has left standing (the Sketch-Guard's soldiers).
-- **A scene must not depend on a damage number:** `k.far` brings fresh foes in before a beat that needs some, and
-  `k.must` presses a skill again until its cooldown runs.
+- **A scene must not depend on a damage number:** `k.far` brings fresh foes in before a beat that needs some,
+  `k.standing` replaces a foe that fell too soon, and `k.must` presses a skill again until its cooldown runs.
+- **Companions** are monsters to the page: the kit never aims at them. `k.sketch` draws them and `k.stance` fans them
+  out or calls them in, whatever the last take left. Foes stay on the field between takes of one session.
 - **A party** (`k.company`, `k.gather`, `k.fight`) is played by more heroes in a second, plain browser. Each wears a hood:
   with a bare head, the renderer draws their class's headwear on the recorded hero's head as well.
 - **The picture** is recorded at 1920x900 from a headless Chrome window of its own scale (a screencast of an emulated

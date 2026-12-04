@@ -5,17 +5,8 @@ const HOLLOW = [2, 1];
 
 /** The weakest gear: a foe has to live long enough for a branch to show itself. */
 const WEAK = { ilvl: 1, rarity: 0 };
-
-/**
- * `foe` while it stands, else a fresh elite put down `dx`, `dz` from the hero: a part must not hang on how hard the
- * blows fall.
- */
-const standing = async (k, foe, dx, dz) => {
-  if (foe && (await k.seen(foe))) return foe;
-  await k.far([['gilt_warden', dx, dz, { rank: 1 }]], await k.p.probe());
-  await k.sleep(500);
-  return (await k.near(9)).find((m) => m.key === 'gilt_warden') ?? null;
-};
+/** A foe that lasts: the hound and the beast fell a common one in two bites. */
+const ELITE = { rank: 1 };
 
 /** The Pack: a mastiff and two finches fanned out over foes that stand well apart, then closed on one of them. */
 const pack = {
@@ -134,7 +125,7 @@ const beast = {
     await k.shoot(null, 'sketch_mastiff');
     await k.sleep(900);
     for (let i = 0; i < 6; i++) {
-      foe = await standing(k, foe, 3, 0);
+      foe = await k.standing(foe, 'gilt_warden', 3, 0, ELITE);
       await k.shoot(foe, 'lash');
       // Once, the word a Tandem blow writes is held to be read.
       if (i === 2) {
@@ -197,7 +188,7 @@ const lash = {
     // The foe on the line, or a fresh one hooked in its place.
     const leash = async () => {
       if (held && (await k.seen(held))) return;
-      held = await standing(k, null, 3, -0.5);
+      held = await k.standing(null, 'gilt_warden', 3, -0.5, ELITE);
       await k.shoot(held, 'lash');
       await k.sleep(500);
       await k.shoot(held, 'the_lead');

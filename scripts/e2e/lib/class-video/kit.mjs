@@ -153,8 +153,8 @@ export function sceneKit(c, p, rec, { cls }) {
       await p.skipCutscene(4000);
       await sleep(800);
     },
-    /** Takes back every rank of `from` and puts the points into `to`: at the sage in town, as the game has it. */
-    async swap(from, to) {
+    /** In town before the sage, who takes ranks back. */
+    async sage() {
       await k.travel();
       await c.debug.op(p.id, 'teleport', { x: 0, z: 0 });
       const sage = await untilTrue('the sage in view', async () =>
@@ -164,17 +164,27 @@ export function sceneKit(c, p, rec, { cls }) {
       await sleep(1500);
       await p.talk('alder');
       await untilTrue('the sage to listen', () => stores(p, (s) => s.economy.sage.value), { everyMs: 200 });
-      const had = node(from);
-      for (const n of [had + 3, had + 2, had + 1, had, had, had, had, had]) {
+    },
+    /** Takes the tree nodes `back` back, one rank each, then learns those of `put`, in order. */
+    async respend(back, put) {
+      await k.sage();
+      for (const n of back) {
         await p.dbg((d, x) => d.stores().economy.refundSkill(x), n);
         await sleep(150);
       }
-      for (let i = 0; i < 5; i++) {
-        await p.dbg((d, x) => d.stores().economy.learnSkill(x), node(to));
+      for (const n of put) {
+        await p.dbg((d, x) => d.stores().economy.learnSkill(x), n);
         await sleep(150);
       }
       await p.openPanel(false);
     },
+    /** Takes back every rank of `from` and puts the points into `to`. */
+    async swap(from, to) {
+      const had = node(from);
+      await k.respend([had + 3, had + 2, had + 1, had, had, had, had, had], Array(5).fill(node(to)));
+    },
+    /** One rank of `to` for the point in a fork of `from` (the third node after it): a skill the build has no room for. */
+    spare: (from, to) => k.respend([node(from) + 3], [node(to)]),
     /** One skill onto one slot of the bar (a class with more skills in its captions than the bar holds). */
     put: (slot, key) => p.dbg((d, [s, id]) => d.stores().economy.setBar(s, id), [slot, row(key)]),
     async bar(keys) {
@@ -321,6 +331,33 @@ export function sceneKit(c, p, rec, { cls }) {
         await sleep(25);
       }
       return false;
+    },
+    /**
+     * `foe` while it stands, else a fresh `monster` put down `dx`, `dz` from the hero: a part must not hang on how hard
+     * the blows fall.
+     */
+    async standing(foe, monster, dx, dz, fields = {}) {
+      if (foe && (await k.seen(foe))) return foe;
+      await k.far([[monster, dx, dz, fields]], await p.probe());
+      await sleep(500);
+      return (await k.near(9)).find((m) => m.key === monster) ?? null;
+    },
+    /** Waits until `foe` shows an Opening (the Needle's mustard mark), at most `ms`; whether it did. */
+    async opened(foe, ms = 4000) {
+      const until = Date.now() + ms;
+      while (foe && Date.now() < until) {
+        if ((await p.probe()).openings?.includes(foe.slot)) return true;
+        await sleep(40);
+      }
+      return false;
+    },
+    /** Runs by the keys, `[[key, ms], ...]` in turn. Not awaited at once, so that the hero casts on the run. */
+    async legs(list) {
+      for (const [key, ms] of list) {
+        await p.page.keyboard.down(key);
+        await sleep(ms);
+        await p.page.keyboard.up(key);
+      }
     },
     until: (what, fn, timeoutMs = 8000) => untilTrue(what, fn, { timeoutMs, everyMs: 80 }),
     resource: async () => (await p.snap()).hud.mana,
