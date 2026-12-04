@@ -159,6 +159,7 @@ pub(super) fn reset(w: &mut ZoneWorld, a: usize) {
 
 /// Avatar `a` fell: the order is over, and the pack comes back whole.
 pub(super) fn owner_fell(w: &mut ZoneWorld, a: usize) {
+    tell_stance(w, a, Stance::Free);
     let s = squad_mut(w, a);
     s.stance = Stance::Free;
     s.life = 1.0;
@@ -252,16 +253,22 @@ pub(super) fn hash(h: &mut StateHasher, w: &ZoneWorld, a: usize) {
 // ---------------------------------------------------------------------------------------------
 // The pack fanned out and closed in
 
+/// Tells of avatar `a`'s pack taking `stance`, if that is a change.
+fn tell_stance(w: &mut ZoneWorld, a: usize, stance: Stance) {
+    if squad(w, a).stance == stance {
+        return;
+    }
+    let mv = w.avatars.mv[a];
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::PackSign, a as u16, NONE)
+            .at(mv.x, mv.z)
+            .value(pack_sign::STANCE | (stance as u32) << 8),
+    );
+}
+
 /// Gives avatar `a`'s pack `stance`: every companion looks for its foe again.
 fn go(w: &mut ZoneWorld, a: usize, stance: Stance) {
-    if squad(w, a).stance != stance {
-        let mv = w.avatars.mv[a];
-        w.events.push(
-            ZoneEvent::new(ZoneEventKind::PackSign, a as u16, NONE)
-                .at(mv.x, mv.z)
-                .value(pack_sign::STANCE | (stance as u32) << 8),
-        );
-    }
+    tell_stance(w, a, stance);
     let s = squad_mut(w, a);
     s.stance = stance;
     s.quarry = None;
@@ -658,6 +665,7 @@ fn pool_falls(w: &mut ZoneWorld, a: usize, seconds: f32) {
 /// Nothing is drawn for `seconds` past the corpse, and what is drawn then is whole.
 fn away(w: &mut ZoneWorld, a: usize, seconds: f32) {
     let ticks = (skills::ticks(w, seconds + CORPSE_TIME) as u32).max(1);
+    tell_stance(w, a, Stance::Free);
     let s = squad_mut(w, a);
     s.gone = ticks;
     s.life = 1.0;
