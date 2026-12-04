@@ -1,5 +1,27 @@
 # Decisions
 
+## Class branches, the final balance (2026-12-04)
+
+Part of issue 403. The numbers, tables and what stays outside them are in [balance.md](content/balance.md).
+
+- **Two small sim changes, because no number could do it** (content format 47). Against monsters the band held within
+  0.09, but between players some branches killed in 1.0 s, one lost every fight and two Wind-Bows never finished. Every
+  number that reached a player's damage reached a monster's too (`pvp.json` scales only ticks, payouts and companions),
+  and a coefficient cut of the size needed would have taken whole branches out of the band.
+- **A branch has two shares against players:** `pvp.dealt` and `pvp.taken` of `branches.json`. `dealt` is taken before
+  the cap on one blow, `taken` after it (so it still counts against a branch hit by capped blows) and is at most 1, so
+  that the cap stays a promise. A hero without a main branch has neither.
+- **A player's missile reaches a player 2 paces wider** (`pvp.json` `reach`). A cast at a player is a point: the client
+  sends where the target stands, the server aims once, and nobody can lead, so two people circling miss each other as
+  the bots did. A wider arrow for the Wind-Bow alone was tried as a content number: it moved its pack against monsters
+  out of the band at every width that finished the fight. The near miss lands where the missile passes nearest, so it
+  takes nothing from a companion or a monster in front. **The arrow is drawn as before:** it can be seen to pass beside
+  a player who is hurt by it. Leading the target in the sim and the client's drawing would look better and is not built.
+- **Chain Lightning still meets monsters only.** It is the Storm-Nib's weakness between players; making it jump to
+  players is a behaviour, not a number. The branch's shares make up for part of it.
+- **Beginners:** no class's starting two skills got slower than on `main`. Some skills a branch lends before level 15
+  are slower than their old selves, the Strider's Shadow Fang by half; they were rebuilt with the branches and are left.
+
 ## Class branches, the Tamer's effects (2026-12-04)
 
 Part of issue 403 ([skill-effects.md §4.12](content/skill-effects.md#412-the-tamers-branches)).
@@ -13,6 +35,7 @@ Part of issue 403 ([skill-effects.md §4.12](content/skill-effects.md#412-the-ta
 - **The Pointed mark, the Tandem blow and an enemy's ring are one layer for all three**, in the branch's colour: they mean
   the same whoever draws them.
 - **Back to Back's half rings stand on the far side of each end.** Facing each other they lay under the great beast's body.
+
 ## Class branches, the Emberwright as the player sees it (2026-12-04)
 
 Part of issue 403: the effects, icons and sounds of the Kiln, Frost-Ink and the Storm-Nib

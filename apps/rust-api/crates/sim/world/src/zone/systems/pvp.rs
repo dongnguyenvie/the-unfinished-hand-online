@@ -7,6 +7,7 @@
 //! this module is the only other writer.
 
 use crate::zone::systems::economy::{self, GoldReason};
+use rb_sim_content::combat::BranchPvp;
 use rb_sim_content::common::{Element, NpcRole, PvpPolicy, SkillTag};
 use rb_sim_content::world::AreaKind;
 use rb_sim_math::{len2, sqrt};
@@ -695,6 +696,17 @@ pub(crate) fn hit_avatar(
     )
 }
 
+/// What the main branch of avatar `a` does in a fight with players (`pvp` of `branches.json`),
+/// nothing without one. Monsters never see it.
+#[inline]
+pub(crate) fn tuning(w: &ZoneWorld, a: usize) -> BranchPvp {
+    w.avatars.sheet[a]
+        .branches
+        .main
+        .and_then(|b| w.db.branches.get(b.index()))
+        .map_or_else(BranchPvp::default, |d| d.pvp)
+}
+
 /// [`hit_avatar`] of a blow that deals `most` at most (`riders::blow_max`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hit_avatar_up_to(
@@ -749,7 +761,7 @@ pub(crate) fn hit_avatar_up_to(
         let spec = HitSpec {
             crit_bonus,
             more,
-            ..HitSpec::new(base, element, tags, true)
+            ..HitSpec::new(base * tuning(w, a).dealt, element, tags, true)
         };
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
@@ -789,6 +801,11 @@ pub(crate) fn land(
     } else {
         amount
     };
+    // What `b`'s branch takes of it, after the cap on a blow.
+    let taken = tuning(w, b).taken;
+    if amount > 0 && taken < 1.0 {
+        amount = ((amount as f32 * taken).round() as u32).max(1);
+    }
     // A duel stops at 1 life: a blow that would take the rest ends it (life may be fractional,
     // so `hp <= 1` alone can miss the end).
     let mut finished = false;
@@ -849,7 +866,7 @@ pub(crate) fn pet_hit_avatar(
             is_player: true,
             distance,
         };
-        let spec = HitSpec::new(base, element, &minions::TAGS, true);
+        let spec = HitSpec::new(base * tuning(w, a).dealt, element, &minions::TAGS, true);
         resolve_hit(w.db, &att, &dv, &spec, &mut w.rng_combat)
     };
     if res.dodged {

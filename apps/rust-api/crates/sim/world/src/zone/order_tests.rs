@@ -225,6 +225,7 @@ fn content(branched: bool) -> ContentDb {
                 } else {
                     Vec::new()
                 },
+                pvp: Default::default(),
             };
         }
         new.branches = Table::new(branches);
