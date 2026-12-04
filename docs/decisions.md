@@ -3,26 +3,27 @@
 ## The new strokes are on every figure (2026-12-05)
 
 The owner asked whether the new hero's pencil strokes are faster than the old ones, and if so to have them everywhere. They
-are, on figures, by a quarter to a half of the pass that draws them ([performance](performance.md#the-new-strokes-against-the-old-2026-12-05)),
-so townsfolk, classic heroes, monsters, bosses, pets, drops, worn gear and the raymarched figures have them now. Drawing
-only: no wire, sim, content or server change.
+are: the pass that draws the figures takes 27 to 60 % less time where figures are meshes
+([performance](performance.md#the-new-strokes-against-the-old-2026-12-05)). So townsfolk, classic heroes, monsters, bosses,
+pets, drops, worn gear and the raymarched figures have them now. Drawing only: no wire, sim, content or server change.
 
-- **One set of strokes** (`pencil/strokes.js`): `formLay` (the colour) and `formHatch` (the shade), taken out of
-  `hero/surface.ts`, whose picture is as it was. `formColour` puts them on a figure that has the reference's light.
-  Palette, paper, light and outlines are as they were.
+- **The cheapest of eight variants that looks like the hero** (`pencil/strokes.js`): the colour (`formLay`) and the hatching
+  (`formHatch`) share one wander and one pressure of the hand, and the paper's grain is one noise, not two. That is three
+  reads where the hero had nine, from the low pencil's noise texture (now made in every quality). The hero has it too and
+  looks the same. Mending `pencilLay` by asking the neighbouring strokes is **slower** than the old strokes; its soft lay
+  alone is hardly faster on Windows and is not the hero's look.
+- **Raymarched figures work the same three noises out from hashes** (`STROKES_HASHED`): in that long shader the texture took
+  the whole gain away on Metal, which is what iPhones have.
 - **They lie on the figure.** They are slices of it by slanted planes. A mesh is cut at rest, so the strokes stay on the
   cloth as it moves; the creatures' meshes got an attribute for it (`aRest`, 8 bytes a vertex, made at load). A raymarched
-  figure has no rest, so it is cut as it stands: a limb that swings passes through its strokes, one drawing at a time.
-- **The world: what is laid hard, and no more.** Walls, stones, posts and trunks have the new lay, on the sheet as before:
-  that is where the world's stripes were. The ground, the trees' crowns and the sky keep the old strokes to the pixel. With
-  the new ones a meadow went flat: its grain and cross-hatching are the look of the game. Also tried and dropped: the new
-  strokes for the ground's shade alone (the same, milder), its soft lay alone (gritty), and `pencilLay` mended by asking the
-  two neighbours (4 % slower on Graphics Low, and the props stayed busy). So the cast shadows on the ground still show
-  some of the old hatching's stripes, at half strength.
+  figure has no rest, so it is cut as it stands.
+- **The world: only what is laid hard** (walls, stones, posts, trunks), where the world's stripes were, because it was free
+  on both machines. The ground, the trees' crowns and the sky keep the old strokes to the pixel: with the new ones a meadow
+  went flat, and its grain is most of the game's look. So the shadows on the ground still show some of the old stripes.
 - **Hero style "Classic" gives the old strokes back, for everything, after a reload.** The hero changes at once, as before;
-  the strokes are a define (`FORM_STROKES`, `PencilViewOptions.classicStrokes`) put into every program of the page, so
-  there is never a second set of programs. Switching live would compile them all again in play. Where the setting is not
-  shown (iPhones and iPads) the new strokes are on; `?hero=old` asks for the old ones there too.
+  the strokes are a define in every program of the page (`FORM_STROKES`, `PencilViewOptions.classicStrokes`), so there is
+  never a second set of programs. Where the setting is not shown (iPhones and iPads) the new strokes are on, unless the
+  link has `?hero=old`.
 - **Known differences.** Figures are calmer and their colours fuller than under the stripes, which let half the paper
   through. Ink lines that the stripes hid show now (the folds in a townsman's hair). The strokes are laid again at each 45°
   of a turn, as the hero's.

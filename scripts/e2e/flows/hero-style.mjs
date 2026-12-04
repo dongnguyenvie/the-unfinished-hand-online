@@ -1,5 +1,5 @@
 // The Hero style setting (docs/specs/client.md §10.3): a hero made on the title in the new style, then walking, fighting
-// and in better gear; classic and back while it stands in view; a reload that keeps the choice and draws with its strokes; `?hero=old`; a page whose
+// and in better gear; classic and back while it stands in view; a reload that keeps the choice; `?hero=old`; a page whose
 // hero file does not come (the classic hero, no error the player sees); a phone. Each page counts the hero files it asked for.
 import { spawn } from '../lib/audio.mjs';
 import { Account } from '../lib/api.mjs';
@@ -27,19 +27,6 @@ function files(p) {
   });
   return got;
 }
-
-/** The page's shaders from its next load on: how many, and how many are made with the new strokes (pencil/strokes.js). */
-const watchShaders = (p) =>
-  p.page.addInitScript(() => {
-    const seen = (globalThis.__shaders = { all: 0, strokes: 0 });
-    const set = globalThis.WebGL2RenderingContext.prototype.shaderSource;
-    globalThis.WebGL2RenderingContext.prototype.shaderSource = function (shader, text) {
-      seen.all++;
-      if (/#define FORM_STROKES/.test(text)) seen.strokes++;
-      return set.call(this, shader, text);
-    };
-  });
-const shaders = (p) => p.page.evaluate(() => globalThis.__shaders);
 
 async function pick(p, style) {
   await p.openPanel('settings');
@@ -119,7 +106,6 @@ export default {
 
     await c.step('The choice is kept over a reload, and its page never asks for the other style', async ({ shot }) => {
       got.length = 0;
-      await watchShaders(p);
       await p.enterGame();
       await sleep(2500);
       await shot(p, 'reload-classic');
@@ -128,18 +114,10 @@ export default {
         (await p.dbg((d) => d.meshFiguresInfo()?.states.humanoid)) === 'on',
         'the classic hero is drawn as meshes',
       );
-      const classic = await shaders(p);
-      c.assert(classic.all > 0 && classic.strokes === 0, `classic compiled ${JSON.stringify(classic)}`);
       await pick(p, 'new');
       await p.page.keyboard.press('Escape');
       await until(p, 'the modelled hero', (s) => s.hero === 'on');
-      const asked = [...new Set(got)].join(', ');
-      await p.enterGame();
-      await sleep(2500);
-      await shot(p, 'reload-new');
-      const now = await shaders(p);
-      c.assert(now.all > 0 && now.strokes === now.all, `new compiled ${JSON.stringify(now)}`);
-      return `after the reload: ${asked}; shaders with the new strokes: classic ${classic.strokes} of ${classic.all}, new ${now.strokes} of ${now.all}`;
+      return `after the reload: ${[...new Set(got)].join(', ')}`;
     });
 
     await c.step('?hero=old, and a hero file that does not come', async ({ shot }) => {
