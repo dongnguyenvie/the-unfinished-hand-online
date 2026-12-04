@@ -79,6 +79,9 @@ function applyTouchSettings(): void {
   const on = touchMode.peek();
   document.body.classList.toggle('hud-compact', on && s.compactHud);
   document.body.classList.toggle('no-frame', on && s.hideFrame);
+  document.body.classList.toggle('skill-count-3', on && s.skillButtons === 3);
+  document.body.classList.toggle('skill-count-4', on && s.skillButtons === 4);
+  document.body.classList.toggle('skill-count-5', on && s.skillButtons === 5);
 }
 
 export function setTouchSettings(next: TouchSettings): void {

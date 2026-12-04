@@ -462,17 +462,20 @@ export const en = {
       tracked: 'The quest each hero is tracking.',
       muted: 'The players each hero has muted.',
       mended: 'A story choice of each hero, so it reads the same later.',
+      respecHint: 'That a hero has been told once that free point resets at a Sage are about to end.',
       menuHint: 'That you have been shown how to open a player’s menu.',
       install:
         'That you have closed the guide to adding the game to your Home Screen, or installed the game, on this device.',
       touch:
-        'The phone layout and camera view you chose on this device (compact HUD, hidden hero frame, camera view and zoom). Never sent to your account.',
+        'The phone layout and camera view you chose on this device (compact HUD, hidden hero frame, skill button count, big button, camera view and zoom). Never sent to your account.',
       camera: 'The camera view and zoom you chose with a mouse on this device. Never sent to your account.',
       loot: 'Which names of items on the ground you chose to show on this device, whether they hide by themselves after a drop, and whether gear for your class is marked. Never sent to your account.',
       chat: 'The chat channel you last wrote in, and whether the phone’s chat preview is folded, on this device.',
       perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',
       gfxWarmed:
         'On Windows, that this browser has prepared the game’s graphics once, so the loading screen stops saying so.',
+      meshFigures:
+        'Whether this device draws characters and creatures as baked 3D meshes when switched from the URL. Never sent to your account.',
       versionReload:
         'For this tab only (session storage): the version the page reloaded to during an update, so it reloads once and never in a loop.',
     },

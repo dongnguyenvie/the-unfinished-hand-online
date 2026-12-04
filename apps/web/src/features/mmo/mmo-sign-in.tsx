@@ -2,18 +2,20 @@
 // mailed to the email instead; "Create account" with a username (no email, no recovery) or an email whose code
 // confirms it; and "Forgot password", a code to the account's verified email. It keeps its own steps and calls
 // `onSignedIn` with the member once a session is open.
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { FACEBOOK_GROUP_URL } from '../../shared/community';
 import { lang, t } from '../../shared/i18n';
-import { errorLine, normalizeEmail } from './api-error';
-import { appleConfigured, googleConfigured, type MeAccount, type MmoAuth } from './mmo-auth';
+import { ApiError, type ApiErrorField, errorLine, normalizeEmail } from './api-error';
+import { FormErrorBanner, FormField, RuleMarks, useFocusFirstInvalid } from './form-field';
+import { appleConfigured, googleConfigured, type MeAccount, type MmoAuth, type OtpChallenge } from './mmo-auth';
 
 /** The username rule of the API, checked before the call (3-20 letters, digits or `_`). */
-const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
 export const PASSWORD_MIN = 8;
 
 type Screen = 'signin' | 'create' | 'code' | 'verify' | 'forgot' | 'reset';
+type FieldErrors = Partial<Record<ApiErrorField, string>>;
 
 export interface SignInFlowProps {
   auth: MmoAuth;
@@ -25,52 +27,24 @@ export interface SignInFlowProps {
   onOpenSettings(): void;
 }
 
-/** A labelled text field of the card. */
-function Field(props: {
-  label: string;
-  type?: string;
-  name: string;
-  autocomplete: string;
-  value: string;
-  busy: boolean;
-  inputMode?: 'numeric' | 'email' | 'text';
-  maxLength?: number;
-  onInput(v: string): void;
-}) {
-  return (
-    <label class="mmo-field">
-      <span>{props.label}</span>
-      <input
-        type={props.type ?? 'text'}
-        name={props.name}
-        autocomplete={props.autocomplete}
-        inputMode={props.inputMode}
-        maxLength={props.maxLength}
-        autocapitalize="off"
-        spellcheck={false}
-        value={props.value}
-        disabled={props.busy}
-        onInput={(e) => props.onInput(e.currentTarget.value)}
-      />
-    </label>
-  );
-}
-
-/** A new password and its repeat; the message of what is wrong, or '' when both are fine. */
-export function newPasswordProblem(password: string, repeat: string): string {
-  if (password.length < PASSWORD_MIN) return t('auth.error.passwordShort');
-  if (password !== repeat) return t('auth.error.passwordMismatch');
-  return '';
+/** Validates a new password and its repeat, returning field errors for every wrong field. */
+export function newPasswordErrors(password: string, repeat: string): FieldErrors {
+  const errs: FieldErrors = {};
+  if (password.length < PASSWORD_MIN) errs.password = t('auth.error.passwordShort');
+  if (password !== repeat) errs.repeat = t('auth.error.passwordMismatch');
+  return errs;
 }
 
 export function SignInFlow(props: SignInFlowProps) {
   const [screen, setScreen] = useState<Screen>('signin');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState('');
   const [identifier, setIdentifier] = useState(props.email);
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [kind, setKind] = useState<'username' | 'email'>('username');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState(props.email);
@@ -78,23 +52,79 @@ export function SignInFlow(props: SignInFlowProps) {
   const [challengeId, setChallengeId] = useState('');
   /** Where the code of the `verify` step went. */
   const [sentTo, setSentTo] = useState('');
+  const [verifySource, setVerifySource] = useState<'code' | 'signup'>('code');
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [focusTick, setFocusTick] = useState(0);
+  const signupPwRef = useRef('');
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusFirstInvalid(formRef, focusTick, busy);
+
+  useEffect(() => {
+    if ((screen !== 'verify' && screen !== 'reset') || resendAt <= Date.now()) return;
+    const id = setInterval(() => {
+      const tNow = Date.now();
+      setNow(tNow);
+      if (tNow >= resendAt) clearInterval(id);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [screen, resendAt]);
+
+  const resendLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  const applyChallenge = (ch: OtpChallenge): void => {
+    setChallengeId(ch.challengeId);
+    const at = Date.parse(ch.resendAvailableAt);
+    setResendAt(Number.isFinite(at) ? at : Date.now() + 60_000);
+    setNow(Date.now());
+  };
 
   const go = (next: Screen): void => {
-    setError('');
+    setFormError('');
+    setFieldErrors({});
     setNotice('');
     setPassword('');
     setRepeat('');
+    setShowPassword(false);
     setCode('');
+    if (next !== 'verify') signupPwRef.current = '';
     setScreen(next);
+  };
+
+  const clearField = (field: ApiErrorField): void => {
+    setFormError('');
+    setFieldErrors((prev) => {
+      if (!prev[field] && !(field === 'password' && prev.repeat)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      if (field === 'password') delete next.repeat;
+      return next;
+    });
+  };
+
+  const setFieldErr = (field: ApiErrorField, msg: string): void => {
+    setFieldErrors((prev) => (prev[field] === msg ? prev : { ...prev, [field]: msg }));
+  };
+
+  const failFields = (errs: FieldErrors): void => {
+    setFormError('');
+    setFieldErrors(errs);
+    setFocusTick((n) => n + 1);
   };
 
   const run = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true);
-    setError('');
+    setFormError('');
+    setFieldErrors({});
     try {
       await work();
     } catch (e) {
-      setError(errorLine(e));
+      if (e instanceof ApiError && e.field) {
+        setFieldErrors({ [e.field]: e.message });
+        setFocusTick((n) => n + 1);
+      } else {
+        setFormError(errorLine(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -102,8 +132,11 @@ export function SignInFlow(props: SignInFlowProps) {
 
   const signIn = (): Promise<void> =>
     run(async () => {
-      if (!identifier.trim() || !password) {
-        setError(t('auth.error.fillBoth'));
+      const errs: FieldErrors = {};
+      if (!identifier.trim()) errs.identifier = t('auth.error.fillIdentifier');
+      if (!password) errs.password = t('auth.error.fillPassword');
+      if (Object.keys(errs).length > 0) {
+        failFields(errs);
         return;
       }
       await props.onSignedIn(await props.auth.signInWithPassword(identifier.trim(), password));
@@ -113,49 +146,46 @@ export function SignInFlow(props: SignInFlowProps) {
     run(async () => {
       const addr = normalizeEmail(email);
       if (!addr) {
-        setError(t('auth.error.emailInvalid'));
+        failFields({ email: t('auth.error.emailInvalid') });
         return;
       }
       const ch = await props.auth.requestEmailOtp(addr, lang);
-      setChallengeId(ch.challengeId);
+      setVerifySource('code');
       setSentTo(addr);
       go('verify');
+      applyChallenge(ch);
     });
 
   const create = (): Promise<void> =>
     run(async () => {
-      const problem = newPasswordProblem(password, repeat);
+      const errs: FieldErrors = newPasswordErrors(password, repeat);
       if (kind === 'username') {
-        if (!USERNAME_RE.test(username.trim())) {
-          setError(t('auth.error.usernameShape'));
-          return;
-        }
-        if (problem) {
-          setError(problem);
+        if (!USERNAME_RE.test(username.trim())) errs.username = t('auth.error.usernameShape');
+        if (Object.keys(errs).length > 0) {
+          failFields(errs);
           return;
         }
         await props.onSignedIn(await props.auth.signUpWithUsername(username.trim(), password));
         return;
       }
       const addr = normalizeEmail(email);
-      if (!addr) {
-        setError(t('auth.error.emailInvalid'));
-        return;
-      }
-      if (problem) {
-        setError(problem);
+      if (!addr) errs.email = t('auth.error.emailInvalid');
+      if (Object.keys(errs).length > 0 || !addr) {
+        failFields(errs);
         return;
       }
       const ch = await props.auth.signUpWithEmail(addr, password, lang);
-      setChallengeId(ch.challengeId);
+      signupPwRef.current = password;
+      setVerifySource('signup');
       setSentTo(addr);
       go('verify');
+      applyChallenge(ch);
     });
 
   const verify = (): Promise<void> =>
     run(async () => {
       if (!code.trim()) {
-        setError(t('mmo.otp.invalid'));
+        failFields({ code: t('mmo.otp.invalid') });
         return;
       }
       await props.onSignedIn(await props.auth.verifyEmailOtp(challengeId, code.trim(), sentTo));
@@ -164,24 +194,37 @@ export function SignInFlow(props: SignInFlowProps) {
   const forgot = (): Promise<void> =>
     run(async () => {
       if (!identifier.trim()) {
-        setError(t('auth.error.fillIdentifier'));
+        failFields({ identifier: t('auth.error.fillIdentifier') });
         return;
       }
       const ch = await props.auth.requestPasswordReset(identifier.trim(), lang);
-      setChallengeId(ch.challengeId);
       go('reset');
+      applyChallenge(ch);
       setNotice(t('auth.forgot.sent'));
+    });
+
+  const resend = (): Promise<void> =>
+    run(async () => {
+      if (screen === 'reset') {
+        const ch = await props.auth.requestPasswordReset(identifier.trim(), lang);
+        applyChallenge(ch);
+        setNotice(t('auth.forgot.sent'));
+        return;
+      }
+      const ch =
+        verifySource === 'signup'
+          ? await props.auth.signUpWithEmail(sentTo, signupPwRef.current, lang)
+          : await props.auth.requestEmailOtp(sentTo, lang);
+      applyChallenge(ch);
+      setNotice(t('mmo.otp.sent', { email: sentTo }));
     });
 
   const reset = (): Promise<void> =>
     run(async () => {
-      if (!code.trim()) {
-        setError(t('mmo.otp.invalid'));
-        return;
-      }
-      const problem = newPasswordProblem(password, repeat);
-      if (problem) {
-        setError(problem);
+      const errs: FieldErrors = newPasswordErrors(password, repeat);
+      if (!code.trim()) errs.code = t('mmo.otp.invalid');
+      if (Object.keys(errs).length > 0) {
+        failFields(errs);
         return;
       }
       await props.onSignedIn(await props.auth.resetPassword(challengeId, code.trim(), password));
@@ -195,21 +238,40 @@ export function SignInFlow(props: SignInFlowProps) {
   const showGoogle = googleConfigured();
   const showApple = appleConfigured();
   const tabs = screen === 'signin' || screen === 'create';
-  const pw = (label: string, value: string, set: (v: string) => void, name: string, fresh: boolean) => (
-    <Field
-      label={label}
-      type="password"
-      name={name}
-      autocomplete={fresh ? 'new-password' : 'current-password'}
-      maxLength={256}
-      value={value}
-      busy={busy}
-      onInput={set}
-    />
-  );
+  const compact = screen === 'create' || screen === 'verify' || screen === 'reset';
+  const bannerError = formError || props.error;
+  const passwordToggle = {
+    shown: showPassword,
+    showLabel: t('auth.password.show'),
+    hideLabel: t('auth.password.hide'),
+    onToggle: () => setShowPassword((v) => !v),
+  };
+  const passwordLengthRule = [
+    { label: t('auth.rule.passwordLength', { min: PASSWORD_MIN }), met: password.length >= PASSWORD_MIN },
+  ];
+  const passwordMatchRule = [{ label: t('auth.rule.passwordMatch'), met: password.length > 0 && password === repeat }];
+
+  const onBlurUsername = () => {
+    if (username.trim().length > 0 && !USERNAME_RE.test(username.trim())) {
+      setFieldErr('username', t('auth.error.usernameShape'));
+    }
+  };
+  const onBlurNewPassword = () => {
+    if (password.length > 0 && password.length < PASSWORD_MIN) {
+      setFieldErr('password', t('auth.error.passwordShort'));
+    }
+    if (repeat.length > 0 && password !== repeat) {
+      setFieldErr('repeat', t('auth.error.passwordMismatch'));
+    }
+  };
+  const onBlurRepeat = () => {
+    if (repeat.length > 0 && password !== repeat) {
+      setFieldErr('repeat', t('auth.error.passwordMismatch'));
+    }
+  };
 
   return (
-    <div class="title-card mmo-auth" data-testid="auth-card">
+    <div class={`title-card mmo-auth${compact ? ' compact' : ''}`} data-testid="auth-card">
       <h1>{t('app.title')}</h1>
       <p class="tag">{t('title.tagline')}</p>
 
@@ -241,17 +303,40 @@ export function SignInFlow(props: SignInFlowProps) {
       {/* The forms and their messages: the right column of the card on a short landscape screen (mmo.css). */}
       <div class="mmo-auth-body">
         {screen === 'signin' && (
-          <form class="mmo-signin-form" data-testid="auth-signin" onSubmit={submit(signIn)}>
-            <Field
+          <form ref={formRef} class="mmo-signin-form" data-testid="auth-signin" onSubmit={submit(signIn)}>
+            <FormField
               label={t('auth.field.identifier')}
               name="username"
               autocomplete="username"
+              enterKeyHint="next"
               maxLength={320}
               value={identifier}
               busy={busy}
-              onInput={setIdentifier}
+              error={fieldErrors.identifier}
+              errorTestId="auth-error-identifier"
+              onInput={(v) => {
+                setIdentifier(v);
+                clearField('identifier');
+              }}
             />
-            {pw(t('auth.field.password'), password, setPassword, 'password', false)}
+            <FormField
+              label={t('auth.field.password')}
+              type={showPassword ? 'text' : 'password'}
+              name="password"
+              autocomplete="current-password"
+              enterKeyHint="done"
+              maxLength={256}
+              value={password}
+              busy={busy}
+              error={fieldErrors.password}
+              errorTestId="auth-error-password"
+              togglePassword={passwordToggle}
+              onInput={(v) => {
+                setPassword(v);
+                clearField('password');
+              }}
+            />
+            <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
               <button type="submit" class="primary" disabled={busy}>
                 {busy ? t('auth.signIn.busy') : t('auth.signIn.button')}
@@ -278,14 +363,18 @@ export function SignInFlow(props: SignInFlowProps) {
         )}
 
         {screen === 'create' && (
-          <form class="mmo-signin-form" data-testid="auth-create" onSubmit={submit(create)}>
+          <form ref={formRef} class="mmo-signin-form" data-testid="auth-create" onSubmit={submit(create)}>
             <div class="chips mmo-auth-kind" role="group" aria-label={t('auth.create.kind')}>
               <button
                 type="button"
                 class={`chip ${kind === 'username' ? 'on' : ''}`}
                 aria-pressed={kind === 'username'}
                 data-testid="auth-kind-username"
-                onClick={() => setKind('username')}
+                onClick={() => {
+                  setKind('username');
+                  clearField('email');
+                  clearField('username');
+                }}
               >
                 {t('auth.create.withUsername')}
               </button>
@@ -294,45 +383,98 @@ export function SignInFlow(props: SignInFlowProps) {
                 class={`chip ${kind === 'email' ? 'on' : ''}`}
                 aria-pressed={kind === 'email'}
                 data-testid="auth-kind-email"
-                onClick={() => setKind('email')}
+                onClick={() => {
+                  setKind('email');
+                  clearField('username');
+                  clearField('email');
+                }}
               >
                 {t('auth.create.withEmail')}
               </button>
             </div>
             {kind === 'username' ? (
-              <>
-                <Field
-                  label={t('auth.field.username')}
-                  name="username"
-                  autocomplete="username"
-                  maxLength={20}
-                  value={username}
-                  busy={busy}
-                  onInput={setUsername}
-                />
-                <small class="dim">{t('auth.create.usernameRule')}</small>
-              </>
+              <FormField
+                label={t('auth.field.username')}
+                name="username"
+                autocomplete="username"
+                enterKeyHint="next"
+                maxLength={20}
+                value={username}
+                busy={busy}
+                error={fieldErrors.username}
+                errorTestId="auth-error-username"
+                onInput={(v) => {
+                  setUsername(v);
+                  clearField('username');
+                }}
+                onBlur={onBlurUsername}
+              >
+                <RuleMarks rules={[{ label: t('auth.rule.username'), met: USERNAME_RE.test(username.trim()) }]} />
+              </FormField>
             ) : (
-              <Field
+              <FormField
                 label={t('auth.field.email')}
                 type="email"
                 name="email"
                 autocomplete="email"
                 inputMode="email"
+                enterKeyHint="next"
                 maxLength={320}
                 value={email}
                 busy={busy}
-                onInput={setEmail}
+                error={fieldErrors.email}
+                errorTestId="auth-error-email"
+                onInput={(v) => {
+                  setEmail(v);
+                  clearField('email');
+                }}
               />
             )}
-            {pw(t('auth.field.password'), password, setPassword, 'new-password', true)}
-            {pw(t('auth.field.repeat'), repeat, setRepeat, 'repeat-password', true)}
-            <small class="dim">{t('auth.create.passwordRule', { min: PASSWORD_MIN })}</small>
+            <FormField
+              label={t('auth.field.password')}
+              type={showPassword ? 'text' : 'password'}
+              name="new-password"
+              autocomplete="new-password"
+              enterKeyHint="next"
+              maxLength={256}
+              value={password}
+              busy={busy}
+              error={fieldErrors.password}
+              errorTestId="auth-error-password"
+              togglePassword={passwordToggle}
+              onInput={(v) => {
+                setPassword(v);
+                clearField('password');
+              }}
+              onBlur={onBlurNewPassword}
+            >
+              <RuleMarks rules={passwordLengthRule} />
+            </FormField>
+            <FormField
+              label={t('auth.field.repeat')}
+              type={showPassword ? 'text' : 'password'}
+              name="repeat-password"
+              autocomplete="new-password"
+              enterKeyHint="done"
+              maxLength={256}
+              value={repeat}
+              busy={busy}
+              error={fieldErrors.repeat}
+              errorTestId="auth-error-repeat"
+              onInput={(v) => {
+                setRepeat(v);
+                clearField('repeat');
+              }}
+              onBlur={onBlurRepeat}
+            >
+              <RuleMarks rules={passwordMatchRule} />
+            </FormField>
             {kind === 'username' && (
-              <p class="mmo-auth-warn" role="note" data-testid="auth-no-recovery">
+              <p class="mmo-auth-info" role="note" data-testid="auth-no-recovery">
                 {t('auth.create.noRecovery')}
               </p>
             )}
+            <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
               <button type="submit" class="primary" disabled={busy}>
                 {busy ? t('auth.create.busy') : t('auth.create.button')}
@@ -343,19 +485,26 @@ export function SignInFlow(props: SignInFlowProps) {
         )}
 
         {screen === 'code' && (
-          <form class="mmo-signin-form" data-testid="auth-code" onSubmit={submit(sendCode)}>
+          <form ref={formRef} class="mmo-signin-form" data-testid="auth-code" onSubmit={submit(sendCode)}>
             <h2>{t('auth.code.title')}</h2>
-            <Field
+            <FormField
               label={t('auth.field.email')}
               type="email"
               name="email"
               autocomplete="email"
               inputMode="email"
+              enterKeyHint="send"
               maxLength={320}
               value={email}
               busy={busy}
-              onInput={setEmail}
+              error={fieldErrors.email}
+              errorTestId="auth-error-email"
+              onInput={(v) => {
+                setEmail(v);
+                clearField('email');
+              }}
             />
+            <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
               <button type="submit" class="primary" disabled={busy}>
                 {busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
@@ -365,19 +514,26 @@ export function SignInFlow(props: SignInFlowProps) {
         )}
 
         {screen === 'verify' && (
-          <form class="mmo-signin-form" data-testid="auth-verify" onSubmit={submit(verify)}>
+          <form ref={formRef} class="mmo-signin-form" data-testid="auth-verify" onSubmit={submit(verify)}>
             <h2>{t('mmo.otp.title')}</h2>
             <p class="dim">{t('mmo.otp.sent', { email: sentTo })}</p>
-            <Field
+            <FormField
               label={t('mmo.otp.codeLabel')}
               name="otp"
               autocomplete="one-time-code"
               inputMode="numeric"
+              enterKeyHint="done"
               maxLength={16}
               value={code}
               busy={busy}
-              onInput={setCode}
+              error={fieldErrors.code}
+              errorTestId="auth-error-code"
+              onInput={(v) => {
+                setCode(v);
+                clearField('code');
+              }}
             />
+            <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
               <button type="submit" class="primary" disabled={busy}>
                 {busy ? t('mmo.otp.verifying') : t('mmo.otp.verify')}
@@ -390,18 +546,25 @@ export function SignInFlow(props: SignInFlowProps) {
         )}
 
         {screen === 'forgot' && (
-          <form class="mmo-signin-form" data-testid="auth-forgot" onSubmit={submit(forgot)}>
+          <form ref={formRef} class="mmo-signin-form" data-testid="auth-forgot" onSubmit={submit(forgot)}>
             <h2>{t('auth.forgot.title')}</h2>
             <p class="dim">{t('auth.forgot.hint')}</p>
-            <Field
+            <FormField
               label={t('auth.field.identifier')}
               name="username"
               autocomplete="username"
+              enterKeyHint="send"
               maxLength={320}
               value={identifier}
               busy={busy}
-              onInput={setIdentifier}
+              error={fieldErrors.identifier}
+              errorTestId="auth-error-identifier"
+              onInput={(v) => {
+                setIdentifier(v);
+                clearField('identifier');
+              }}
             />
+            <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
               <button type="submit" class="primary" disabled={busy}>
                 {busy ? t('mmo.signIn.signingIn') : t('mmo.signIn.button')}
@@ -411,20 +574,69 @@ export function SignInFlow(props: SignInFlowProps) {
         )}
 
         {screen === 'reset' && (
-          <form class="mmo-signin-form" data-testid="auth-reset" onSubmit={submit(reset)}>
+          <form ref={formRef} class="mmo-signin-form" data-testid="auth-reset" onSubmit={submit(reset)}>
             <h2>{t('auth.reset.title')}</h2>
-            <Field
+            {notice && !bannerError && (
+              <p class="dim" role="status">
+                {notice}
+              </p>
+            )}
+            <FormField
               label={t('mmo.otp.codeLabel')}
               name="otp"
               autocomplete="one-time-code"
               inputMode="numeric"
+              enterKeyHint="next"
               maxLength={16}
               value={code}
               busy={busy}
-              onInput={setCode}
+              error={fieldErrors.code}
+              errorTestId="auth-error-code"
+              onInput={(v) => {
+                setCode(v);
+                clearField('code');
+              }}
             />
-            {pw(t('auth.field.newPassword'), password, setPassword, 'new-password', true)}
-            {pw(t('auth.field.repeat'), repeat, setRepeat, 'repeat-password', true)}
+            <FormField
+              label={t('auth.field.newPassword')}
+              type={showPassword ? 'text' : 'password'}
+              name="new-password"
+              autocomplete="new-password"
+              enterKeyHint="next"
+              maxLength={256}
+              value={password}
+              busy={busy}
+              error={fieldErrors.password}
+              errorTestId="auth-error-password"
+              togglePassword={passwordToggle}
+              onInput={(v) => {
+                setPassword(v);
+                clearField('password');
+              }}
+              onBlur={onBlurNewPassword}
+            >
+              <RuleMarks rules={passwordLengthRule} />
+            </FormField>
+            <FormField
+              label={t('auth.field.repeat')}
+              type={showPassword ? 'text' : 'password'}
+              name="repeat-password"
+              autocomplete="new-password"
+              enterKeyHint="done"
+              maxLength={256}
+              value={repeat}
+              busy={busy}
+              error={fieldErrors.repeat}
+              errorTestId="auth-error-repeat"
+              onInput={(v) => {
+                setRepeat(v);
+                clearField('repeat');
+              }}
+              onBlur={onBlurRepeat}
+            >
+              <RuleMarks rules={passwordMatchRule} />
+            </FormField>
+            <FormErrorBanner error={bannerError} testId="auth-error" />
             <div class="title-actions">
               <button type="submit" class="primary" disabled={busy}>
                 {busy ? t('auth.reset.busy') : t('auth.reset.button')}
@@ -438,6 +650,17 @@ export function SignInFlow(props: SignInFlowProps) {
 
         {!tabs && (
           <div class="mmo-auth-links">
+            {(screen === 'verify' || screen === 'reset') && (
+              <button
+                type="button"
+                class="link"
+                disabled={busy || resendLeft > 0}
+                data-testid="auth-resend"
+                onClick={() => void resend()}
+              >
+                {resendLeft > 0 ? t('auth.code.resendWait', { seconds: resendLeft }) : t('auth.code.resend')}
+              </button>
+            )}
             <button type="button" class="link" disabled={busy} data-testid="auth-back" onClick={() => go('signin')}>
               {t('auth.back')}
             </button>
@@ -451,7 +674,7 @@ export function SignInFlow(props: SignInFlowProps) {
                 type="button"
                 class="btn"
                 disabled={busy}
-                onClick={() => setError(t('mmo.signIn.oauthUnavailable'))}
+                onClick={() => setFormError(t('mmo.signIn.oauthUnavailable'))}
               >
                 {t('mmo.signIn.google')}
               </button>
@@ -461,22 +684,12 @@ export function SignInFlow(props: SignInFlowProps) {
                 type="button"
                 class="btn"
                 disabled={busy}
-                onClick={() => setError(t('mmo.signIn.oauthUnavailable'))}
+                onClick={() => setFormError(t('mmo.signIn.oauthUnavailable'))}
               >
                 {t('mmo.signIn.apple')}
               </button>
             )}
           </div>
-        )}
-        {notice && !error && (
-          <p class="dim" role="status">
-            {notice}
-          </p>
-        )}
-        {(error || props.error) && (
-          <p class="mmo-error" role="alert" data-testid="auth-error">
-            {error || props.error}
-          </p>
         )}
       </div>
       <div class="mmo-title-foot">

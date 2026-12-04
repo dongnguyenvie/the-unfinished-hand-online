@@ -173,11 +173,13 @@ test('the privacy page lists every storage key the web client uses', () => {
     .flat()
     .map((k) => k.replace(/<\w+>$/, ''));
   const files = sources(join(import.meta.dirname, '../src'));
-  // A key is a quoted `game.…`, or `mmo.…` in a storage-key constant or call (`mmo.` also starts text keys).
-  const KEY = /(?:KEY|PREFIX|[kK]ey|localStorage\.\w+\()[\w]*\s*(?:=\s*|\(?)[`'](?:(mmo\.[\w.-]*)|(game\.[\w.-]*))/g;
+  // A key is a quoted `game.…` or `respec-hint:…`, or `mmo.…` in a storage-key constant or call (`mmo.` also starts
+  // text keys).
+  const KEY =
+    /(?:KEY|PREFIX|[kK]ey|localStorage\.\w+\()[\w]*\s*(?:=\s*|\(?)[`'](?:(mmo\.[\w.-]*)|(game\.[\w.-]*)|(respec-hint:))/g;
   const used = new Set<string>();
   for (const file of files) {
-    for (const m of readFileSync(file, 'utf8').matchAll(KEY)) used.add(m[1] ?? m[2] ?? '');
+    for (const m of readFileSync(file, 'utf8').matchAll(KEY)) used.add(m[1] ?? m[2] ?? m[3] ?? '');
   }
   assert.ok(used.size >= 10, `found only ${[...used].join(' ')}`);
   // Read, never written: the debug kit's class unlock.
@@ -188,7 +190,7 @@ test('the privacy page lists every storage key the web client uses', () => {
   used.delete('mmo.mesh_world');
   for (const key of used) {
     assert.ok(
-      listed.some((l) => key === l || (l.endsWith('.') && key.startsWith(l))),
+      listed.some((l) => key === l || (/[.:]$/.test(l) && key.startsWith(l))),
       `${key} is not on the privacy page (site/render/privacy.ts, docs/privacy.md)`,
     );
   }

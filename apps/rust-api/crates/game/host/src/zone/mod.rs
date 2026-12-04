@@ -7,6 +7,8 @@ pub(crate) mod convert;
 mod effects;
 #[cfg(test)]
 mod failed_tests;
+#[cfg(test)]
+mod old_save_tests;
 mod quests;
 
 use std::collections::HashMap;

@@ -76,7 +76,7 @@ import { HitchCauses } from './hitch-causes';
 import { osOf, PerfReporter } from './perf-report';
 import { startMmoZone, type MmoZoneHandle } from './mmo-zone';
 import { chatOpen, startTouchMode, touchMode, touchSettings } from './touch-mode';
-import { TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
+import { activeBigSlot, TouchButtons, TouchHudRows, TouchStick } from './touch-ui';
 import { InstallGuide, installed, openInstallGuide, startInstallGuide } from './install-guide';
 import { installStorySounds } from './story-audio';
 import { installUiSounds, panelSounds } from './ui-audio';
@@ -1130,7 +1130,10 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                       <Prompt q={log} onUse={() => zoneHandle?.interact()} />
                     </>
                   ),
-                  bar: touchMode.value && <TouchButtons zone={() => zoneHandle} q={log ?? null} />,
+                  bar: touchMode.value && <TouchButtons zone={() => zoneHandle} q={log ?? null} act={act} />,
+                  skipSlot: touchMode.value
+                    ? activeBigSlot(touchSettings.value.bigButton, touchSettings.value.skillButtons)
+                    : undefined,
                   under: touchMode.value && hud.screen.value === 'game' && (
                     <TouchStick zone={() => zoneHandle} hitches={hitches} />
                   ),
@@ -1262,6 +1265,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
             onSignOut={() => void doSignOut()}
             onOpenSettings={() => {
               settingsOpen.value = true;
+            }}
+            onClearError={() => {
+              error.value = '';
             }}
             onCreateHero={async (rawName, cls, look) => {
               if (!api) return;

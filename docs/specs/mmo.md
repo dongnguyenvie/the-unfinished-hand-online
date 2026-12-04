@@ -163,9 +163,12 @@ either name in one field. The tokens, sessions, consent and tickets are those of
   current password in `PUT /auth/password` is 400 `INVALID_CREDENTIALS` and counts towards the same lockout.
 - **Audit rows** (`audit_logs`, entity `member`): `member.signed_up_username`, `member.password_set`,
   `member.password_changed`, `member.password_reset`, `member.password_lockout`.
-- **Recovery.** A username-only account has none until it adds an email; the sign-up form says so. The web client
-  has Sign in / Create account tabs, "Sign in with a code instead", "Forgot password?", and an Account panel in
-  Settings (username, recovery email, add or change the password).
+- **Recovery.** A username-only account has none until it adds an email; the sign-up form notes this calmly. The
+  web client has Sign in / Create account tabs, "Sign in with a code instead", "Forgot password?", and an Account
+  panel in Settings (username, recovery email, add or change the password). Field-specific refusals (`ApiError.field`)
+  and client checks render inline under each input with `aria-invalid`, `aria-describedby`, live rule ticks, and a
+  password visibility toggle; form-wide errors (wrong sign-in credentials, lockouts, rate limits, busy) appear in a
+  banner directly above the submit button.
 
 ---
 
