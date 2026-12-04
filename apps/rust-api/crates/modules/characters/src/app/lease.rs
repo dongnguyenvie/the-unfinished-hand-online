@@ -156,6 +156,8 @@ impl UseCases {
             entry: None,
             announce_login: false,
             wanderer: row.wanderer,
+            // The column comes with the Scrapers' setup (§11.9).
+            scraper: false,
         })
     }
 }

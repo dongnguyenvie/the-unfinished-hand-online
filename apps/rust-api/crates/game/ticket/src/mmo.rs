@@ -1216,6 +1216,10 @@ pub struct CharacterDto {
     /// duels, the market and mail. Never on the wire to a client.
     #[serde(default, skip_serializing_if = "core::ops::Not::not")]
     pub wanderer: bool,
+    /// A wanderer of the hostile faction, the Scrapers (§11.9). Set only with `wanderer`. Clients
+    /// learn it from `zflags::SCRAPER`.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub scraper: bool,
 }
 
 /// A parsed zone key (§5.1): `ow:<zx>:<zz>`, a dungeon `dg:<zx>:<zz>:<site>:<theme>`, a raid

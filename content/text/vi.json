@@ -3684,5 +3684,9 @@
   "passive.pack_scent.name": "Đánh Hơi Nhạy",
   "passive.pack_scent.desc": "Thú khi tản ra gây thêm 10% sát thương. Với Lưới Rộng, phần giảm 30% nhỏ đi 10 điểm.",
   "passive.pack_throat.name": "Bầy Hung Hãn",
-  "passive.pack_throat.desc": "Thú khi khép vòng rút ít hơn 1 Gắn Kết mỗi giây."
+  "passive.pack_throat.desc": "Thú khi khép vòng rút ít hơn 1 Gắn Kết mỗi giây.",
+  "material.outline_scrap.name": "Mảnh Nét Vẽ",
+  "material.outline_scrap.desc": "Một dải đường nét bị bóc khỏi ai đó. Nó vẫn cong về phía chủ cũ.",
+  "monster.scraper.name": "Người Vô Danh Hội",
+  "tag.scraper.name": "Vô Danh Hội"
 }

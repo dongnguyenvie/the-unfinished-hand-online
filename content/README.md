@@ -35,6 +35,8 @@ compiler names a typo where it is written. This file is the summary. The sample 
   player chat, not game text: casual, Vietnamese without diacritics, with typos and slang, at most 200 characters,
   at least 150 Vietnamese lines. They are not in `text/` and never reach the web client; the compiler checks them and
   writes `gen/wanderers.json`.
+- `scrapers/` is the same for the hostile faction ([mmo.md §11.9](../docs/specs/mmo.md)), with its own line kinds; it
+  becomes `gen/scrapers.json`. Names follow the character rules: ASCII letters, 3 to 16.
 - File and folder names are snake_case (`ls-lint`); files are Prettier-formatted (`pnpm format`).
 
 ## Ids, keys and text

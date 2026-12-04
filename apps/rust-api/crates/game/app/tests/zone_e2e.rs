@@ -409,6 +409,7 @@ fn new_character(epoch: u64) -> CharacterDto {
         entry: None,
         announce_login: false,
         wanderer: false,
+        scraper: false,
     }
 }
 

@@ -3684,5 +3684,9 @@
   "passive.pack_scent.name": "Keen Scent",
   "passive.pack_scent.desc": "Fanned-out companions deal 10% more damage. With Wide Net, their 30% cut is 10 points smaller.",
   "passive.pack_throat.name": "Pack Fury",
-  "passive.pack_throat.desc": "Closed-in companions drain 1 less Rapport per second."
+  "passive.pack_throat.desc": "Closed-in companions drain 1 less Rapport per second.",
+  "material.outline_scrap.name": "Outline Scrap",
+  "material.outline_scrap.desc": "A strip of somebody's outline, lifted clean. It still curls toward its owner.",
+  "monster.scraper.name": "Scraper",
+  "tag.scraper.name": "Scrapers"
 }

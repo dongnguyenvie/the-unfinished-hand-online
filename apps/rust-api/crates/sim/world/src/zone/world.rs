@@ -33,8 +33,8 @@ pub use crate::zone::systems::vendors::{InvOp, OpResult, Outcome, VendorOp};
 use crate::zone::systems::zones::{TransferOut, Transit};
 use crate::zone::systems::{
     ai, allies, arena, combat, companion, crafting, discover, flood, loot, mail, market, mounts,
-    movement, nemesis, pets, progression, pvp, respawn, rift, spawner, specials, spots, stakes,
-    status, trade, typing, vendors, zones,
+    movement, nemesis, pets, progression, pvp, respawn, rift, scrapers, spawner, specials, spots,
+    stakes, status, trade, typing, vendors, zones,
 };
 
 use crate::zone::terrain::ZoneTerrain;
@@ -321,6 +321,9 @@ pub enum ZoneEventKind {
     /// (`INSTEAD`) or [`NONE`] (`STANCE`); `x, z` where; `a` seconds (`POINT`, `TURN`). The rest of
     /// `value` is `TURN`'s quarry (a monster slot, [`NONE`] for none) or `STANCE`'s stance.
     PackSign = 53,
+    /// A step of a Scraper's hunt (`scrapers`, §11.9): `actor` the player, `other` the Scraper's
+    /// avatar, `value` a `scrapers::hunt_code`. Both are told.
+    Hunt = 54,
 }
 
 /// The kinds of a [`ZoneEventKind::PackSign`].
@@ -527,6 +530,8 @@ pub enum ZoneCommandKind {
     Pet(pets::PetOrder),
     /// The player is typing a chat line (`on`), or stopped: run by the typing step.
     Typing { on: bool },
+    /// A Scraper asks to hunt avatar `target` (`scrapers`, §11.9). Refused for anyone else.
+    Hunt { target: u16 },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1389,6 +1394,12 @@ impl ZoneWorld {
         mounts::riding(self, slot)
     }
 
+    /// Avatar `a` is a Scraper (§11.9).
+    #[inline]
+    pub fn scraper(&self, a: u16) -> bool {
+        scrapers::is(self, usize::from(a))
+    }
+
     /// Avatar `a` may hurt avatar `b` now (§15.1).
     #[inline]
     pub fn can_damage(&self, a: u16, b: u16) -> bool {
@@ -1656,6 +1667,7 @@ impl ZoneWorld {
                 ZoneCommandKind::Endgame(op) => endgame::latch(self, i, op),
                 ZoneCommandKind::Pet(o) => pets::want_order(self, i, o),
                 ZoneCommandKind::Typing { on } => typing::want(self, i, on),
+                ZoneCommandKind::Hunt { target } => scrapers::want_hunt(self, i, target),
             }
         }
     }

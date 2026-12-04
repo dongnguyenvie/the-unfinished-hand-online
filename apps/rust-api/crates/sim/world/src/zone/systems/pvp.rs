@@ -276,6 +276,8 @@ pub struct PvpRestore {
     /// Played by the wanderers service (issue 116): never hurt by or hurting another avatar, no
     /// duel, vendetta or trade either way.
     pub wanderer: bool,
+    /// A Scraper (§11.9): a wanderer of the hostile faction. Set only with `wanderer`.
+    pub scraper: bool,
 }
 
 /// PvP state of one avatar.
@@ -310,6 +312,8 @@ pub struct PvpSlot {
     pub jail: bool,
     /// [`PvpRestore::wanderer`].
     pub wanderer: bool,
+    /// [`PvpRestore::scraper`].
+    pub scraper: bool,
     op: Option<PvpOp>,
 }
 
@@ -335,6 +339,7 @@ impl PvpSlot {
         guard_cd: 0.0,
         jail: false,
         wanderer: false,
+        scraper: false,
         op: None,
     };
 }
@@ -415,6 +420,7 @@ pub(crate) fn restore(w: &mut ZoneWorld, slot: u16, r: &PvpRestore) {
     s.guild_house = r.guild_house;
     s.vendettas = r.vendettas;
     s.wanderer = r.wanderer;
+    s.scraper = r.scraper && r.wanderer;
 }
 
 /// Avatar `a` is played by the wanderers service (issue 116).

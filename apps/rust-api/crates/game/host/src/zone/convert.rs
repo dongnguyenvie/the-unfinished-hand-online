@@ -945,6 +945,7 @@ fn pk_of(c: &CharacterDto, now_ms: u64) -> PkRecord {
             guild_house: c.guild_house.map_or(NONE, u16::from),
             vendettas: [Vendetta::EMPTY; VENDETTAS],
             wanderer: c.wanderer,
+            scraper: c.scraper,
         },
         ..PkRecord::default()
     };
@@ -1473,6 +1474,7 @@ mod tests {
             entry: None,
             announce_login: false,
             wanderer: false,
+            scraper: false,
         };
         let saved_at = 1_000_000;
         let mut rec = record_of(&dto, db, saved_at, None).unwrap();
@@ -1744,6 +1746,7 @@ mod item_tests {
             entry: None,
             announce_login: false,
             wanderer: false,
+            scraper: false,
         }
     }
 

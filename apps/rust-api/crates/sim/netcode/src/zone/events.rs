@@ -212,7 +212,7 @@ pub fn event_scope(e: &ZoneEvent, frame: &ZoneFrame) -> (WireEvent, Scope) {
             w.actor = avatar(e.actor);
             Scope::Owner(e.actor)
         }
-        K::Trade => {
+        K::Trade | K::Hunt => {
             w.actor = avatar(e.actor);
             w.other = avatar(e.other);
             Scope::Pair(e.actor, e.other)

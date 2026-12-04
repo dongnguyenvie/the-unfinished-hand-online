@@ -117,6 +117,9 @@ pub mod zflags {
     /// A companion that is a great beast (mmo.md §15.17). [`ELITE`]'s bit: only a monster sets
     /// that, the kind tells them apart.
     pub const GREAT: u16 = ELITE;
+    /// An avatar of the Scrapers, the hostile faction (§11.9). [`ELITE`]'s bit: the kind tells
+    /// them apart. With [`HOSTILE`] it is fighting the receiver.
+    pub const SCRAPER: u16 = ELITE;
     /// The PK name colour (mmo.md §15.3, P27): neither white, `AGGRESSOR` orange (flagged or in
     /// FreeKill), `RED_NAME` red (1..=4 points), both dark red (5 or more).
     pub const RED_NAME: u16 = 1 << 5;
@@ -673,6 +676,9 @@ impl ZoneFrame {
                 NameColour::Red => zflags::RED_NAME,
                 NameColour::DarkRed => zflags::RED_NAME | zflags::AGGRESSOR,
             };
+            if w.scraper(s as u16) {
+                flags |= zflags::SCRAPER;
+            }
             if motion.dash.is_some() {
                 flags |= zflags::DASHING;
             }

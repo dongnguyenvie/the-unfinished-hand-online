@@ -286,6 +286,11 @@ pub enum ActionOp {
         chest: u8,
         slot: u8,
     },
+    /// A Scraper asks to hunt the avatar with wire id `target` (§11.9): only the wanderers service
+    /// sends it, and the sim refuses it from anybody else.
+    Hunt {
+        target: u16,
+    },
 }
 
 /// `PvpOp` on the wire: `mode` a `PkMode` index, the others avatar wire ids.
@@ -886,6 +891,7 @@ pub fn action_command(op: &ActionOp, w: &ZoneWorld) -> Result<ZoneCommandKind, A
             ZoneCommandKind::Pet(PetOrder::from_u8(order).ok_or(ActionCode::Invalid)?)
         }
         ActionOp::Typing { on } => ZoneCommandKind::Typing { on },
+        ActionOp::Hunt { target } => ZoneCommandKind::Hunt { target },
         ActionOp::Shop { .. }
         | ActionOp::MoveTo { .. }
         | ActionOp::Interact { .. }
