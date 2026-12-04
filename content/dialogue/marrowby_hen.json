@@ -1,0 +1,97 @@
+[
+  {
+    "id": "marrowby_hen",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_05_marrowby",
+            "state": "active"
+          }
+        },
+        "node": "m305_progress"
+      },
+      {
+        "if": {
+          "all": [
+            {
+              "quest_state": {
+                "quest": "m3_04_kitefield_spill",
+                "state": "done"
+              }
+            },
+            {
+              "level_ge": 13
+            },
+            {
+              "any": [
+                {
+                  "quest_state": {
+                    "quest": "m3_05_marrowby",
+                    "state": "not_started"
+                  }
+                },
+                {
+                  "quest_state": {
+                    "quest": "m3_05_marrowby",
+                    "state": "failed"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "node": "m305_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "marrowby_hen"
+        },
+        "text": "dlg.marrowby_hen.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m305_start",
+        "speaker": {
+          "npc": "marrowby_hen"
+        },
+        "text": "dlg.marrowby_hen.m305_start",
+        "choices": [
+          {
+            "text": "dlg.marrowby_hen.m305_start_c1",
+            "actions": [
+              {
+                "offer_quest": "m3_05_marrowby"
+              }
+            ],
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m305_progress",
+        "speaker": {
+          "npc": "marrowby_hen"
+        },
+        "text": "dlg.marrowby_hen.m305_progress",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

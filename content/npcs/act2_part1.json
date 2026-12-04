@@ -1,0 +1,37 @@
+[
+  {
+    "id": "fallowgate_reeve",
+    "role": "quest_giver",
+    "area": "lea_fallowgate",
+    "dialogue": "fallowgate_reeve",
+    "look": "pell"
+  },
+  {
+    "id": "linnet_field",
+    "role": "quest_giver",
+    "area": "lea_stone_ring",
+    "dialogue": "linnet_field",
+    "look": "rowan"
+  },
+  {
+    "id": "kitefield_shepherd",
+    "role": "quest_giver",
+    "area": "kitefield_shepherd_fold",
+    "dialogue": "kitefield_shepherd",
+    "look": "odette"
+  },
+  {
+    "id": "marrowby_hen",
+    "role": "quest_giver",
+    "area": "verge_marrowby",
+    "dialogue": "marrowby_hen",
+    "look": "tinker"
+  },
+  {
+    "id": "marrowby_hen_edge",
+    "role": "quest_giver",
+    "area": "verge_pressing_edge",
+    "dialogue": "marrowby_hen_edge",
+    "look": "tinker"
+  }
+]

@@ -1,0 +1,81 @@
+[
+  {
+    "id": "linnet_field",
+    "entries": [
+      {
+        "if": {
+          "quest_state": {
+            "quest": "m3_03_the_child_waved",
+            "state": "active"
+          }
+        },
+        "node": "m303_start"
+      },
+      {
+        "node": "hello"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "hello",
+        "speaker": {
+          "npc": "linnet_field"
+        },
+        "text": "dlg.linnet_field.hello",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "m303_start",
+        "speaker": {
+          "npc": "linnet_field"
+        },
+        "text": "dlg.linnet_field.m303_start",
+        "choices": [
+          {
+            "text": "dlg.linnet_field.m303_start_c1",
+            "goto": {
+              "node": "saw"
+            }
+          },
+          {
+            "text": "dlg.linnet_field.m303_start_c2",
+            "goto": {
+              "node": "cant"
+            }
+          }
+        ]
+      },
+      {
+        "id": "saw",
+        "speaker": {
+          "npc": "linnet_field"
+        },
+        "text": "dlg.linnet_field.m303_saw",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      },
+      {
+        "id": "cant",
+        "speaker": {
+          "npc": "linnet_field"
+        },
+        "text": "dlg.linnet_field.m303_cant",
+        "choices": [
+          {
+            "text": "dlg.bye",
+            "goto": "end"
+          }
+        ]
+      }
+    ]
+  }
+]

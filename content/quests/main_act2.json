@@ -1,0 +1,440 @@
+[
+  {
+    "id": "m3_02_fallowgate",
+    "kind": "main",
+    "level": 10,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m3_01_field_term",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_01_field_term",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "town",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "lea_fallowgate",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "talk": "fallowgate_reeve"
+            }
+          }
+        ],
+        "mode": "in_order",
+        "on_complete": [
+          {
+            "unlock_waystone": "larkmeadow_waystone"
+          }
+        ],
+        "next": {
+          "stage": "past"
+        }
+      },
+      {
+        "id": "past",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "lea_last_line",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "area": "lea_last_line",
+            "show_on_map": true
+          }
+        ],
+        "mode": "in_order",
+        "on_complete": [
+          {
+            "play_cue": "land_draws_in"
+          },
+          {
+            "set_flag": "crossed_last_line"
+          }
+        ],
+        "next": {
+          "stage": "back"
+        }
+      },
+      {
+        "id": "back",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "fallowgate_reeve"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.2
+      },
+      {
+        "gold": 80
+      },
+      {
+        "roll": {
+          "rarity": "magic"
+        }
+      }
+    ]
+  },
+  {
+    "id": "m3_03_the_child_waved",
+    "kind": "main",
+    "level": 11,
+    "chapter": "low_tide",
+    "giver": {
+      "auto": {
+        "quest_state": {
+          "quest": "m3_02_fallowgate",
+          "state": "done"
+        }
+      }
+    },
+    "requires": {
+      "quest_state": {
+        "quest": "m3_02_fallowgate",
+        "state": "done"
+      }
+    },
+    "stages": [
+      {
+        "id": "stones",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "stone"
+              }
+            },
+            "count": 3,
+            "area": "lea_stone_ring",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "memory_lea_banner"
+          }
+        ],
+        "next": {
+          "stage": "guardians"
+        }
+      },
+      {
+        "id": "guardians",
+        "objectives": [
+          {
+            "kind": {
+              "kill": {
+                "monster": "cragling"
+              }
+            },
+            "count": 6,
+            "area": "lea_stone_ring",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "stone_ring_craglings",
+              "at": {
+                "area": "lea_stone_ring"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": {
+          "stage": "linnet"
+        }
+      },
+      {
+        "id": "linnet",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "linnet_field"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "linnet_at_stone_ring",
+              "at": {
+                "area": "lea_stone_ring"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.2
+      },
+      {
+        "gold": 70
+      },
+      {
+        "item": {
+          "item": {
+            "material": "tonic_minor"
+          },
+          "count": 3
+        }
+      }
+    ]
+  },
+  {
+    "id": "m3_04_kitefield_spill",
+    "kind": "main",
+    "level": 12,
+    "chapter": "low_tide",
+    "giver": {
+      "npc": "kitefield_shepherd"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m3_03_the_child_waved",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 12
+        }
+      ]
+    },
+    "group": {
+      "party": {
+        "min": 1,
+        "max": 5,
+        "shared_credit": true
+      }
+    },
+    "stages": [
+      {
+        "id": "reach",
+        "objectives": [
+          {
+            "kind": "reach",
+            "area": "kitefield_barrow_spill",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "close"
+        }
+      },
+      {
+        "id": "close",
+        "objectives": [
+          {
+            "kind": {
+              "defend": {
+                "waves": ["barrow_spill_wave_1", "barrow_spill_wave_2", "barrow_spill_pour"]
+              }
+            },
+            "area": "kitefield_barrow_spill",
+            "show_on_map": true
+          }
+        ],
+        "on_complete": [
+          {
+            "play_cue": "spill_closes"
+          },
+          {
+            "set_flag": "closed_first_spill"
+          }
+        ],
+        "next": {
+          "stage": "back"
+        }
+      },
+      {
+        "id": "back",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "kitefield_shepherd"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.25
+      },
+      {
+        "gold": 100
+      },
+      {
+        "item": {
+          "item": {
+            "material": "thread"
+          },
+          "count": 3
+        }
+      }
+    ]
+  },
+  {
+    "id": "m3_05_marrowby",
+    "kind": "main",
+    "level": 13,
+    "chapter": "low_tide",
+    "giver": {
+      "npc": "marrowby_hen"
+    },
+    "requires": {
+      "all": [
+        {
+          "quest_state": {
+            "quest": "m3_04_kitefield_spill",
+            "state": "done"
+          }
+        },
+        {
+          "level_ge": 13
+        }
+      ]
+    },
+    "fail_if": "escort_lost",
+    "stages": [
+      {
+        "id": "flowers",
+        "objectives": [
+          {
+            "kind": {
+              "interact": {
+                "object": "dig"
+              }
+            },
+            "count": 6,
+            "area": "verge_bellflowers",
+            "show_on_map": true
+          },
+          {
+            "kind": {
+              "kill": {
+                "monster": "puffcap"
+              }
+            },
+            "count": 8,
+            "area": "verge_bellflowers",
+            "show_on_map": true
+          }
+        ],
+        "on_enter": [
+          {
+            "unlock_waystone": "verge_waystone"
+          }
+        ],
+        "next": {
+          "stage": "return_hen"
+        }
+      },
+      {
+        "id": "return_hen",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "marrowby_hen"
+            }
+          }
+        ],
+        "next": {
+          "stage": "walk_hen"
+        }
+      },
+      {
+        "id": "walk_hen",
+        "objectives": [
+          {
+            "kind": {
+              "escort": {
+                "npc": "marrowby_hen",
+                "path": "hen_to_pressing",
+                "follow_radius": 10,
+                "alone_s": 60
+              }
+            },
+            "area": "verge_pressing_edge",
+            "show_on_map": true
+          }
+        ],
+        "next": {
+          "stage": "edge"
+        }
+      },
+      {
+        "id": "edge",
+        "objectives": [
+          {
+            "kind": {
+              "talk": "marrowby_hen_edge"
+            }
+          }
+        ],
+        "on_enter": [
+          {
+            "spawn": {
+              "group": "hen_at_edge",
+              "at": {
+                "area": "verge_pressing_edge"
+              },
+              "visibility": "personal"
+            }
+          }
+        ],
+        "next": "done"
+      }
+    ],
+    "rewards": [
+      {
+        "xp_pct": 0.2
+      },
+      {
+        "gold": 90
+      },
+      {
+        "item": {
+          "item": {
+            "material": "oak_gall"
+          },
+          "count": 2
+        }
+      }
+    ]
+  }
+]
