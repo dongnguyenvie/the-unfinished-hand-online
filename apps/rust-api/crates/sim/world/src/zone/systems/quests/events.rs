@@ -693,17 +693,32 @@ fn portal_second(w: &mut ZoneWorld, r: usize, d: &'static EventDef, bucket: u32)
         return;
     };
     for a in 0..w.avatars.used.len() {
-        if !w.avatars.used[a] || w.avatars.life[a].dead {
+        if !w.avatars.used[a] {
             continue;
         }
-        if !inside_run_area(w, a, &run)
+        if w.avatars.life[a].dead
+            || !inside_run_area(w, a, &run)
             || w.quests.logs[a].free_slot().is_none()
             || !cond::eval(w, a, &d.requires, None)
             || !cond::eval(w, a, &q.requires, None)
         {
+            zones::leave_gate(w, a, r as u16);
             continue;
         }
-        zones::request_event(w, a, run.event, bucket, inst.theme, inst.max_players);
+        // Only an avatar that stands still in the gate goes in: one walking past, or stopping
+        // to talk to an NPC nearby, is told and can step out (§12.6c).
+        if zones::wait_in_gate(w, a, r as u16) {
+            zones::request_event(w, a, run.event, bucket, inst.theme, inst.max_players);
+        }
+    }
+}
+
+/// The gate of run `r` is shut: nobody waits in it any more.
+fn shut_gate(w: &mut ZoneWorld, r: usize) {
+    for a in 0..w.avatars.used.len() {
+        if w.avatars.used[a] {
+            zones::leave_gate(w, a, r as u16);
+        }
     }
 }
 
@@ -730,6 +745,8 @@ pub(crate) fn schedule(w: &mut ZoneWorld) {
         if is_overworld_portal(w, d) {
             if let Some(bucket) = gate_bucket(d, &run, now) {
                 portal_second(w, r, d, bucket);
+            } else {
+                shut_gate(w, r);
             }
             continue;
         }

@@ -1958,11 +1958,16 @@ instead of `Camera.rotate` and `Camera.zoom`, and the camera still damps to its 
   vertical drag tilts it (0.2 to 1.35 rad), a horizontal one turns it, as before. 'Trên cao' (`top`): near top-down,
   pitch 1.15 rad at 20 m, zoom 12 to 32 m; a drag only turns it (the tilt is the preset). `LOOK_AHEAD` is 0 above
   0.62 rad, so both views centre the hero alike. 'Tự do' (`free`): as 'Mặc định', and the tilt dragged to is kept too.
-- **Khóa xoay** (`lockYaw`). The camera's yaw goal is held at 0: the view looks north (−z), so the minimap, which
-  turns with the camera, is north-up like the zone map. A drag no longer turns it (with a mouse or one or two
+- **Khóa xoay** (`lockYaw`). The camera's yaw goal is held at 0: the view looks north (−z), so the minimap is
+  north-up like the zone map whatever 'Bản đồ nhỏ: bắc ở trên' says. A drag no longer turns it (with a mouse or one or two
   fingers); the tilt (where the preset has one) and the zoom still work. W A S D and the stick stay camera-relative,
   which is then north-relative. The camera hint (`hint_camera`) says the view is locked instead
   (`quest.hint.cameraLocked`, `quest.hint.touch.cameraLocked`).
+- **Bản đồ nhỏ: bắc ở trên** (`mapNorth`, on by default). The minimap keeps north (−z) at the top and east on the
+  right, as the zone map (M); only the hero's arrow turns. Off, it turns with the camera as the vendored minimap did:
+  the way the view looks is at the top. Both ways show the N mark on the rim. `PencilView.setMapNorthUp` sets the
+  disc's `uMapNorth` (`passes/minimap.js`); a change redraws the minimap cache at once. A stored view without the
+  field reads it as on.
 - **Zoom.** The distance last zoomed to is kept per preset (`zoom.default|top|free`, metres, 0: the preset's own),
   within the preset's range, and Free's tilt (`tilt`); stored 0.8 s after the last wheel, pinch or tilt and on leaving
   the zone, not per event.
@@ -2133,8 +2138,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   faintly (a sky pencil), from **+7** strongly (a flame pencil): in the gear pass the outline hull of the weapon is
   widened and drawn as slanted strokes of the glow's pencil (a hatched aura), the metal takes the colour, and a strong
   glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
-  bag, the character sheet and market and mail rows show a weapon from +5 with a CSS glow on its icon (`glow-1`,
-  `glow-2`; the strong one shimmers in steps unless reduced motion is asked for).
+  bag, the character sheet and market and mail rows show any item from +5 (armour and jewels too, on the icon only)
+  with a CSS glow on its icon (`glow-1`, `glow-2`; the strong one shimmers in steps unless reduced motion is asked
+  for). On a desktop window from 760 px wide the bag panel widens (up to 860 px) and its paper doll sits left of the
+  bag grid.
 - **Cost.** No shader program of its own (issue 168): the beam is a case of the effect pass
   ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).

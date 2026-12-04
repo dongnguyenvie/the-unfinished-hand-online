@@ -82,7 +82,11 @@ The content is the `branches` table and an optional `branch` on skills, passives
 - **No branches, no change:** a class without rows in the table has no node with a branch, and none of this touches it.
 - **Before the choice** the basic and the first skill of each branch take ranks and the enhancement, but no forks.
 - **The first choice** can be made anywhere out of combat, from level 15, and is free. So is filling the empty second place.
-  Replacing a chosen branch needs the Sage and costs the respec price (0 below level 20).
+  Replacing a chosen branch needs the Sage and costs the respec price (0 below level 20). So does giving up the second
+  branch (the branch screen's *Give up the second*): its points come back and its skills leave the bar.
+- **Not in a fight:** the server refuses a choice while the hero dealt or took damage in the last few seconds. The
+  `IN_COMBAT` bit of the gear message's meditation byte tells the client, so the branch screen says so and keeps its
+  confirm button off.
 - **The basic attack** of the main branch has its first rank for free. It takes the attack slot if that holds a basic, or a
   free slot, and it cannot be refunded to 0. A branch may use a basic of the trunk.
 - **What comes back:** the points in what the choice shuts, and in nodes that stood on them, trunk nodes included when their

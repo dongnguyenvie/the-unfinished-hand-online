@@ -307,8 +307,8 @@ export default {
       });
 
     /**
-     * Waits for a visible blip inside the disc where the hunter `row` is: turned with the camera, at the minimap's
-     * scale, and on the same side of the hero as the figure on the screen.
+     * Waits for a visible blip inside the disc where the hunter `row` is: north up (the setting's default), at the
+     * minimap's scale.
      */
     const blipOn = async (p, row) => {
       let last = null;
@@ -317,21 +317,16 @@ export default {
         async () => {
           const [map, q] = [await blips(p), await p.probe()];
           const m = q.mobs.find((x) => x.kind === 'player' && x.name === row.name);
-          const own = q.mobs.find((x) => x.slot === q.ownId);
           if (!m) return null;
           // The renderer's scale (`setMapRect`): metres of world per CSS pixel of the disc.
           const metres = 0.62 * Math.max(1, 150 / map.width);
           const dx = m.x - q.x;
           const dz = m.z - q.z;
-          const want = {
-            x: (dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw)) / metres,
-            y: (dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) / metres,
-          };
+          const want = { x: dx / metres, y: dz / metres };
           const radius = map.width / 2 - 3;
           const b = map.list.find((x) => Math.hypot(x.x - want.x, x.y - want.y) < 5);
           last = { want, radius, map, metresAway: Math.hypot(dx, dz) };
           if (!b || !b.inRing || Math.hypot(b.x, b.y) > radius || !b.dot.startsWith('7px')) return null;
-          if (own?.sx > 0 && m.sx > 0 && Math.abs(b.x) > 8 && Math.sign(m.sx - own.sx) !== Math.sign(b.x)) return null;
           return `blip at ${b.x.toFixed(0)},${b.y.toFixed(0)} px of a disc of radius ${radius.toFixed(0)} (the hunter ${last.metresAway.toFixed(0)} m away)`;
         },
         { timeoutMs: 6000, everyMs: 150 },

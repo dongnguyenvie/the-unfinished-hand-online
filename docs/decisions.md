@@ -1,5 +1,28 @@
 # Decisions
 
+## An event's gate asks the player to stand still, and stands clear of NPCs (2026-12-04)
+
+- A player walked up to the market NPCs of Hearthmere (Rowan, Tamsin, Vesper, Odette) and was sent into a dungeon.
+  The gate of `spill_square_i` (`spill_square_cellar`, centre (-22, 22), r 10) covered all four of them: in the five
+  minutes before each start, anyone there with a Square Ticket went into the event at once, with no word first.
+  `the_rub_out`'s gate held Ottilie Gesso, and Grisaille stood in reach of `unfinished_gallery_i`'s.
+- The gates move to open ground clear of NPCs: `spill_square_cellar` to (-30, 2) and `slate_yard_cellar` to (36, 12),
+  both r 5; `long_gallery_door` keeps its centre and shrinks to r 5. `no_npc_stands_in_reach_of_an_event_gate` keeps
+  every gate at least r + `VENDOR_RANGE` + 1 m from every NPC.
+- An event's gate now takes an avatar only after it stands still in it for `GATE_STILL_S` (3 s), as a dungeon door
+  does (§7.1): the gate is judged once a second, so 3 s gives a told second and two to step away. A modal "Enter the
+  event?" would need a new command and a dialog; standing still reuses `DoorWait` (flags 2 and 3) and its toast.
+  A lost link holds the wait until the avatar moves. `ZONE_WIRE_FINGERPRINT` …002a: server and web ship together.
+
+## Every upgraded item's icon glows; the bag sits beside the doll on a wide screen (2026-12-04)
+
+- **The icon glow covers every slot.** Players upgraded a necklace or armour to +7 and saw nothing. The bag icon of
+  any item now glows from +5 (faint) and +7 (strong), as a weapon's did (client.md §10.3). The hero in 3D still shows
+  only the main-hand weapon's glow: armour and jewels would need their levels on the wire, which is not worth it yet.
+- **Doll and bag side by side from 760 px wide (desktop).** Stacked, the doll took the panel's top and the bag was cut
+  off below it, so comparing an item meant scrolling. An upright phone keeps them stacked (the bag's cells would be
+  too small to tap in half its width); touch held sideways already sat them side by side.
+
 ## The Scrapers, a hostile faction of bots (2026-12-04)
 
 The design is [mmo.md §11.9](specs/mmo.md). For somebody who plays alone: a person-like foe who comes to you.
@@ -752,6 +775,19 @@ how it works and what it costs is as they say.
   standing in the birches is up to 6 % slower. Low, the default on phones, is faster everywhere that was measured (an M4 and a Radeon
   780M; no phone was timed).
 - **To turn it off for everybody:** the one line, and a web deploy. The figures are still raymarched.
+
+## The minimap keeps north up by default (2026-12-03)
+
+The owner: the zone map and the minimap showed the world turned different ways. The zone map (M) is north-up; the
+vendored minimap turned with the camera, so with the default camera (Tự do, rotation unlocked) its top was wherever
+the view looked. Only 'Khóa xoay' made them agree, and that also stops a drag from turning the view.
+
+- **A switch in the camera settings, 'Bản đồ nhỏ: bắc ở trên' (`CameraView.mapNorth`), on by default**, per device
+  and per input like the rest of the view. On, the minimap is north-up and only the hero's arrow turns; off, it turns
+  with the camera as before. A device that stored a view before reads it as on: the mismatch was the complaint.
+- **The vendored `passes/minimap.js` gains one uniform (`uMapNorth`)** and a line that swaps the camera's axes for
+  fixed ones, marked `brushwild-online`; the cache redraws when it changes. Drawing the camera's cone on the zone
+  map instead was the other way, left for later.
 
 ## Long runs on a phone: late wakeups, uneven frames, two ground chunks at once (2026-12-03)
 

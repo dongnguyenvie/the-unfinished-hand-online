@@ -84,8 +84,8 @@ export class ScraperHud {
     const ring = this.ring;
     let live = 0;
     if (ring && this.radius > 0 && this.metres > 0) {
-      // The minimap turns with the camera (the renderer's minimap.js): its right and its ahead are the camera's
-      // right and forward (the directions of the D and W keys), and `metres` of world make a CSS pixel.
+      // The minimap's right and ahead are those of a camera of this yaw (the renderer's minimap.js; 0 when it keeps
+      // north up), and `metres` of world make a CSS pixel.
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
       const edge = this.radius - BLIP_RING;

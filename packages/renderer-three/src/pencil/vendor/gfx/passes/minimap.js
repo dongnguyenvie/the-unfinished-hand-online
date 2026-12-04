@@ -10,6 +10,8 @@ uniform vec4 uMapRect;
 uniform vec3 uMapPlayer;
 uniform vec4 uBlips[MAX_BLIPS];
 uniform int uBlipCount;
+// brushwild-online: 1 keeps north up, as the zone map (client.md §9.7); 0 turns the disc with the camera.
+uniform float uMapNorth;
 
 vec3 blipColor(float kind) {
   if (kind < 0.5) return P_MUSTARD;
@@ -32,6 +34,8 @@ vec3 minimapDisc(vec2 px, vec3 page) {
   vec2 d = px - uMapRect.xy;
   float dpr = uPencil.w;
   vec2 mapR = normalize(uCamRight.xz), mapF = normalize(uCamFwd.xz + 1e-5);
+  // brushwild-online: north up: east to the right, north (-z) at the top, whatever way the camera looks.
+  if (uMapNorth > 0.5) { mapR = vec2(1.0, 0.0); mapF = vec2(0.0, -1.0); }
   vec2 off = (mapR * d.x + mapF * d.y) * uMapRect.w;
   vec2 w = uMapPlayer.xy + off;
   vec2 uv = (w + 0.5) / WORLD_TEX;
@@ -115,13 +119,15 @@ export class Minimap {
     this.rect = [0, 0, 0, 0.6];
     this.player = new Float32Array(3);
     this.mapRect = new Float32Array(4);
+    // brushwild-online: 1 north up (uMapNorth), 0 turning with the camera.
+    this.north = 0;
     // brushwild-online: the cache (DISC_FS above). `origin` is the screen pixel of the texture's (0, 0); `drawn` the
-    // inputs it was drawn with (map rect, player, camera heading, blip count) and `at` when.
+    // inputs it was drawn with (map rect, player, camera heading, blip count, north up) and `at` when.
     this.gl = worldTex.gl;
     this.disc = null;
     this.cache = this.gl ? new Target(this.gl, [{ filter: 'nearest' }]) : null;
     this.origin = new Float32Array(2);
-    this.drawn = new Float64Array(11);
+    this.drawn = new Float64Array(12);
     this.at = -1;
     this.redraws = 0;
   }
@@ -160,11 +166,11 @@ export class Minimap {
       Math.abs(pl[0] - d[0]) > 1e-3 || Math.abs(pl[1] - d[1]) > 1e-3 || Math.abs(pl[2] - d[2]) > 1e-4 ||
       Math.abs(cam.right[0] - d[3]) > 1e-5 || Math.abs(cam.right[2] - d[4]) > 1e-5 ||
       Math.abs(cam.fwd[0] - d[5]) > 1e-5 || Math.abs(cam.fwd[2] - d[6]) > 1e-5 ||
-      ox !== d[7] || oy !== d[8] || mr[3] !== d[9] || this.count !== d[10];
+      ox !== d[7] || oy !== d[8] || mr[3] !== d[9] || this.count !== d[10] || this.north !== d[11];
     if (!resized && !moved && this.at >= 0 && frame.time - this.at < MAP_REFRESH && frame.time >= this.at) return false;
     d[0] = pl[0]; d[1] = pl[1]; d[2] = pl[2];
     d[3] = cam.right[0]; d[4] = cam.right[2]; d[5] = cam.fwd[0]; d[6] = cam.fwd[2];
-    d[7] = ox; d[8] = oy; d[9] = mr[3]; d[10] = this.count;
+    d[7] = ox; d[8] = oy; d[9] = mr[3]; d[10] = this.count; d[11] = this.north;
     this.at = frame.time;
     this.redraws++;
     this.origin[0] = ox; this.origin[1] = oy;
@@ -187,7 +193,7 @@ export class Minimap {
   bindDisc(p, frame) {
     const dpr = frame.dpr;
     p.tex('uHeightTex', this.worldTex.height).tex('uColorTex', this.worldTex.color).tex('uPropTexA', this.worldTex.propsA);
-    p.set('uMapRect', this.mapRect).set('uMapPlayer', this.player);
+    p.set('uMapRect', this.mapRect).set('uMapPlayer', this.player).set('uMapNorth', this.north);
     const scaled = this.scaled;
     scaled.set(this.blips);
     for (let i = 0; i < this.count; i++) scaled[i * 4 + 3] *= dpr;

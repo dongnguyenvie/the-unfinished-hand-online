@@ -62,7 +62,7 @@ const CAMERA_LABEL = {
 } as const satisfies Record<CameraPreset, string>;
 
 /**
- * The camera view and its north-up lock (camera-view.ts, client.md §9.7): in the touch section in touch mode, with the
+ * The camera view, its north-up lock and the minimap's north up (camera-view.ts, client.md §9.7): in the touch section in touch mode, with the
  * other settings otherwise; each input keeps its own (`mmo.touch.v1`, `mmo.camera.v1`). `id` prefixes the test ids.
  */
 function CameraRows({ id }: { id: string }) {
@@ -103,6 +103,26 @@ function CameraRows({ id }: { id: string }) {
               aria-pressed={now.lockYaw === on}
               data-testid={`${id}-lock-${on ? 'on' : 'off'}`}
               onClick={() => setCameraView({ ...cameraView.peek(), lockYaw: on })}
+            >
+              {t(on ? 'mmo.settings.camera.on' : 'mmo.settings.camera.off')}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div class="setting choice">
+        <div>
+          <strong>{t('mmo.settings.camera.mapNorth')}</strong>
+          <small>{t('mmo.settings.camera.mapNorthHint')}</small>
+        </div>
+        <div class="chips">
+          {[true, false].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              class={`chip ${now.mapNorth === on ? 'on' : ''}`}
+              aria-pressed={now.mapNorth === on}
+              data-testid={`${id}-map-north-${on ? 'on' : 'off'}`}
+              onClick={() => setCameraView({ ...cameraView.peek(), mapNorth: on })}
             >
               {t(on ? 'mmo.settings.camera.on' : 'mmo.settings.camera.off')}
             </button>
