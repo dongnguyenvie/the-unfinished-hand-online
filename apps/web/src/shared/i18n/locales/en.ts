@@ -650,8 +650,9 @@ export const en = {
   'scraper.plate.calm': '{faction}, calm: it fights nobody for now.',
   'scraper.plate.fight': '{faction}, fighting you.',
   'scraper.warn.title': 'You are being hunted!',
-  'scraper.warn.body': '{name} <{faction}>, a level {level} {class}, is closing in. Pull back or stand and fight.',
-  'scraper.warn.bodyBare': '{name} <{faction}> is closing in. Pull back or stand and fight.',
+  // What to do comes first: a phone's toast is one line and cuts the rest.
+  'scraper.warn.body': 'Pull back or stand and fight. {name} <{faction}>, a level {level} {class}, is closing in.',
+  'scraper.warn.bodyBare': 'Pull back or stand and fight. {name} <{faction}> is closing in.',
   'scraper.escaped': '{name} <{faction}> is no longer after you.',
   'scraper.slain': 'You slew {name} <{faction}>.',
   'scraper.fell': '{name} <{faction}> brought you down.',

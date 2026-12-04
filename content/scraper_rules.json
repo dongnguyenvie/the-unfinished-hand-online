@@ -9,6 +9,7 @@
   "join_range": 15,
   "escape_range": 45,
   "escape_s": 4,
+  "retreat_range": 36,
   "outmatched_range": 25,
   "quiet_s": 60,
   "dealt": 1,

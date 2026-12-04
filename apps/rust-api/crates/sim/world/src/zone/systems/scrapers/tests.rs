@@ -342,13 +342,32 @@ fn the_player_gets_away() {
     let wait = seconds(&w, db().scrapers.escape_s);
     run(&mut w, 1);
     // Nearly, and back in reach: the count starts again.
-    apart_by(&mut w, c, p, far);
+    apart_by(&mut w, p, c, far);
     assert_eq!(run(&mut w, wait - 5), []);
-    apart_by(&mut w, c, p, 10.0);
+    apart_by(&mut w, p, c, 10.0);
     assert_eq!(run(&mut w, 1), []);
-    apart_by(&mut w, c, p, far);
+    apart_by(&mut w, p, c, far);
     assert_eq!(run(&mut w, wait - 5), []);
     assert_eq!(run(&mut w, 10), [hunt_code::ESCAPED]);
+}
+
+#[test]
+fn who_only_runs_is_let_go() {
+    let (mut w, s) = scene(&[(Scraper, 12), (Player, 14)]);
+    let (c, p) = (s[0], s[1]);
+    hunt(&mut w, c, p);
+    let step = db().scrapers.retreat_range * 0.6;
+    // The Scraper keeps at their heels all the way.
+    let flee = |w: &mut ZoneWorld| {
+        w.avatars.mv[p].x += step;
+        w.avatars.mv[c].x += step;
+        run(w, 1)
+    };
+    assert_eq!(flee(&mut w), []);
+    // A blow on the way: they are fighting, and it counts from here.
+    assert!(blow_of(&mut w, p, c, 5.0) > 0.0);
+    assert_eq!(flee(&mut w), []);
+    assert_eq!(flee(&mut w), [hunt_code::ESCAPED]);
 }
 
 #[test]

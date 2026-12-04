@@ -769,17 +769,10 @@ export default {
         const from = await a.probe();
         const awayX = Math.round(from.x + 45);
         await a.moveTo(awayX, from.z);
-        let way = 'walking away';
         // God from here: a walk into a pack of monsters must not end the hunt by a fall.
         await c.debug.op(a.id, 'god', { on: true });
-        let ended = await heard('the end', before, a, HUNT.escaped, row.name, 12_000).catch(() => null);
-        if (!ended) {
-          // It runs as fast as the hero: the kit puts the distance between them.
-          way = 'the kit (a walk did not shake it off in 12 s)';
-          const q = await a.probe();
-          await place(c, a.id, q.x + 60, q.z);
-          ended = await heard('the end', before, a, HUNT.escaped, row.name, 10_000);
-        }
+        // It runs as fast as the hero: only running off (`retreat_range`) ends it, and that must be enough.
+        await heard('the end', before, a, HUNT.escaped, row.name, 25_000);
         await noBlips(a);
         // Calm again: beside the hero, on quiet ground, it does nothing.
         await quietGround(a);
@@ -793,7 +786,7 @@ export default {
         }
         c.assert(low >= hp1, `damage from a calm one after the fight: ${hp1} to ${low}`);
         await shot(a, 'got-away');
-        return `${row.name} (level ${row.level}${note}) provoked by ${how}; first blow ${blow.toFixed(1)} s later, no warning; ended (ESCAPED) by ${way}; beside it again its plate is calm and 8 s pass with no damage`;
+        return `${row.name} (level ${row.level}${note}) provoked by ${how}; first blow ${blow.toFixed(1)} s later, no warning; ended (ESCAPED) by running away; beside it again its plate is calm and 8 s pass with no damage`;
       },
     );
 

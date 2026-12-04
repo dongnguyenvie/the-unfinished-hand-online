@@ -88,10 +88,13 @@ pub(crate) fn struck(w: &mut ZoneWorld, a: usize, b: usize) -> bool {
         return false;
     }
     let s = if is(w, a) { a } else { b };
+    let at = &w.avatars.mv[a];
+    let stood = (at.x, at.z);
     let x = &mut w.scrapers.per[s];
     x.quiet = 0.0;
     if s == b {
         x.hurt = true;
+        x.stood = stood;
         if x.phase == Phase::Warned {
             hunt::fight(w, s);
         }

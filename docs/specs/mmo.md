@@ -1461,7 +1461,7 @@ is one index read).
 
 ### 11.9 Scrapers (the hostile faction)
 
-Status: the sim rules, the service, the saved flag, the camp and the two quests are built; the web client is being built.
+Status: built. `pnpm e2e scrapers` plays it through the real service, sim and UI.
 
 The Scrapers (Vietnamese **Vô Danh Hội**; saga: Mother Rasp's Erased, who lift Wayfarers' outlines) are a faction
 **played only by the wanderers service** (§11.7). Nobody can join it. A Scraper is a real avatar: one of the five
@@ -1487,7 +1487,8 @@ mark. Never passed off as a player: that is the one difference from a wanderer.
   is alive, a real player, of a **higher** level, within 40 m, not in a safe area, above half life, not fighting a
   boss, not in a dialogue or shop, and not hunted in the last 8 minutes (kept by character in this room). A refusal is silent. It answers with event `Hunt` (kind 54, to both):
   `WARNED`, then `FIGHT` after 7 s (at once if the player strikes first).
-- **The end.** `ESCAPED` when the two are 45 m apart for 4 s, the player enters a safe area, or 60 s pass without a
+- **The end.** `ESCAPED` when the player is 36 m from where the hunt began, or from where they last hurt the Scraper (it
+  runs as fast as they do, so running off at the warning must be enough), the two are 45 m apart for 4 s, the player enters a safe area, or 60 s pass without a
   blow; `SLAIN`; `FELL`. Then the Scraper is calm. `ActionOp::Hunt{target: 0xFFFF}` from a Scraper gives up.
 - **Provoking.** Only a `Cast`, or a `Target` with `pursue`, that **names** the calm Scraper: `PROVOKED`. An area skill,
   a splash or a companion never hurts or wakes a calm one, and the client never picks one by itself (Attack button, Tab,

@@ -80,6 +80,8 @@ struct Slot {
     /// Seconds the two have been too far apart, and since the last blow.
     far: f32,
     quiet: f32,
+    /// Where the player stood as it began, or as they last hurt the Scraper.
+    stood: (f32, f32),
     /// The player began it.
     provoked: bool,
     /// The player landed a blow on it: its fall pays.
@@ -99,6 +101,7 @@ impl Slot {
         warn: 0.0,
         far: 0.0,
         quiet: 0.0,
+        stood: (0.0, 0.0),
         provoked: false,
         hurt: false,
         joined: false,
@@ -189,6 +192,8 @@ pub(crate) fn hash_state(h: &mut crate::StateHasher, w: &ZoneWorld) {
             h.f32(s.warn);
             h.f32(s.far);
             h.f32(s.quiet);
+            h.f32(s.stood.0);
+            h.f32(s.stood.1);
         }
     }
     for r in &w.scrapers.rest {

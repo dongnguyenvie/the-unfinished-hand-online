@@ -2110,8 +2110,8 @@ fn scrapers(cx: &mut Ctx) {
         "`hunt_range` is above 0 and at most 40, `join_range` above 0",
     );
     bad(
-        r.escape_range > r.hunt_range && r.outmatched_range > 0.0,
-        "`escape_range` is above `hunt_range`, `outmatched_range` above 0",
+        r.escape_range > r.hunt_range && r.retreat_range > 0.0 && r.outmatched_range > 0.0,
+        "`escape_range` is above `hunt_range`, `retreat_range` and `outmatched_range` above 0",
     );
     bad(
         [r.warn_s, r.rest_s, r.escape_s, r.quiet_s]

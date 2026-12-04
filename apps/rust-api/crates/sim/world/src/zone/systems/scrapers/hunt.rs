@@ -159,11 +159,14 @@ fn begin(w: &mut ZoneWorld, a: usize, p: usize) {
 
 fn engage(w: &mut ZoneWorld, s: usize, p: usize, phase: Phase) {
     let warn = w.db.scrapers.warn_s;
+    let at = &w.avatars.mv[p];
+    let stood = (at.x, at.z);
     let x = &mut w.scrapers.per[s];
     x.calm();
     x.foe = p as u16;
     x.phase = phase;
     x.warn = warn;
+    x.stood = stood;
 }
 
 /// Player `p` goes for Scraper `s` by name: a calm one is provoked, one that warned them fights
@@ -207,6 +210,10 @@ fn step(w: &mut ZoneWorld, s: usize) {
     let r = &w.db.scrapers;
     let p = usize::from(w.scrapers.per[s].foe);
     let apart = !within(w, s, p, r.escape_range);
+    let at = &w.avatars.mv[p];
+    let stood = w.scrapers.per[s].stood;
+    // A Scraper runs as fast as its foe: who heeds the warning and only runs is let go.
+    let ran = len2(at.x - stood.0, at.z - stood.1) > r.retreat_range * r.retreat_range;
     let x = &mut w.scrapers.per[s];
     x.far = if apart { x.far + dt } else { 0.0 };
     x.quiet += dt;
@@ -219,6 +226,7 @@ fn step(w: &mut ZoneWorld, s: usize) {
         || !open(w, s)
         || !open(w, p)
         || x.far >= r.escape_s
+        || ran
         || outmatched
         || (x.phase == Phase::Fight && x.quiet >= r.quiet_s)
     {

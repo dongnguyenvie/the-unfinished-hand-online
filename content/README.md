@@ -721,12 +721,13 @@ gold_per_level, gems, gem_upgrades, upgrade_chance, legendary_chance, legendary_
   appears at, `far` at most 80); `names_first` and `names_second` (how many name halves the text has); `counter` (a
   character counter that counts nemeses slain) and `title`, granted at `title_at`; the reward: an item of
   `reward_rarity` (`rare` or `legendary`), legendary instead with `legendary_chance`, and `gold`.
-- **Scrapers** (`scraper_rules.json`, one object, mmo.md §11.9; content format 49): the hostile faction's numbers, in
+- **Scrapers** (`scraper_rules.json`, one object, mmo.md §11.9; content format 50): the hostile faction's numbers, in
   metres and seconds. `levels` (first and last level of one that may hunt); `monster` (the row a slain one pays as, at
   its own level, as an elite; the row never spawns). A hunt: `hunt_range`, `target_life` (the player has more than this
   share of their life), `warn_s` (the warning), `rest_s` (the player is left alone after one), `hunters` (Scrapers on
   one player, 0: no hunts), `join_range` (a calm one this near a player who provoked another may join). Its end:
-  `escape_range` for `escape_s`, `outmatched_range` (a provoked one of a higher level stops there), `quiet_s` (no blow
+  `escape_range` for `escape_s`, `retreat_range` (the player ran this far from where it began, or from where they last
+  hurt it), `outmatched_range` (a provoked one of a higher level stops there), `quiet_s` (no blow
   for this long). Blows, both ways: `dealt` and `taken` (the shares a player takes of its blows, and it of a
   player's); `blow_cap_player` and `blow_cap_scraper` (the most one blow takes of that one's full life, blows soon
   after it less and less); `pace_player` and `pace_scraper` (the share of that full life blows can take a second);

@@ -28,6 +28,8 @@ pub struct ScraperRules {
     /// The player got away: this far apart for `escape_s`.
     pub escape_range: f32,
     pub escape_s: f32,
+    /// The player got away: this far from where the hunt began, or from where they last hurt it.
+    pub retreat_range: f32,
     /// A provoked Scraper of a higher level than the player stops this far from them.
     pub outmatched_range: f32,
     /// A fight without a blow ends after this.
@@ -62,6 +64,7 @@ impl Default for ScraperRules {
             join_range: 0.0,
             escape_range: 0.0,
             escape_s: 0.0,
+            retreat_range: 0.0,
             outmatched_range: 0.0,
             quiet_s: 0.0,
             dealt: 0.0,
