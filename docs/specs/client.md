@@ -2133,8 +2133,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   faintly (a sky pencil), from **+7** strongly (a flame pencil): in the gear pass the outline hull of the weapon is
   widened and drawn as slanted strokes of the glow's pencil (a hatched aura), the metal takes the colour, and a strong
   glow runs a bright band up the blade. On Graphics Low the strokes and the band hold still (`GearPass.still`). The
-  bag, the character sheet and market and mail rows show a weapon from +5 with a CSS glow on its icon (`glow-1`,
-  `glow-2`; the strong one shimmers in steps unless reduced motion is asked for).
+  bag, the character sheet and market and mail rows show any item from +5 (armour and jewels too, on the icon only)
+  with a CSS glow on its icon (`glow-1`, `glow-2`; the strong one shimmers in steps unless reduced motion is asked
+  for). On a desktop window from 760 px wide the bag panel widens (up to 860 px) and its paper doll sits left of the
+  bag grid.
 - **Cost.** No shader program of its own (issue 168): the beam is a case of the effect pass
   ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).

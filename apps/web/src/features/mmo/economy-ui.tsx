@@ -1,7 +1,7 @@
 // The bag, vendor and market panels (mmo.md §13, §17; P29), drawn with the vendored pencil sheets (`.plate`, `.btn`,
 // `.offer`) and the `mmo-*` rules of mmo.css. They read only `Economy` signals; item words come from `content` text.
 import { content, story } from '@repo/contract';
-import { isWeapon, rarityClass, tierOf, upgradeGlow, type ItemRef } from '@repo/renderer-three/gear';
+import { rarityClass, tierOf, upgradeGlow, type ItemRef } from '@repo/renderer-three/gear';
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
@@ -107,8 +107,9 @@ function rarityStyle(rarity: number, unique: number): string {
 }
 
 function ItemIcon({ item, rarity, upgrade = 0 }: { item: ItemRef; rarity: number; upgrade?: number }) {
-  // A weapon from +5 glows as it does in the hero's hand (gear/pass.ts): `glow-1` faint, `glow-2` strong.
-  const glow = upgrade > 0 && isWeapon(item) ? upgradeGlow(upgrade) : 0;
+  // Any item from +5 glows, a weapon as it does in the hero's hand (gear/pass.ts): `glow-1` faint, `glow-2` strong.
+  // Only the icon: worn armour and jewels add nothing to the hero in 3D.
+  const glow = upgrade > 0 ? upgradeGlow(upgrade) : 0;
   // Built once per look (icons.ts keeps them); the markup is ours, never a player's text.
   return (
     <span
@@ -295,15 +296,20 @@ export function EPanel({
   e,
   title,
   id,
+  kind,
   children,
 }: {
   e: Economy;
   title: string;
   id?: string;
+  /** An extra class for one panel's own layout (the bag's is `bag`). */
+  kind?: string;
   children: ComponentChildren;
 }) {
   return (
-    <section class="plate mmo-panel wide" role="dialog" aria-label={title} data-testid={id ? `panel-${id}` : undefined}>
+    <section
+      class={kind ? `plate mmo-panel wide ${kind}` : 'plate mmo-panel wide'}
+      role="dialog" aria-label={title} data-testid={id ? `panel-${id}` : undefined}>
       <header>
         <h2>{title}</h2>
         <Btn class="btn small" aria-label={t('social.close')} onClick={() => e.close()}>
@@ -627,7 +633,7 @@ function bagMark(item: GearItem, worn: readonly (GearItem | null)[]): -1 | 0 | 1
 
 function BagPanel({ e, c }: { e: Economy; c: ContentText }) {
   return (
-    <EPanel e={e} title={t('economy.bag.title')}>
+    <EPanel e={e} title={t('economy.bag.title')} kind="bag">
       <p class="mmo-hint" id="gold-line">
         {t('economy.gold', { gold: e.gold.value })}
       </p>
