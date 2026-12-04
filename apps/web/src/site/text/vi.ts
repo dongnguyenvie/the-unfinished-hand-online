@@ -465,7 +465,7 @@ export const vi: SiteText = {
       menuHint: 'Bạn đã được chỉ cách mở menu người chơi.',
       install: 'Bạn đã đóng hướng dẫn thêm trò chơi vào Màn hình chính, hoặc đã cài trò chơi, trên thiết bị này.',
       touch:
-        'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
+        'Kiểu giao diện điện thoại bạn chọn trên thiết bị này (giao diện gọn, ẩn khung nhân vật, số nút kỹ năng, nút lớn, góc nhìn và mức thu phóng). Không bao giờ gửi lên tài khoản.',
       camera:
         'Góc nhìn và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
       loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, nhãn có tự ẩn sau khi đồ rơi hay không, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
@@ -474,6 +474,8 @@ export const vi: SiteText = {
         'Thiết bị này có gửi số liệu hiệu năng ẩn danh hay không (Cài đặt). Không bao giờ gửi lên tài khoản.',
       gfxWarmed:
         'Trên Windows, trình duyệt này đã chuẩn bị đồ họa của trò chơi một lần, nên màn hình tải không nhắc lại nữa.',
+      meshFigures:
+        'Thiết bị này có vẽ nhân vật và quái vật bằng mô hình 3D dựng sẵn khi bật qua đường dẫn hay không. Không bao giờ gửi lên tài khoản.',
       versionReload:
         'Chỉ cho thẻ này (session storage): phiên bản mà trang đã tải lại tới trong lúc cập nhật, để chỉ tải lại một lần, không lặp.',
     },

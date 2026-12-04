@@ -63,7 +63,7 @@ function problems(size, m, { fit = true } = {}) {
   if (m.inputs.some((i) => i.font < 16)) out.push(`an input prints under 16px (${JSON.stringify(m.inputs)})`);
   if (size.touch && m.smallest && m.smallest.h < 40)
     out.push(`a tap target is ${m.smallest.h}px ("${m.smallest.what}")`);
-  if (fit && size.touch && m.scroll > 0) out.push(`the card scrolls ${m.scroll}px`);
+  if (fit && (size.touch || size.label === 'desktop') && m.scroll > 0) out.push(`the card scrolls ${m.scroll}px`);
   return out;
 }
 

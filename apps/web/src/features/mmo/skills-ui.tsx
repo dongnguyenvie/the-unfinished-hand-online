@@ -33,6 +33,7 @@ import {
 } from './skill-rules';
 import { text } from './story-text';
 import { rowIcon, skillColor, skillIcon } from './skill-icons';
+import { touchMode, touchSettings } from './touch-mode';
 
 /** Hotbar slots the web casts from (keys 1 to 6). */
 const BAR_KEYS = ['1', '2', '3', '4', '5', '6'] as const;
@@ -285,16 +286,22 @@ function Flow({ e, c }: { e: Economy; c: ContentText }) {
       <div class="swap-row">
         {BAR_KEYS.map((key, i) => {
           const on = bar[i] ?? -1;
+          const isAtk = touchMode.value && i === 0;
+          const hidden = touchMode.value && i > touchSettings.value.skillButtons;
           return (
             <Btn
               key={key}
-              class={`btn slotswap ${from === i ? 'on' : ''}`}
+              class={`btn slotswap ${from === i ? 'on' : ''} ${hidden ? 'no-btn' : ''}`}
               aria-pressed={from === i}
               data-swap={i}
+              data-attack-button={isAtk ? '1' : undefined}
+              data-no-button={hidden ? '1' : undefined}
               onClick={() => pick(i)}
             >
               <b>{key}</b>
               <span>{on >= 0 ? barName(on, skillName(c, on)) : '—'}</span>
+              {isAtk && <em class="slot-hidden">{t('skills.attackButton')}</em>}
+              {hidden && <em class="slot-hidden">{t('skills.noButton')}</em>}
             </Btn>
           );
         })}
@@ -430,18 +437,24 @@ function Detail(props: TreeProps & { at: number; onSel(at: number): void }) {
           <div class="bar-slots">
             {BAR_KEYS.map((key, i) => {
               const on = bar[i] ?? -1;
+              const isAtk = touchMode.value && i === 0;
+              const hidden = touchMode.value && i > touchSettings.value.skillButtons;
               return (
                 <Btn
                   key={key}
-                  class={`btn slotpick ${on === n.id ? 'on' : ''}`}
+                  class={`btn slotpick ${on === n.id ? 'on' : ''} ${hidden ? 'no-btn' : ''}`}
                   data-act="bar"
                   data-slot={i}
+                  data-attack-button={isAtk ? '1' : undefined}
+                  data-no-button={hidden ? '1' : undefined}
                   onClick={() => e.setBar(i, n.id)}
                 >
                   <b>{key}</b>
                   {/* The slot's skill as on the hotbar: shown upright only (mmo.css), where the name is small print. */}
                   {on >= 0 && <i class="ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: barIcon(on) }} />}
                   <span>{on >= 0 ? barName(on, skillName(c, on)) : '—'}</span>
+                  {isAtk && <em class="slot-hidden">{t('skills.attackButton')}</em>}
+                  {hidden && <em class="slot-hidden">{t('skills.noButton')}</em>}
                 </Btn>
               );
             })}
