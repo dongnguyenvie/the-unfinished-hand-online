@@ -112,6 +112,7 @@ uniform float uFar, uPixel;
 #include <lighting>
 // brushwild-online: the strokes that lie on the figure (../../../strokes.js), in place of those on the sheet.
 #ifdef FORM_STROKES
+#define STROKES_HASHED
 #include <strokes>
 flat in vec3 vSliceA, vSliceB;
 #endif

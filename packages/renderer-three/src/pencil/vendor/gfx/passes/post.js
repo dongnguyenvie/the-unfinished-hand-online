@@ -131,24 +131,24 @@ vec3 drawLays(vec3 page, vec3 rd, float sheet, vec3 right, vec3 up, vec3 fwd, bo
   float soft = step(0.5, mark.a);
 
   vec3 col = page;
-#ifdef FORM_STROKES
-  float base = soft > 0.5 ? pencilLay(uv, lod, lay.a * uFade, 1.0, SLANT, 0.0) : sheetLay(uv, lod, lay.a * uFade, SLANT, 0.0);
-#else
-  float base = pencilLay(uv, lod, lay.a * uFade, soft, SLANT, 0.0);
-#endif
-  col = layOn(col, lay.rgb, base);
   float chroma = max(lay.r, max(lay.g, lay.b)) - min(lay.r, min(lay.g, lay.b));
   float shadeCover = mark.r * mix(0.56, 0.82, smoothstep(0.12, 0.4, chroma)) * uFade;
-  float shade;
+  float base, shade;
 #ifdef FORM_STROKES
-  if (soft < 0.5) shade = sheetLay(uv, lod, shadeCover, SLANT - 0.105, 5.0);
-  else
+  if (soft < 0.5) {
+    base = sheetLay(uv, lod, lay.a * uFade, SLANT, 0.0);
+    shade = sheetLay(uv, lod, shadeCover, SLANT - 0.105, 5.0);
+  } else
 #endif
+  {
+    base = pencilLay(uv, lod, lay.a * uFade, soft, SLANT, 0.0);
 #ifdef LOW_PENCIL
-  shade = pencilShade(uv, lod, shadeCover, SLANT - 0.105, 5.0);
+    shade = pencilShade(uv, lod, shadeCover, SLANT - 0.105, 5.0);
 #else
-  shade = mix(pencilLay(uv, lod, shadeCover, 0.0, SLANT - 0.105, 5.0), pencilLay(uv, lod, shadeCover, 1.0, SLANT - 0.105, 5.0), 0.5);
+    shade = mix(pencilLay(uv, lod, shadeCover, 0.0, SLANT - 0.105, 5.0), pencilLay(uv, lod, shadeCover, 1.0, SLANT - 0.105, 5.0), 0.5);
 #endif
+  }
+  col = layOn(col, lay.rgb, base);
   col = shadeOn(col, shadowPencil(lay.rgb), shade);
 
   vec3 inkLeaf = mix(INK_LEAF, INK_DARK, uNight * 0.6);

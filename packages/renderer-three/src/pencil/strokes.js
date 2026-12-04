@@ -47,7 +47,7 @@ vec2 strokeLod(float g) {
 }
 
 // The noise, from the low pencil's texture (low-pencil.js), whose filter does the mix of four hashes.
-#ifdef LOW_PENCIL
+#if defined(LOW_PENCIL) || defined(STROKES_HASHED)
 #define strokeNoise vnoise
 #else
 uniform mediump sampler2D uNoise;
