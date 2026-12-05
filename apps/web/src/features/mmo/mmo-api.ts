@@ -1,5 +1,6 @@
 // Hand-written REST client for the MMO character and zone entry endpoints (`/v1/mmo/*`).
 import { apiError } from './api-error';
+import { authedFetch, type AuthedFetch } from './authed-fetch';
 
 /** `content/looks.json` keys. */
 export interface CharacterLook {
@@ -91,31 +92,28 @@ export interface ZoneTicket {
 }
 
 export class MmoApi {
-  constructor(
-    private readonly base: string,
-    private token: string,
-    private readonly renew?: () => Promise<string>,
-  ) {}
+  private readonly send: AuthedFetch;
 
-  private send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
-    return fetch(`${this.base}${path}`, {
-      method,
-      signal,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+  constructor(
+    base: string,
+    private token: string,
+    renew?: () => Promise<string>,
+  ) {
+    this.send = authedFetch(
+      base,
+      () => this.token,
+      () =>
+        renew
+          ? renew().then((renewed) => {
+              this.token = renewed;
+            })
+          : null,
+    );
   }
 
   /** One authorised request; null for a 204. Renews the access token once on a 401. */
   async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T | null> {
-    let res = await this.send(method, path, body, signal);
-    if (res.status === 401 && this.renew) {
-      this.token = await this.renew();
-      res = await this.send(method, path, body, signal);
-    }
+    const res = await this.send(method, path, body, signal);
     if (!res.ok) throw await apiError(res, 'mmo');
     return res.status === 204 ? null : ((await res.json()) as T);
   }

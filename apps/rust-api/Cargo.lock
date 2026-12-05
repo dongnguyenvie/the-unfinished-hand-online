@@ -4379,6 +4379,7 @@ dependencies = [
  "rb_sim_contract",
  "rb_sim_math",
  "rb_sim_rng",
+ "serde_json",
 ]
 
 [[package]]
