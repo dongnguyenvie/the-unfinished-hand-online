@@ -44,6 +44,7 @@ impl ZoneRoom {
         })
     }
 
+    /// Queues a save of slot `i`. False when the effect queue is full (retried next tick).
     pub(super) fn push_save(&mut self, i: usize, reason: SaveReason) -> bool {
         self.push_save_with(i, reason, None)
     }
