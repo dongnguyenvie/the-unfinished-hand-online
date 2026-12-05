@@ -101,7 +101,7 @@ export class ZoneApi {
         return { ticket: await this.transfer(tr.token, region), via: 'transfer' };
       } catch (e) {
         if (e instanceof TypeError) throw e; // offline: the caller shows the line and retries
-        const pending = e instanceof ApiError && e.status === 409 && e.message.includes('OPERATION_IN_PROGRESS');
+        const pending = e instanceof ApiError && e.status === 409 && e.code === 'OPERATION_IN_PROGRESS';
         if (!pending || i + 1 >= PENDING_TRIES) break;
         await new Promise((r) => setTimeout(r, RETRY_PENDING_MS));
       }
