@@ -1895,7 +1895,8 @@ in the zone sim (gold and items change only there, §16.2) except market settlem
 - Elites and elders roam between spots (reference spawner), dropping better loot; ambient packs keep out of the spot
   circles. In a content zone, ambient and den levels come from the zone's band, not `levelAt`: an ambient pack takes a
   level in the range of the nearest spot, and a den elite is one above that range, capped at the band's top.
-- **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no auto-combat, ever. If enabled,
+- **AFK and offline grind (optional, off by default: `MMO_AFK_XP=false`)**: no offline or server-side combat. The
+  client's auto hunt (client.md §9.9) fights only while the player is online in the zone. If enabled,
   "meditation" in a house common room or a town shrine gives 1 % of a level per 10 min online, capped at 4 h per day,
   only below the account's highest level in the realm minus 5 (it helps alts catch up, not the race). Walking,
   fighting or casting ends it. Until common rooms and shrines are in the terrain, any safe town counts. Offline

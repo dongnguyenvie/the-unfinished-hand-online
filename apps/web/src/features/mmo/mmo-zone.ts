@@ -117,7 +117,19 @@ import {
   pvpLevels,
   TAB_RANGE,
 } from './target-pick';
-import { stick, touchMode } from './touch-mode';
+import { stick, touchMode, touchSettings } from './touch-mode';
+import {
+  HUNT_CAST_GAP_S,
+  HUNT_HOME,
+  HUNT_PURSUE_S,
+  HUNT_RADIUS,
+  HUNT_SELF_REACH,
+  HUNT_THINK_S,
+  HUNT_TONIC_AT,
+  huntKeeps,
+  huntOn,
+  huntPick,
+} from './auto-hunt';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
 import { TETHER_SAME, ZEV_TETHER, ZoneTethers } from './tethers';
@@ -1686,7 +1698,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (s >= 0 && !holds) targetFoe(s, false);
   };
 
-  const useSlot = (i: number): void => {
+  /** Uses bar slot `i`. `pick`: a skill key picks its foe (`pickForSkill`); the auto hunt keeps its own. */
+  const useSlot = (i: number, pick = true): void => {
     if (dead || !engine) return;
     firedUntil[i] = scene.time + 0.12;
     if (i === 6 || i === 7) {
@@ -1697,7 +1710,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     walk.interrupt();
     const skill = barSkills[i] ?? -1;
     if (skill >= 0) sound.press(skill, (barReady[i] ?? 0) <= currentTick);
-    if (skill >= 0) pickForSkill(skill);
+    if (skill >= 0 && pick) pickForSkill(skill);
     const p = scene.player;
     if (skill >= 0) noteTooLow(targetSlot);
     const hasTgt = targetSlot >= 0;
@@ -1716,6 +1729,96 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       x: tx,
       z: tz,
     });
+  };
+
+  // Auto hunt (auto-hunt.ts, client.md §9.9): the spot it was turned on at, and when it looks, names and casts again.
+  let huntLive = false;
+  let huntX = 0;
+  let huntZ = 0;
+  let huntThink = 0;
+  let huntPursue = 0;
+  const huntCast = new Float64Array(SLOT_COUNT);
+
+  const stopHunt = (): void => {
+    if (huntOn.peek()) huntOn.value = false;
+    huntLive = false;
+  };
+
+  /** Z: the hunt on where the hero stands, or off. */
+  const toggleHunt = (): void => {
+    if (huntOn.peek()) {
+      stopHunt();
+      showToast(t('hunt.off'));
+      return;
+    }
+    if (dead || social.duelFoe() >= 0) return;
+    walk.stop();
+    huntOn.value = true;
+    showToast(t('hunt.on'), t('hunt.onSub'));
+  };
+
+  /** One look of the hunt, at most every `HUNT_THINK_S`: a tonic, the target, then one skill. */
+  const huntFrame = (dt: number): void => {
+    const hx = scene.player.x;
+    const hz = scene.player.z;
+    const now = scene.time;
+    if (!huntLive) {
+      // Turned on from the touch menu while an auto-walk ran: the hunt takes over.
+      walk.stop();
+      huntLive = true;
+      huntX = hx;
+      huntZ = hz;
+      huntThink = 0;
+      huntPursue = 0;
+      huntCast.fill(0);
+    }
+    huntThink -= dt;
+    if (huntThink > 0) return;
+    huntThink = HUNT_THINK_S;
+    if (
+      hud.hp.peek() < hud.maxHp.peek() * HUNT_TONIC_AT &&
+      ((hud.count[6] as (typeof hud.count)[number]).peek() ?? 0) > 0 &&
+      (barReady[6] ?? 0) <= currentTick &&
+      now >= (huntCast[6] ?? 0)
+    ) {
+      huntCast[6] = now + 1;
+      useSlot(6);
+    }
+    let s = targetSlot;
+    if (!huntKeeps(foes, s, huntX, huntZ, HUNT_RADIUS)) {
+      s = huntPick(foes, hx, hz, huntX, huntZ, HUNT_RADIUS);
+      if (s < 0) {
+        // Nothing near: back to the spot, where the next pack comes.
+        if (!goalOn && Math.hypot(huntX - hx, huntZ - hz) > HUNT_HOME) walkTo(huntX, huntZ);
+        return;
+      }
+      goalOn = false;
+      targetFoe(s, true);
+      huntPursue = now + HUNT_PURSUE_S;
+      return;
+    }
+    // The server drops a pursuit on a step; naming the same target again keeps what is queued.
+    if (now >= huntPursue) {
+      goalOn = false;
+      targetFoe(s, true);
+      huntPursue = now + HUNT_PURSUE_S;
+    }
+    const tgt = slots[s];
+    if (!tgt) return;
+    const d = Math.hypot(tgt.x - hx, tgt.z - hz);
+    // Slots 2-6 (slot 1 is the swing the pursuit throws); on touch only those with a button.
+    const last = touchMode.peek() ? Math.min(5, touchSettings.peek().skillButtons) : 5;
+    for (let i = 1; i <= last; i++) {
+      const sk = barSkills[i] ?? -1;
+      if (sk < 0 || (barReady[i] ?? 0) > currentTick || now < (huntCast[i] ?? 0)) continue;
+      if ((hud.dry[i] as (typeof hud.dry)[number]).peek()) continue;
+      const range = content.SKILL_RANGE[sk] ?? 0;
+      if (d > (range > 0 ? range : HUNT_SELF_REACH)) continue;
+      huntCast[i] = now + HUNT_CAST_GAP_S;
+      // At the hunted monster: a skill key's own pick would take a hostile player first in PK.
+      useSlot(i, false);
+      return;
+    }
   };
 
   // Input state (zero per-frame allocation)
@@ -1817,6 +1920,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const strike = (s: number): void => {
     const e = slots[s];
     if (!e) return;
+    // A blow the player aims at someone takes the hero back from the auto hunt.
+    stopHunt();
     if (Math.hypot(e.x - scene.player.x, e.z - scene.player.z) > STRIKE_REACH) walkTo(e.x, e.z);
     else goalOn = false;
     useSlot(0);
@@ -1965,6 +2070,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (ground) {
       if (!repeatHold) view.fx.click(ground.x, ground.y, ground.z);
       // The server has no move-to command: the client walks there by steering the stick (bug 9 of the playtest).
+      // A walk the player asks for ends the auto hunt.
+      stopHunt();
       walkTo(ground.x, ground.z);
     }
   };
@@ -2224,6 +2331,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       economy.toggle(PANEL_KEYS[e.code] as PanelKey);
     } else if (e.code === 'KeyM') {
       opts.onToggleMap();
+    } else if (e.code === 'KeyZ') {
+      toggleHunt();
     } else if (e.code === 'Escape') {
       if (opts.onCloseMap()) {
         e.preventDefault();
@@ -2705,6 +2814,14 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     opts.hitches.hero(ctx.frameMs, ownMoved, st.moveX, st.moveY, walks);
     // Every frame, so a guide follows the hero walking by keys too; it steers only an auto-walk.
     const autoSteer = !dead && walk.frame(ownEntity.x, ownEntity.z, dt, st);
+    // Auto hunt (auto-hunt.ts): the player's own keys, an auto-walk, death or a duel end it; a cutscene or a dialogue
+    // holds it.
+    if (huntOn.peek()) {
+      // A click that walks up to a person or a quest object is the player's walk too.
+      const errand = huntLive && goalOn && (goalTalk >= 0 || goalUse !== null);
+      if (dead || f !== 0 || r !== 0 || errand || (autoSteer && huntLive) || social.duelFoe() >= 0) stopHunt();
+      else if (!watching && quests.talk.peek() === null) huntFrame(dt);
+    } else huntLive = false;
     if (!dead && (f !== 0 || r !== 0)) {
       const cyaw = view.camera.yaw;
       const wx = -f * Math.sin(cyaw) + r * Math.cos(cyaw);
@@ -3111,6 +3228,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return true;
     },
     dispose: () => {
+      stopHunt();
       zoneGround.dispose();
       social.leftZone(ticket.zone.key, mapFrame.x, mapFrame.z);
       social.heroAt = null;
