@@ -10,7 +10,10 @@
   sees in a fight. Instead `PencilView.portrait` renders one extra frame of the hero alone into the game's canvas,
   copies the middle into the doll's 2D canvas, and the real frame is drawn over it in the same task, so it is never
   shown. It runs when the doll opens or resizes and when worn gear changes: 1 to 2 ms on an M2 (performance.md).
-- The hero does not turn in the doll (no drag), and the sketch stays as the fallback until the first picture.
+- The player turns the hero by dragging across the picture or with its ◀ ▶ buttons (45° a press); a double click
+  faces it back. A turn draws a new picture, at most one a frame while the drag moves, and nothing once it stops: the
+  hero never spins by itself, so an open bag costs nothing. The turn is kept while the page lives.
+- The sketch stays as the fallback until the first picture.
 
 ## Only the boss ends a world boss event (2026-12-05)
 

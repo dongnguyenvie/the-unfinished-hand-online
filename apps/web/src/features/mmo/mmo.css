@@ -1493,6 +1493,45 @@ body.touch #target .who > .dim {
 }
 .mmo-doll-figure.painted > canvas {
   box-shadow: 0 0 0 1px rgba(98, 60, 30, 0.35);
+  /* A sideways drag turns the hero; an upright one still scrolls the sheet. */
+  cursor: grab;
+  touch-action: pan-y;
+}
+.mmo-doll-figure.painted > canvas:active {
+  cursor: grabbing;
+}
+/* The ◀ ▶ turn buttons, in the picture's bottom corners. */
+.mmo-doll-figure > .turn {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.mmo-doll-figure > .turn > button {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--pen);
+  background: var(--paper);
+  border: 1px solid rgba(98, 60, 30, 0.45);
+  border-radius: 50%;
+  opacity: 0.85;
+  cursor: pointer;
+}
+.mmo-doll-figure > .turn > button:hover,
+.mmo-doll-figure > .turn > button:focus-visible {
+  opacity: 1;
+}
+body.touch .mmo-doll-figure > .turn > button {
+  width: 32px;
+  height: 32px;
+  font-size: 13px;
 }
 .mmo-doll-figure.painted > svg {
   visibility: hidden;

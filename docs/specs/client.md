@@ -2154,6 +2154,10 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   opens or is resized, the bag changes what is worn, or the hero's `EntityInfo` comes again (`doll-portrait.ts`), never
   every frame, and needs no canvas or WebGL context of its own. Until the first picture, and where the world cannot be
   drawn, the doll shows a pencil sketch.
+- **Turning the doll.** A sideways drag across the picture turns the hero (a full turn across 240 px; the face goes the
+  way the pointer goes; an upright drag still scrolls the sheet), and the ◀ ▶ buttons in its bottom corners ("Xoay
+  trái", "Xoay phải"; 24 px, 32 px in touch mode) turn it 45°. A double click faces it back to the three-quarter view.
+  Each turn asks for one picture (at most one a frame), and the turn is kept until the page reloads.
 - **Cost.** No shader program of its own (issue 168): the beam is a case of the effect pass
   ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).

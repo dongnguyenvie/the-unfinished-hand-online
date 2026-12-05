@@ -19,8 +19,9 @@ renderers), then the server numbers (`docs/specs/server.md` §8, §10) in the la
 `PencilView.portrait` (the bag's paper doll, client.md §10.3) on an Apple M2, Chrome headless with ANGLE Metal, the
 hero-sheet page at 1280×720 on the field, a 240×340 picture: 1.8 ms for a Warden in plate +7 at noon, 0.9 ms for an
 Emberwright in a robe +5 at night, `gl.finish()` included. That time is spent once per ask (the doll opens or resizes,
-the worn gear changes), not each frame. The frame drawn after it looked the same as the one before it (compared by eye)
-(the camera is put back).
+the worn gear changes, a turn), not each frame. The frame drawn after it looked the same as the one before it (compared
+by eye) (the camera is put back). A drag that turns the hero asks for at most one picture a frame: the Warden turned to
+0°, 45°, −45° and 180° took 0.7 to 1.2 ms a picture.
 
 ## The new strokes against the old (2026-12-05)
 

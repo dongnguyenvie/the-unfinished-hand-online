@@ -997,6 +997,9 @@ export const vi: Partial<Record<MessageKey, Message>> = {
     'Chọn một ô đang trang bị để làm sáng các món vừa ô đó trong túi. Nhấp đúp một món trong túi để trang bị.',
   'economy.doll.hintTouch':
     'Chạm một món trong túi để đặt cạnh món đang trang bị. Chạm một ô đang trang bị để làm sáng các món vừa ô đó. ▲ tốt hơn, ▼ kém hơn.',
+  'economy.doll.drag': 'Kéo để xoay nhân vật. Nhấp đúp để quay về hướng cũ.',
+  'economy.doll.left': 'Xoay trái',
+  'economy.doll.right': 'Xoay phải',
   'economy.doll.empty': '{slot}: đang trống. Các món vừa ô này trong túi được làm sáng.',
   'economy.compare.bag': 'Trong túi',
   'economy.compare.worn': 'Đang trang bị: {slot}',

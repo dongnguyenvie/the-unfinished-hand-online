@@ -11,7 +11,7 @@ import { hud } from '../world/hud-store';
 import { itemIcon } from '../world/icons';
 import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, SHEET, type GearItem, type MarketTab, type ShopTab } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
-import { askDoll, attachDoll, detachDoll } from './doll-portrait';
+import { askDoll, attachDoll, detachDoll, DOLL_STEP, dragDoll, resetDoll, turnDoll } from './doll-portrait';
 import { compareItems, EQUIP, fitsSlot, hasPower, isBroken, targetSlot, verdict, type StatDiff } from './item-compare';
 import { touchMode } from './touch-mode';
 import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
@@ -497,17 +497,64 @@ function DollFigure({ worn }: { worn: readonly (GearItem | null)[] }) {
   }, []);
   // The bag changed what is worn: the zone asks again when the hero's new look arrives.
   useEffect(askDoll, [worn]);
+  // A drag across the picture turns the hero; a double click faces it back.
+  const drag = useRef({ id: -1, x: 0 });
+  const down = (ev: PointerEvent): void => {
+    if (!painted || ev.button !== 0) return;
+    drag.current.id = ev.pointerId;
+    drag.current.x = ev.clientX;
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+  };
+  const move = (ev: PointerEvent): void => {
+    const d = drag.current;
+    if (ev.pointerId !== d.id) return;
+    dragDoll(ev.clientX - d.x);
+    d.x = ev.clientX;
+  };
+  const up = (ev: PointerEvent): void => {
+    if (ev.pointerId === drag.current.id) drag.current.id = -1;
+  };
   return (
-    <div ref={box} class={painted ? 'mmo-doll-figure painted' : 'mmo-doll-figure'} aria-hidden="true">
+    <div ref={box} class={painted ? 'mmo-doll-figure painted' : 'mmo-doll-figure'}>
       <DollSketch worn={worn} />
-      <canvas width={0} height={0} />
+      <canvas
+        width={0}
+        height={0}
+        aria-hidden="true"
+        title={painted ? t('economy.doll.drag') : undefined}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        onDblClick={resetDoll}
+      />
+      {painted && (
+        <div class="turn">
+          <button
+            type="button"
+            aria-label={t('economy.doll.left')}
+            title={t('economy.doll.left')}
+            onClick={() => turnDoll(-DOLL_STEP)}
+          >
+            ◀
+          </button>
+          <button
+            type="button"
+            aria-label={t('economy.doll.right')}
+            title={t('economy.doll.right')}
+            onClick={() => turnDoll(DOLL_STEP)}
+          >
+            ▶
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 function DollSketch({ worn }: { worn: readonly (GearItem | null)[] }) {
   return (
-    <svg viewBox="0 0 120 170">
+    <svg viewBox="0 0 120 170" aria-hidden="true">
       <ellipse class="shade" cx="60" cy="162" rx="34" ry="5" />
       <circle cx="60" cy="30" r="13" />
       {worn[EQUIP.helm] && <path d="M45 28a15 14 0 0 1 30 0z" />}

@@ -995,6 +995,9 @@ export const en = {
   'economy.doll.hint': 'Pick a worn slot to light the bag items that fit it. Double-click a bag item to wear it.',
   'economy.doll.hintTouch':
     'Tap a bag item to set it beside the worn one. Tap a worn slot to light the bag items that fit it. ▲ better, ▼ worse.',
+  'economy.doll.drag': 'Drag to turn the hero. Double-click to face it again.',
+  'economy.doll.left': 'Turn left',
+  'economy.doll.right': 'Turn right',
   'economy.doll.empty': '{slot}: nothing is worn here. The bag items that fit it are lit.',
   'economy.compare.bag': 'In the bag',
   'economy.compare.worn': 'Worn: {slot}',

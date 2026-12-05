@@ -205,13 +205,13 @@ const SHAKE_MAX = 0.4;
 /**
  * The portrait's framing (`portrait`): the height it holds (a hero with a tall hat) and the middle of that over the
  * ground, where the portrait camera aims (the target is 1 up, camera.js portrait looks 0.25 below it), its pitch and
- * how far round from the figure's face it stands (rad: a three-quarter view).
+ * its yaw from the figure's (rad): a three-quarter view of the face, the figure looking a little to the viewer's right.
  */
 const PORTRAIT_H = 2.25;
 const PORTRAIT_MID = 1.05;
 const PORTRAIT_AIM = 0.75;
 const PORTRAIT_PITCH = 0.16;
-const PORTRAIT_TURN = 0.45;
+const PORTRAIT_TURN = -Math.PI / 2;
 
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
@@ -836,9 +836,10 @@ export class PencilView {
    * picture into `out` (a 2D canvas; the bag's paper doll). It renders a whole frame into the view's own canvas, so call
    * it in the same task just before `render()`, which draws over it before the page shows it. `scene` gives the place
    * (its player) and the time; nothing in it is changed. No canvas or WebGL context of its own; it allocates nothing
-   * but `out`'s 2D context, once. Returns false when nothing could be drawn.
+   * but `out`'s 2D context, once. `turn` (rad) turns the figure from the three-quarter view, the face going to the
+   * viewer's right as it grows. Returns false when nothing could be drawn.
    */
-  portrait(scene: PencilScene, fig: PencilEntity, out: HTMLCanvasElement): boolean {
+  portrait(scene: PencilScene, fig: PencilEntity, out: HTMLCanvasElement, turn = 0): boolean {
     if (!this.ready() || this.contextLost || out.width < 1 || out.height < 1) return false;
     const r = this.renderer;
     const W = r.canvas.width;
@@ -871,7 +872,7 @@ export class PencilView {
     c.shift = 0;
     c.lift = PORTRAIT_AIM - PORTRAIT_MID;
     c.shake = 0;
-    c.yaw = fig.yaw + PORTRAIT_TURN;
+    c.yaw = fig.yaw + PORTRAIT_TURN - turn;
     c.pitch = PORTRAIT_PITCH;
     c.distance = Math.min(18, Math.max(2.5, PORTRAIT_H / (0.92 * (ch / H) * 2 * tan)));
     const t = this.camTarget;
