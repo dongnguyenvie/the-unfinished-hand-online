@@ -1,5 +1,6 @@
 // Chapter 1 ("first_term") from a new account: arrive, click-to-move, the quest giver and their dialogue, a fight,
 // then every chapter quest to its end through the quest UI (lib/story.mjs).
+import { untilTrue } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 import { Story } from '../lib/story.mjs';
 
@@ -170,7 +171,34 @@ export default {
         await shot(a, 'journal');
         await page.keyboard.press('j');
         await page.keyboard.press('k');
-        await sleep(600);
+        await page.locator('[data-testid=panel-skills]').waitFor({ timeout: 8000 });
+        await sleep(400);
+        if ((await page.locator('[data-testid=branch-screen]').count()) > 0) {
+          const first = page.locator('[data-testid=branch-card]').first();
+          await untilTrue(
+            'main branch chosen',
+            async () => {
+              if (((await first.getAttribute('class')) ?? '').includes('main')) return true;
+              await first.locator('[data-act=main]').click();
+              const yes = page.locator('[data-testid=branch-yes]');
+              await yes.waitFor({ timeout: 4000 });
+              if (await yes.isDisabled()) {
+                await page.locator('[data-testid=branch-no]').click();
+                return false;
+              }
+              await yes.click();
+              for (let i = 0; i < 15; i += 1) {
+                if (((await first.getAttribute('class')) ?? '').includes('main')) return true;
+                await sleep(200);
+              }
+              return false;
+            },
+            { timeoutMs: 30_000, everyMs: 1000 },
+          );
+          await page.locator('[data-testid=panel-skills] [data-tab=tree]').click();
+          await page.locator('.skilltree .node.can').first().waitFor({ timeout: 8000 });
+          await sleep(400);
+        }
         const left = () => page.locator('[data-testid=skill-points]').getAttribute('data-left');
         const before = Number(await left());
         await page.locator('.skilltree .node.can').first().click();
