@@ -74,7 +74,7 @@ for (const f of flows) {
 class FlowAbort extends Error {}
 
 /** Flows that may share one stack with others: each makes its own accounts and leaves nothing a later flow reads. */
-const SHARE_OK = new Set(['auth', 'click-talk', 'market', 'pk-duel']);
+const SHARE_OK = new Set(['auth', 'click-talk', 'market', 'pk-duel', 'trade']);
 
 async function runFlow(name, flow, stack, browser, debug) {
   const timings = new Timings();

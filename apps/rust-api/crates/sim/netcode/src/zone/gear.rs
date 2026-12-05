@@ -20,6 +20,7 @@ use rb_sim_world::rpg::stats::{Derived, xp_to_next};
 use rb_sim_world::rpg::tree::{BAR_SIZE, MAX_TREE_NODES};
 use rb_sim_world::zone::systems::pets::PET_SLOTS;
 use rb_sim_world::zone::systems::pets::orders::Squad;
+use rb_sim_world::zone::systems::trade::TRADE_ITEMS;
 use rb_sim_world::zone::{CodexBitset, LOADOUTS, MeditationView, ProgressState};
 
 use crate::error::{DecodeError, EncodeError};
@@ -28,7 +29,8 @@ use crate::zone::msg::NO_KIND;
 
 /// Bytes of one item block.
 pub const ITEM_BYTES: usize = 96;
-/// Slot numbers of the item table: the bag, then worn gear, buy-back and the open stock.
+/// Slot numbers of the item table: the bag, then worn gear, buy-back, the open stock and the open
+/// trade table (own offer, then the partner's).
 pub const SLOT_BAG: usize = 0;
 pub const SLOT_EQUIP: usize = BAG_SIZE;
 pub const SLOT_BUYBACK: usize = SLOT_EQUIP + EQUIP_SLOT_COUNT;
@@ -37,8 +39,15 @@ pub const BUYBACK_SLOTS: usize = 12;
 pub const SLOT_COMPANION: usize = SLOT_BUYBACK + BUYBACK_SLOTS;
 pub const SLOT_SHOP: usize = 64;
 pub const SHOP_SLOTS: usize = 16;
-pub const GEAR_SLOTS: usize = SLOT_SHOP + SHOP_SLOTS;
+/// The items this avatar put on its open trade table, in offer order (P20).
+pub const SLOT_TRADE_MINE: usize = SLOT_SHOP + SHOP_SLOTS;
+/// Items one side of a trade table holds (`trade::TRADE_ITEMS`).
+pub const TRADE_SLOTS: usize = TRADE_ITEMS;
+/// The items the trade partner put on the table, in offer order.
+pub const SLOT_TRADE_THEIRS: usize = SLOT_TRADE_MINE + TRADE_SLOTS;
+pub const GEAR_SLOTS: usize = SLOT_TRADE_THEIRS + TRADE_SLOTS;
 const _: () = assert!(SLOT_COMPANION + COMPANION_SLOTS <= SLOT_SHOP);
+const _: () = assert!(GEAR_SLOTS <= 128);
 /// Items in one message.
 pub const GEAR_ITEMS_PER_MSG: usize = 8;
 /// Count entries (`kind u8 · index u8 · count u32`) in one message.

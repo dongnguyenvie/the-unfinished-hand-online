@@ -1,5 +1,5 @@
 // The auto hunt's settings (client.md §9.9): how far it hunts, when it drinks, which bar skills it casts, whether it
-// picks up drops, which monsters it leaves alone and when it stops by itself. Per device, like the loot filter, never
+// picks up drops, which monsters it leaves alone, when it stops by itself and what it does after a death. Per device, like the loot filter, never
 // per account and never sent: they change only what the client asks for the player.
 import { signal } from '@preact/signals';
 
@@ -23,6 +23,12 @@ export const LEVEL_GAPS: readonly number[] = [0, 3, 5, 10];
 export const HUNT_SKILL_SLOTS: readonly number[] = [1, 2, 3, 4, 5];
 const ALL_SKILLS = 0b111110;
 
+/** After the hero dies on the hunt: it ends, or it walks back to the spot from the waystone and hunts on. */
+export type HuntAfterDeath = 'stop' | 'return';
+export const HUNT_AFTER_DEATHS: readonly HuntAfterDeath[] = ['stop', 'return'];
+/** Minutes after which the hunt ends by itself; 0 never. */
+export const HUNT_TIMERS: readonly number[] = [0, 30, 60, 120];
+
 export interface HuntSettings {
   range: HuntRange;
   hpAt: number;
@@ -37,6 +43,9 @@ export interface HuntSettings {
   stopNoTonic: boolean;
   /** Stops when the bag is full, rather than leave gear on the ground. */
   stopBagFull: boolean;
+  afterDeath: HuntAfterDeath;
+  /** Minutes (`HUNT_TIMERS`), 0 never. */
+  timer: number;
 }
 
 const KEY = 'mmo.hunt.v1';
@@ -50,6 +59,8 @@ export const DEFAULT_HUNT: HuntSettings = {
   levelGap: 5,
   stopNoTonic: true,
   stopBagFull: false,
+  afterDeath: 'stop',
+  timer: 0,
 };
 
 /** `v` when it is one of `list`, else `fallback`. */
@@ -72,6 +83,8 @@ export function parseHuntSettings(raw: string | null): HuntSettings {
       levelGap: oneOf(LEVEL_GAPS, p.levelGap, d.levelGap),
       stopNoTonic: typeof p.stopNoTonic === 'boolean' ? p.stopNoTonic : d.stopNoTonic,
       stopBagFull: typeof p.stopBagFull === 'boolean' ? p.stopBagFull : d.stopBagFull,
+      afterDeath: oneOf(HUNT_AFTER_DEATHS, p.afterDeath, d.afterDeath),
+      timer: oneOf(HUNT_TIMERS, p.timer, d.timer),
     };
   } catch {
     return { ...DEFAULT_HUNT };

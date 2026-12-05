@@ -5,13 +5,16 @@ import { t, type MessageKey } from '../../shared/i18n';
 import { hud } from '../world/hud-store';
 import {
   HP_ATS,
+  HUNT_AFTER_DEATHS,
   HUNT_AVOIDS,
   HUNT_RANGES,
   HUNT_SKILL_SLOTS,
+  HUNT_TIMERS,
   LEVEL_GAPS,
   MANA_ATS,
   huntSettings,
   setHuntSettings,
+  type HuntAfterDeath,
   type HuntAvoid,
   type HuntRange,
   type HuntSettings,
@@ -31,6 +34,14 @@ const AVOID_LABEL = {
   boss: 'hunt.set.avoidBoss',
   elite: 'hunt.set.avoidElite',
 } as const satisfies Record<HuntAvoid, MessageKey>;
+
+const AFTER_DEATH_LABEL = {
+  stop: 'hunt.set.afterDeathStop',
+  return: 'hunt.set.afterDeathReturn',
+} as const satisfies Record<HuntAfterDeath, MessageKey>;
+
+const minutes = (v: number): string =>
+  v === 0 ? t('hunt.set.never') : v % 60 === 0 ? t('hunt.set.hours', { n: v / 60 }) : t('hunt.set.minutes', { n: v });
 
 const pct = (v: number): string => (v === 0 ? t('hunt.set.never') : `${Math.round(v * 100)}%`);
 
@@ -192,6 +203,24 @@ export function HuntRows() {
         now={now.stopBagFull}
         label={onOff}
         pick={(stopBagFull) => set({ stopBagFull })}
+      />
+      <Chips
+        id="after-death"
+        name="hunt.set.afterDeath"
+        hint="hunt.set.afterDeathHint"
+        values={HUNT_AFTER_DEATHS}
+        now={now.afterDeath}
+        label={(v) => t(AFTER_DEATH_LABEL[v])}
+        pick={(afterDeath) => set({ afterDeath })}
+      />
+      <Chips
+        id="timer"
+        name="hunt.set.timer"
+        hint="hunt.set.timerHint"
+        values={HUNT_TIMERS}
+        now={now.timer}
+        label={minutes}
+        pick={(timer) => set({ timer })}
       />
     </>
   );

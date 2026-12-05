@@ -783,6 +783,9 @@ function PlayerActions({ s, p, done }: { s: Social; p: PlayerPick; done(): void 
   };
   return (
     <div class="mmo-actions">
+      <Btn class="btn small" data-act="trade" onClick={then(() => s.trade.request(p.slot, p.name))}>
+        {t('social.player.trade')}
+      </Btn>
       <Btn class="btn small" data-act="duel" onClick={then(() => (s.confirm.value = { kind: 'duel', pick: p }))}>
         {t('social.player.duel')}
       </Btn>
