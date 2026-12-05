@@ -1,26 +1,21 @@
 // The Strider's three branches as a player sees them (docs/content/skill-effects.md §4.13, issue #403): the Needle's
 // thread, the Wind-Bow's paper and air, the Bramble's cords, traps and venom, the legs of a hero that runs one way and
-// faces another, and all of it as a second player sees it. The harness and its variables: lib/class-fx.mjs.
+// faces another, and all of it as a second player sees it. The harness and its variables: lib/class-flow.mjs.
 //
 //   pnpm e2e strider-fx --out .local/strider-fx
 //   E2E_PHONE=1 pnpm e2e strider-fx --out .local/strider-fx-phone      844x390 with touch
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { audio, clear, spawn } from '../lib/audio.mjs';
-import { classFx } from '../lib/class-fx.mjs';
+import { classFx } from '../lib/class-flow.mjs';
 import { seeOther } from '../lib/page.mjs';
-import { ROOT, sleep } from '../lib/stack.mjs';
-
-const BRANCHES = JSON.parse(readFileSync(join(ROOT, 'content/branches.json'), 'utf8'));
-const branch = (id) => BRANCHES.findIndex((b) => b.id === id);
+import { sleep } from '../lib/stack.mjs';
 
 export default classFx({
   cls: 'strider',
   requires: 'thread_through',
   title: "The Strider's branches: needle and thread, paper and air, thorns and venom, in pictures.",
   async steps(c, k) {
-    const { row, node, bar, mob, film, next, hero, build } = k;
+    const { row, node, branch, side, bar, mob, film, next, hero, build } = k;
+    const { god, heal, to, zoom, hold, setupBranch, nearestMob, tally } = k;
     await k.start('strider-needle');
     const p = k.p;
 
@@ -109,15 +104,14 @@ export default classFx({
     await c.step('Needle: Hook and Line, with Taut Line', async () => {
       // The builds have no Hook: a fresh Strider chooses the branch and learns it with its Taut Line.
       q = await hero('Bryn');
-      await c.debug.op(q.id, 'god', { on: true });
-      await q.dbg((d, to) => d.stores().economy.chooseBranches(to), { main: branch('needle'), second: -1 });
-      await sleep(800);
+      await god(true, q);
       // The Hook opens only after points in the rows before it.
       const learn = ['twincut', 'shadowfang', 'smokepouch', 'grapple'].flatMap((key) => Array(5).fill(node(key)));
-      for (const id of [...learn, node('grapple') + 1, node('grapple') + 3]) {
-        await q.dbg((d, at) => d.stores().economy.learnSkill(at), id);
-        await sleep(150);
-      }
+      await setupBranch(q, { main: branch('needle'), second: -1 }, [
+        ...learn,
+        node('grapple') + 1,
+        node('grapple') + 3,
+      ]);
       await bar(1, 'grapple', q);
       await bar(2, 'thread_through', q);
       const held = await q.dbg((d) => d.stores().economy.bar.value[1]);
@@ -175,18 +169,15 @@ export default classFx({
       q ??= await hero('Bryn');
       await build('strider-needle', q);
       // Untouchable players are in no list of rivals: a duellist in god mode would be drawn as a stranger.
-      await c.debug.op(q.id, 'god', { on: false });
+      await god(false, q);
       await bar(1, 'thread_through', q);
       await bar(2, 'nightfall', q);
       await bar(3, 'shadowfang', q);
       const [x, z] = [k.at.x, k.at.z];
-      await c.debug.op(q.id, 'teleport', { x: x - 1.5, z: z - 1.5 });
-      await sleep(1500);
+      await to(x - 1.5, z - 1.5, q, 1500);
       const m = await dummy(2, -1.5);
       await sleep(600);
-      const seen = (await q.probe()).mobs
-        .filter((e) => e.kind === 'monster')
-        .sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z))[0];
+      const seen = await nearestMob(q, m);
       await q.target(seen.slot);
       await k.ready(q);
       const a = await film('stranger-thread', [150, 300, 450, 650], () => k.cast(1, q));
@@ -194,23 +185,21 @@ export default classFx({
       await k.ready(q);
       const b = await film('stranger-nightfall', [350, 600, 900], () => k.cast(2, q));
       await sleep(900);
-      await c.debug.op(p.id, 'god', { on: false });
+      await god(false);
       const { me } = await k.duel(q);
       await q.target(me.slot);
       await k.ready(q);
       const d = await film('enemy-thread', [150, 300, 450, 650, 800], () => k.cast(1, q));
       await sleep(900);
-      await c.debug.op(p.id, 'heal');
+      await heal();
       await k.ready(q);
       const e = await film('enemy-nightfall', [350, 600, 900, 1300], () => k.cast(2, q));
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       return [a, b, d, e].join(', ');
     });
 
     // The Wind-Bow ----------------------------------------------------------------------------------------------
 
-    /** The camera of `who` as far out as `far` metres. */
-    const zoom = (far, who = p) => who.dbg((d, f) => d.camera(0.75, f, 0.12), far);
     /** The build with `keys` on slots 1 and on, on a clean field, seen from `far`. */
     const wind = async (far, ...keys) => {
       await next();
@@ -218,14 +207,6 @@ export default classFx({
       for (let i = 0; i < keys.length; i++) await bar(i + 1, keys[i]);
       await zoom(far);
       await k.ready();
-    };
-    /** `keys` held for `ms`, one after the other. */
-    const hold = async (who, ...legs) => {
-      for (const [key, ms] of legs) {
-        await who.page.keyboard.down(key);
-        await sleep(ms);
-        await who.page.keyboard.up(key);
-      }
     };
 
     await c.step('Wind-Bow: Folded Arrow out, hanging and back, twice', async () => {
@@ -301,15 +282,15 @@ export default classFx({
     const archer = async () => {
       if (cass) return cass;
       cass = await hero('Cass');
-      await c.debug.op(cass.id, 'god', { on: true });
-      await cass.dbg((d, to) => d.stores().economy.chooseBranches(to), { main: branch('wind_bow'), second: -1 });
-      await sleep(800);
+      await god(true, cass);
       const keys = ['quickshot', 'piercingshot', 'folded_arrow', 'run_wind', 'longdraw', 'hawkseye'];
       const learn = keys.flatMap((key) => Array(5).fill(node(key)));
-      for (const id of [...learn, node('folded_arrow') + 1, node('folded_arrow') + 3, node('longdraw') + 1]) {
-        await cass.dbg((d, at) => d.stores().economy.learnSkill(at), id);
-        await sleep(150);
-      }
+      await setupBranch(cass, { main: branch('wind_bow'), second: -1 }, [
+        ...learn,
+        node('folded_arrow') + 1,
+        node('folded_arrow') + 3,
+        node('longdraw') + 1,
+      ]);
       const keysOn = ['longdraw', 'hawkseye', 'folded_arrow', 'run_wind', 'piercingshot'];
       for (let i = 0; i < keysOn.length; i++) await bar(i + 1, keysOn[i], cass);
       const held = await cass.dbg((d) => d.stores().economy.bar.value.slice(1, 6));
@@ -380,25 +361,21 @@ export default classFx({
         let aim;
         if (foe) {
           // Untouchable players are in no list of rivals: a duellist in god mode would be drawn as a stranger.
-          await c.debug.op(a.id, 'god', { on: false });
-          await c.debug.op(p.id, 'god', { on: false });
+          await god(false, a);
+          await god(false);
           const { me } = await k.duel(a);
           aim = me.slot;
           stand = [k.ground.x + 2, k.ground.z];
         } else {
           stand = [x + 3, z - 1];
-          await c.debug.op(a.id, 'teleport', { x: stand[0], z: stand[1] });
-          await sleep(1500);
+          await to(stand[0], stand[1], a, 1500);
           const m = await dummy(-3, -2);
           await sleep(600);
-          const seen = (await a.probe()).mobs
-            .filter((e) => e.kind === 'monster')
-            .sort((l, r) => Math.hypot(l.x - m.x, l.z - m.z) - Math.hypot(r.x - m.x, r.z - m.z))[0];
-          aim = seen.slot;
+          aim = (await nearestMob(a, m)).slot;
         }
         const name = foe ? 'enemy' : 'stranger';
         const shot = async (slot, label, times) => {
-          if (foe) await c.debug.op(p.id, 'heal');
+          if (foe) await heal();
           await refill(a, ...stand);
           await a.target(aim);
           const out = await film(`${name}-${label}`, times, () => k.cast(slot, a));
@@ -412,8 +389,8 @@ export default classFx({
           await shot(3, 'fold', [700, 1100, 1500, 1900, 2200]),
           await shot(5, 'pierce', [450, 780, 840, 900, 980]),
         ];
-        if (foe) await c.debug.op(p.id, 'god', { on: true });
-        await c.debug.op(a.id, 'god', { on: true });
+        if (foe) await god(true);
+        await god(true, a);
         return out.join(', ');
       });
     }
@@ -537,14 +514,14 @@ export default classFx({
         [10, false],
         [4, true],
       ]) {
-        await p.dbg((d, [slot, count, f]) => d.tally([[slot, count, f]]), [m.slot, n, fading]);
+        await tally([[m.slot, n, fading]]);
         out.push(await film(`br-tally-${n}${fading ? '-fading' : ''}`, [450], () => sleep(50)));
       }
-      await p.dbg((d, slot) => d.tally([[slot, 10, false]]), m.slot);
+      await tally([[m.slot, 10, false]]);
       await sleep(500);
       // The entry gone without a lapse: what a foe that stepped into something looks like.
-      out.push(await film('br-pop-ten', [80, 180, 300, 450, 650], () => p.dbg((d) => d.tally([]))));
-      await p.dbg((d) => d.tally(null));
+      out.push(await film('br-pop-ten', [80, 180, 300, 450, 650], () => tally([])));
+      await tally(null);
       return out.join(', ');
     });
 
@@ -660,15 +637,14 @@ export default classFx({
     let tess = null;
     await c.step('Bramble: Caltrops, and a Trap Shower on what lies', async () => {
       tess = await hero('Tess');
-      await c.debug.op(tess.id, 'god', { on: true });
-      await tess.dbg((d, to) => d.stores().economy.chooseBranches(to), { main: branch('bramble'), second: -1 });
-      await sleep(800);
+      await god(true, tess);
       const keys = ['thornshot', 'venomburst', 'snaretrap', 'caltrops', 'trip_cord', 'rainofarrows'];
       const learn = keys.flatMap((key) => Array(5).fill(node(key)));
-      for (const id of [...learn, node('caltrops') + 1, node('rainofarrows') + 3]) {
-        await tess.dbg((d, at) => d.stores().economy.learnSkill(at), id);
-        await sleep(150);
-      }
+      await setupBranch(tess, { main: branch('bramble'), second: -1 }, [
+        ...learn,
+        node('caltrops') + 1,
+        node('rainofarrows') + 3,
+      ]);
       await bar(1, 'caltrops', tess);
       await bar(2, 'snaretrap', tess);
       await bar(3, 'rainofarrows', tess);
@@ -725,30 +701,23 @@ export default classFx({
       const q = await other();
       await bramble(12);
       await build('strider-bramble', q);
-      // A phone's buttons lie over the east: the writer whose mark must be seen stands to the west there.
-      const side = k.phone ? -1 : 1;
-      await c.debug.op(q.id, 'teleport', { x: k.at.x + 3 * side, z: k.at.z - 0.5 });
-      await sleep(1500);
+      await to(k.at.x + 3 * side, k.at.z - 0.5, q, 1500);
       const them = await seeOther(p, q.character.name);
       const m = await dummy(-3 * side, -1);
       await sleep(400);
-      await p.dbg(
-        (d, [w, mob]) =>
-          d.tally(
-            [],
-            [
-              [w, 7, false],
-              [mob, 4, false],
-            ],
-          ),
-        [them.slot, m.slot],
+      await tally(
+        [],
+        [
+          [them.slot, 7, false],
+          [m.slot, 4, false],
+        ],
       );
       const a = await film('br-onme-mixed', [500], () => sleep(50));
-      await p.dbg((d, w) => d.tally([], [[w, 10, false]]), them.slot);
+      await tally([], [[them.slot, 10, false]]);
       const b = await film('br-onme-ten', [500], () => sleep(50));
-      await p.dbg((d, w) => d.tally([], [[w, 3, true]]), them.slot);
+      await tally([], [[them.slot, 3, true]]);
       const f = await film('br-onme-fading', [500], () => sleep(50));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       return `${a}, ${b}, ${f}`;
     });
 
@@ -797,10 +766,7 @@ export default classFx({
         if (!foe) {
           const m = await dummy(-1.5, -4);
           await sleep(600);
-          const seen = (await q.probe()).mobs
-            .filter((e) => e.kind === 'monster')
-            .sort((l, r) => Math.hypot(l.x - m.x, l.z - m.z) - Math.hypot(r.x - m.x, r.z - m.z))[0];
-          target = seen.slot;
+          target = (await nearestMob(q, m)).slot;
         }
         await q.target(target, false);
         await heal();

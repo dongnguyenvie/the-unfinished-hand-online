@@ -1,6 +1,6 @@
-// The Tamer's three branches, played: lib/class-branches.mjs with the Tamer's rows. Its own: the Sketch button's roster
+// The Tamer's three branches, played: lib/class-flow.mjs with the Tamer's rows. Its own: the Sketch button's roster
 // chosen on the skill screen, and the three level 60 Tamers on a phone, where the companions and the lines are drawn.
-import { classBranches } from '../lib/class-branches.mjs';
+import { classBranches } from '../lib/class-flow.mjs';
 import { untilTrue } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 

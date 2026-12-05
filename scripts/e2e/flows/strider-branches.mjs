@@ -1,6 +1,6 @@
-// The Strider's three branches, played: lib/class-branches.mjs with the Strider's rows. Arrow Fan, of the starter bar,
+// The Strider's three branches, played: lib/class-flow.mjs with the Strider's rows. Arrow Fan, of the starter bar,
 // fills the sixth slot.
-import { classBranches } from '../lib/class-branches.mjs';
+import { classBranches } from '../lib/class-flow.mjs';
 
 export default classBranches({
   cls: 'strider',
