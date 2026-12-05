@@ -111,18 +111,19 @@ impl UseCases {
         from: &CharacterSummary,
         kind: FriendNoticeKind,
     ) {
-        let _ = self
-            .bus
-            .publish_friend(
-                &to.hyphenated().to_string(),
-                &FriendNotice {
-                    invite_id: request.hyphenated().to_string(),
-                    from_id: from.id.hyphenated().to_string(),
-                    from_name: from.name.clone(),
-                    kind: kind.as_str().to_owned(),
-                },
-            )
-            .await;
+        let target_id = to.hyphenated().to_string();
+        let notice = FriendNotice {
+            invite_id: request.hyphenated().to_string(),
+            from_id: from.id.hyphenated().to_string(),
+            from_name: from.name.clone(),
+            kind: kind.as_str().to_owned(),
+        };
+        self.publish_or_warn(
+            "friend_notice",
+            &notice.invite_id,
+            Some(&target_id),
+            self.bus.publish_friend(&target_id, &notice).await,
+        );
     }
 
     /// `POST /mmo/characters/{id}/friends/requests`: asks a character (by name or id) to be

@@ -98,11 +98,19 @@ impl UseCases {
         tx.commit().await?;
 
         let changed = to_changed(&guild, &members);
-        let _ = self.bus.publish_guild(&changed).await;
-        let _ = self
-            .bus
-            .publish_guild_to(&char_id.hyphenated().to_string(), &changed)
-            .await;
+        self.publish_or_warn(
+            "guild_changed",
+            &changed.id,
+            None,
+            self.bus.publish_guild(&changed).await,
+        );
+        let target = char_id.hyphenated().to_string();
+        self.publish_or_warn(
+            "guild_changed_to",
+            &changed.id,
+            Some(&target),
+            self.bus.publish_guild_to(&target, &changed).await,
+        );
         Ok(GuildDetails { guild, members })
     }
 
@@ -171,19 +179,20 @@ impl UseCases {
         self.store.insert_guild_invite(&mut tx, &inv).await?;
         tx.commit().await?;
 
-        let _ = self
-            .bus
-            .publish_guild_invite(
-                &target.id.hyphenated().to_string(),
-                &GuildInviteNotice {
-                    invite_id: invite_id.hyphenated().to_string(),
-                    guild_id: gid.hyphenated().to_string(),
-                    guild_name: guild.name,
-                    inviter_id: inviter_id.hyphenated().to_string(),
-                    inviter_name: inviter.name,
-                },
-            )
-            .await;
+        let target_id = target.id.hyphenated().to_string();
+        let notice = GuildInviteNotice {
+            invite_id: invite_id.hyphenated().to_string(),
+            guild_id: gid.hyphenated().to_string(),
+            guild_name: guild.name,
+            inviter_id: inviter_id.hyphenated().to_string(),
+            inviter_name: inviter.name,
+        };
+        self.publish_or_warn(
+            "guild_invite",
+            &notice.guild_id,
+            Some(&target_id),
+            self.bus.publish_guild_invite(&target_id, &notice).await,
+        );
         Ok(invite_id)
     }
 
@@ -267,11 +276,19 @@ impl UseCases {
         tx.commit().await?;
 
         let changed = to_changed(&guild, &members);
-        let _ = self.bus.publish_guild(&changed).await;
-        let _ = self
-            .bus
-            .publish_guild_to(&inv.target_character.hyphenated().to_string(), &changed)
-            .await;
+        self.publish_or_warn(
+            "guild_changed",
+            &changed.id,
+            None,
+            self.bus.publish_guild(&changed).await,
+        );
+        let target = inv.target_character.hyphenated().to_string();
+        self.publish_or_warn(
+            "guild_changed_to",
+            &changed.id,
+            Some(&target),
+            self.bus.publish_guild_to(&target, &changed).await,
+        );
         Ok(GuildDetails { guild, members })
     }
 
@@ -292,7 +309,12 @@ impl UseCases {
         let changed = self.remove_guild_member_tx(&mut tx, gid, char_id).await?;
         tx.commit().await?;
         if let Some(msg) = changed {
-            let _ = self.bus.publish_guild(&msg).await;
+            self.publish_or_warn(
+                "guild_changed",
+                &msg.id,
+                None,
+                self.bus.publish_guild(&msg).await,
+            );
         }
         Ok(())
     }
@@ -331,7 +353,12 @@ impl UseCases {
         let changed = self.remove_guild_member_tx(&mut tx, gid, target_id).await?;
         tx.commit().await?;
         if let Some(msg) = changed {
-            let _ = self.bus.publish_guild(&msg).await;
+            self.publish_or_warn(
+                "guild_changed",
+                &msg.id,
+                None,
+                self.bus.publish_guild(&msg).await,
+            );
         }
         Ok(())
     }
@@ -394,7 +421,13 @@ impl UseCases {
         let members = self.store.list_guild_members(tx.conn(), gid).await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_guild(&to_changed(&guild, &members)).await;
+        let changed = to_changed(&guild, &members);
+        self.publish_or_warn(
+            "guild_changed",
+            &changed.id,
+            None,
+            self.bus.publish_guild(&changed).await,
+        );
         Ok(GuildDetails { guild, members })
     }
 
@@ -446,7 +479,13 @@ impl UseCases {
         let members = self.store.list_guild_members(tx.conn(), gid).await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_guild(&to_changed(&guild, &members)).await;
+        let changed = to_changed(&guild, &members);
+        self.publish_or_warn(
+            "guild_changed",
+            &changed.id,
+            None,
+            self.bus.publish_guild(&changed).await,
+        );
         Ok(GuildDetails { guild, members })
     }
 
