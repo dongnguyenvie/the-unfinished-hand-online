@@ -837,9 +837,16 @@ export class PencilView {
    * it in the same task just before `render()`, which draws over it before the page shows it. `scene` gives the place
    * (its player) and the time; nothing in it is changed. No canvas or WebGL context of its own; it allocates nothing
    * but `out`'s 2D context, once. `turn` (rad) turns the figure from the three-quarter view, the face going to the
-   * viewer's right as it grows. Returns false when nothing could be drawn.
+   * viewer's right as it grows. `bare` (rgb 0..1): the figure alone on that flat colour, without the ground, the
+   * props or the sky (the panel's paper, so that only the hero shows). Returns false when nothing could be drawn.
    */
-  portrait(scene: PencilScene, fig: PencilEntity, out: HTMLCanvasElement, turn = 0): boolean {
+  portrait(
+    scene: PencilScene,
+    fig: PencilEntity,
+    out: HTMLCanvasElement,
+    turn = 0,
+    bare: readonly [number, number, number] | null = null,
+  ): boolean {
     // After the play's first frame: the portrait takes its shadow map.
     if (!this.ready() || this.framesDrawn === 0 || out.width < 1 || out.height < 1) return false;
     if (this.contextLost) return false;
@@ -896,11 +903,19 @@ export class PencilView {
     const tick = this.tick;
     const heroTick = this.heroTick;
     this.portraitOn = true;
+    const b = r.bare as Float32Array;
+    if (bare) {
+      b[0] = bare[0];
+      b[1] = bare[1];
+      b[2] = bare[2];
+      b[3] = 1;
+    }
     try {
       r.renderAside(this.build(ps));
       ctx.clearRect(0, 0, out.width, out.height);
       ctx.drawImage(r.canvas, (W - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, out.width, out.height);
     } finally {
+      b[3] = 0;
       this.portraitOn = false;
       this.tick = tick;
       this.heroTick = heroTick;

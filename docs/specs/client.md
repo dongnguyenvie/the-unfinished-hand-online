@@ -2199,8 +2199,11 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   opens or is resized, the bag changes what is worn, or the hero's `EntityInfo` comes again (`doll-portrait.ts`), never
   every frame, and needs no canvas or WebGL context of its own. The extra frame leaves the play's next one alone: it
   builds no shadow map (it takes the play's), has its own paper anchor (`Renderer.renderAside`), leaves out the target's
-  ring, guide, drop beams, rank rings and tethers, and does not count as the figures' next drawing. Until the first picture, and where the world cannot be
-  drawn, the doll shows a pencil sketch.
+  ring, guide, drop beams, rank rings and tethers, and does not count as the figures' next drawing. The hero stands
+  alone on the panel's paper: the frame is `bare` (`Renderer.bare`), so the ground, props, sky and paper grain are not
+  drawn and the final pass lays the figure over the panel's flat background colour (read from the page when the doll
+  opens), with no frame round the picture. Until the first picture, and where the world cannot be drawn, the doll
+  shows a pencil sketch.
 - **Turning the doll.** A sideways drag across the picture turns the hero (a full turn across 240 px; the face goes the
   way the pointer goes; an upright drag still scrolls the sheet), and the ◀ ▶ buttons in its bottom corners ("Xoay
   trái", "Xoay phải"; 24 px, 32 px in touch mode) turn it 45°. A double click faces it back to the three-quarter view.
