@@ -1,0 +1,68 @@
+{
+  "respec": [
+    {"freeBelow":20,"levelSqDiv":10,"level":1,"cost":0},
+    {"freeBelow":20,"levelSqDiv":10,"level":19,"cost":0},
+    {"freeBelow":20,"levelSqDiv":10,"level":20,"cost":40},
+    {"freeBelow":20,"levelSqDiv":10,"level":31,"cost":96},
+    {"freeBelow":20,"levelSqDiv":10,"level":99,"cost":980},
+    {"freeBelow":1,"levelSqDiv":1000,"level":5,"cost":1},
+    {"freeBelow":1,"levelSqDiv":0,"level":10,"cost":100},
+    {"freeBelow":0,"levelSqDiv":10,"level":1,"cost":1},
+    {"freeBelow":20,"levelSqDiv":7,"level":45,"cost":289}
+  ],
+  "rules": {"choose":15,"ultimate":30,"key":40},
+  "clusters": [
+    {"key":"basic","req":0},
+    {"key":"core","req":1},
+    {"key":"defensive","req":2},
+    {"key":"mobility","req":3},
+    {"key":"mastery","req":3},
+    {"key":"ultimate","req":4},
+    {"key":"key","req":5}
+  ],
+  "branches": [
+    {"basic":1,"first":2},
+    {"basic":3,"first":4}
+  ],
+  "tree": [
+    {"kind":"skill","id":0,"cluster":0,"owner":-1,"requires":-1},
+    {"kind":"enhance","id":0,"cluster":0,"owner":-1,"requires":0},
+    {"kind":"upgrade","id":0,"cluster":0,"owner":-1,"requires":1},
+    {"kind":"upgrade","id":0,"cluster":0,"owner":-1,"requires":1},
+    {"kind":"skill","id":1,"cluster":0,"owner":0,"requires":-1},
+    {"kind":"enhance","id":1,"cluster":0,"owner":0,"requires":4},
+    {"kind":"upgrade","id":1,"cluster":0,"owner":0,"requires":5},
+    {"kind":"upgrade","id":1,"cluster":0,"owner":0,"requires":5},
+    {"kind":"skill","id":2,"cluster":1,"owner":0,"requires":-1},
+    {"kind":"enhance","id":2,"cluster":1,"owner":0,"requires":8},
+    {"kind":"upgrade","id":2,"cluster":1,"owner":0,"requires":9},
+    {"kind":"upgrade","id":2,"cluster":1,"owner":0,"requires":9},
+    {"kind":"skill","id":3,"cluster":0,"owner":1,"requires":-1},
+    {"kind":"enhance","id":3,"cluster":0,"owner":1,"requires":12},
+    {"kind":"upgrade","id":3,"cluster":0,"owner":1,"requires":13},
+    {"kind":"upgrade","id":3,"cluster":0,"owner":1,"requires":13},
+    {"kind":"skill","id":4,"cluster":1,"owner":1,"requires":-1},
+    {"kind":"enhance","id":4,"cluster":1,"owner":1,"requires":16},
+    {"kind":"upgrade","id":4,"cluster":1,"owner":1,"requires":17},
+    {"kind":"upgrade","id":4,"cluster":1,"owner":1,"requires":17},
+    {"kind":"skill","id":5,"cluster":5,"owner":0,"requires":-1},
+    {"kind":"enhance","id":5,"cluster":5,"owner":0,"requires":20},
+    {"kind":"upgrade","id":5,"cluster":5,"owner":0,"requires":21},
+    {"kind":"upgrade","id":5,"cluster":5,"owner":0,"requires":21},
+    {"kind":"passive","id":0,"cluster":4,"owner":1,"requires":-1},
+    {"kind":"passive","id":1,"cluster":4,"owner":-1,"requires":-1},
+    {"kind":"key","id":0,"cluster":6,"owner":0,"requires":-1}
+  ],
+  "refunds": [
+    {"name":"the main branch pays the point already on its basic","level":15,"ranks":[[0,1],[4,1],[8,1]],"now":[-1,-1],"to":[0,-1],"back":1},
+    {"name":"choosing the other branch gives back the early points","level":15,"ranks":[[0,1],[4,1],[8,2]],"now":[-1,-1],"to":[1,-1],"back":3},
+    {"name":"changing the main branch unlearns the old one","level":15,"ranks":[[0,3],[4,1],[8,2],[9,1],[25,2]],"now":[0,-1],"to":[1,-1],"back":3},
+    {"name":"main and second trade places","level":40,"ranks":[[0,2],[4,1],[8,3],[9,1],[10,1],[12,2],[16,1],[20,1],[25,2],[26,1]],"now":[0,1],"to":[1,0],"back":3},
+    {"name":"adding a second branch shuts nothing","level":40,"ranks":[[0,2],[4,1],[8,3],[20,1],[26,1]],"now":[0,-1],"to":[0,1],"back":0},
+    {"name":"dropping the second branch gives back the lent points","level":40,"ranks":[[0,1],[4,1],[12,1],[13,1],[16,3]],"now":[0,1],"to":[0,-1],"back":5},
+    {"name":"a second branch only lends skills and enhancements","level":40,"ranks":[[0,3],[4,2],[12,1],[13,1],[14,1],[16,2],[24,2]],"now":[1,0],"to":[0,1],"back":3},
+    {"name":"a gate that loses the points above it shuts","level":15,"ranks":[[0,1],[12,1],[16,2],[25,3]],"now":[1,-1],"to":[0,-1],"back":5},
+    {"name":"below their levels the ultimate and key passive stay shut","level":29,"ranks":[[0,3],[4,1],[8,2],[12,1],[20,1],[26,1]],"now":[1,0],"to":[0,1],"back":2},
+    {"name":"the same choice gives nothing back","level":40,"ranks":[[0,2],[4,1],[8,2],[20,1]],"now":[0,-1],"to":[0,-1],"back":0}
+  ]
+}

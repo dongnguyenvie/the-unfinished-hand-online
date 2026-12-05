@@ -48,6 +48,16 @@
       "min_ilvl": 55
     }
   ],
+  "crafting": {
+    "upgrade_chance": [100, 100, 100, 100, 80, 65, 50, 40, 30, 20],
+    "upgrade_drop_at": 7,
+    "upgrade_gate_at": 7,
+    "upgrade_gate_chapter": 3,
+    "upgrade_stat_pct": 0.05,
+    "ward_material": "fixative",
+    "socket_material": "burin_point",
+    "gem_combine_count": 3
+  },
   "rare_first": 24,
   "rare_second": [
     ["weapon", 9],

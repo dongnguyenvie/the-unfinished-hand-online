@@ -15,35 +15,12 @@ use crate::rpg::inventory::{
     spend_material,
 };
 use crate::rpg::items::{
-    ItemOrigin, MAX_SOCKETS, MAX_UPGRADE, RollOptions, RolledAspect, generate_item,
-    max_sockets_for, roll_replacement_affix, salvage_yield, slot_in_groups,
+    ItemOrigin, MAX_SOCKETS, RollOptions, RolledAspect, generate_item, max_sockets_for,
+    roll_replacement_affix, salvage_yield, slot_in_groups,
 };
 use crate::zone::systems::vendors::{OP_CRAFTING, OpResult, VENDOR_RANGE};
 use crate::zone::terrain::sites::SiteNpcRole;
 use crate::zone::world::ZoneWorld;
-
-/// Upgrade level where failures begin dropping 1 level unless protected by a ward scroll (§13.6).
-pub const UPGRADE_DROP_AT: u8 = 7;
-
-/// Success percentage per target level `+1..=+10` (§13.6: 100% to +4, then 80/65/50/40/30/20%).
-pub const UPGRADE_CHANCE: [u8; MAX_UPGRADE as usize] = [100, 100, 100, 100, 80, 65, 50, 40, 30, 20];
-
-/// The rare material a Jeweller spends on each new socket.
-pub const ADD_SOCKET_MATERIAL: &str = "burin_point";
-
-/// The first level a smith only re-inks to once the chapter before [`UPGRADE_GATE_CHAPTER`] is done.
-pub const UPGRADE_GATE_AT: u8 = 7;
-
-/// The chapter that opens re-inking to [`UPGRADE_GATE_AT`] and above (mmo.md §13.9: chapter 3
-/// opens "upgrading to +7"); like a dungeon, it opens with the flag of the chapter before it.
-pub const UPGRADE_GATE_CHAPTER: u8 = 3;
-
-/// The material that keeps a failed upgrade at `+7` or more from dropping a level; spent only by a
-/// failure it saves.
-pub const WARD_MATERIAL: &str = "fixative";
-
-/// Gems of one grade the jeweller combines into one of the next grade.
-pub const GEM_COMBINE_COUNT: u32 = 3;
 
 /// Priority save threshold in gold (§13.6: > 1 000 gold).
 pub const PRIORITY_GOLD: u32 = 1_000;
@@ -404,18 +381,24 @@ fn in_house(w: &ZoneWorld, a: usize, h: u16) -> bool {
 
 /// Whether avatar `a` may re-ink an item to `next` (`+7` and above wait for chapter 3, §13.9).
 fn upgrade_open(w: &ZoneWorld, a: usize, next: u8) -> bool {
-    if next < UPGRADE_GATE_AT {
+    let rules = &w.db.item_rules.crafting;
+    if next < rules.upgrade_gate_at {
         return true;
     }
     w.db.chapters
         .rows()
         .iter()
-        .find(|c| c.number + 1 == UPGRADE_GATE_CHAPTER)
+        .find(|c| c.number + 1 == rules.upgrade_gate_chapter)
         .is_none_or(|c| flag_set(w, a, c.done_flag.index()))
 }
 
 fn mat_id(db: &ContentDb, key: &str) -> Option<MaterialId> {
     db.materials.find(key).map(|i| MaterialId(i as u16))
+}
+
+/// The key of a material row, as a requirement list names it.
+fn mat_key(db: &'static ContentDb, id: MaterialId) -> &'static str {
+    db.materials.get(id.index()).map_or("", |m| m.key.as_str())
 }
 
 fn check_mats(w: &ZoneWorld, a: usize, reqs: &[(&str, u32)]) -> Result<(), OpResult> {
@@ -762,7 +745,9 @@ fn run_upgrade(
     let Some(mut item) = w.avatars.sheet[a].inventory.bag[b_idx] else {
         return Err(OpResult::NothingThere);
     };
-    if item.upgrade >= MAX_UPGRADE {
+    let db = w.db;
+    let rules = &db.item_rules.crafting;
+    if item.upgrade >= rules.max_upgrade() {
         return Err(OpResult::AtMaxTier);
     }
     let next = item.upgrade + 1;
@@ -775,21 +760,22 @@ fn run_upgrade(
     }
     let mats = upgrade_materials(next);
     // The ward must be in the bag to be chosen, but only a failure it saves uses it up.
-    let ward = use_ward && item.upgrade >= UPGRADE_DROP_AT;
-    let reqs = [mats[0], mats[1], (WARD_MATERIAL, u32::from(ward))];
+    let ward = use_ward && item.upgrade >= rules.upgrade_drop_at;
+    let ward_key = mat_key(db, rules.ward_material);
+    let reqs = [mats[0], mats[1], (ward_key, u32::from(ward))];
     check_mats(w, a, &reqs)?;
 
     w.goods[a].gold -= gold;
     take_mats(w, a, &reqs[..2]);
 
-    let chance = u32::from(UPGRADE_CHANCE[usize::from(item.upgrade)]);
+    let chance = u32::from(rules.upgrade_chance[usize::from(item.upgrade)]);
     let roll = w.rng_loot.below(100);
     if roll < chance {
         item.upgrade = next;
         crate::zone::systems::book::on_upgrade(w, a, next);
     } else if ward {
         take_mats(w, a, &reqs[2..]);
-    } else if item.upgrade >= UPGRADE_DROP_AT {
+    } else if item.upgrade >= rules.upgrade_drop_at {
         item.upgrade -= 1;
     }
     w.avatars.sheet[a].inventory.bag[b_idx] = Some(item);
@@ -813,7 +799,7 @@ fn run_add_socket(w: &mut ZoneWorld, a: usize, npc: u16, bag: u16) -> Result<(u3
     if w.goods[a].gold < gold {
         return Err(OpResult::NoGold);
     }
-    let reqs = [(ADD_SOCKET_MATERIAL, 1)];
+    let reqs = [(mat_key(w.db, w.db.item_rules.crafting.socket_material), 1)];
     check_mats(w, a, &reqs)?;
 
     w.goods[a].gold -= gold;
@@ -907,7 +893,8 @@ fn run_combine_gem(
     let Some(next) = def.next else {
         return Err(OpResult::AtMaxTier);
     };
-    if gem_count(&w.avatars.sheet[a].inventory.gems, gem) < GEM_COMBINE_COUNT {
+    let count = u32::from(w.db.item_rules.crafting.gem_combine_count);
+    if gem_count(&w.avatars.sheet[a].inventory.gems, gem) < count {
         return Err(OpResult::MissingMaterials);
     }
     if w.goods[a].gold < def.combine_gold {
@@ -915,11 +902,7 @@ fn run_combine_gem(
     }
 
     w.goods[a].gold -= def.combine_gold;
-    let _ = spend_gem(
-        &mut w.avatars.sheet[a].inventory.gems,
-        gem,
-        GEM_COMBINE_COUNT,
-    );
+    let _ = spend_gem(&mut w.avatars.sheet[a].inventory.gems, gem, count);
     add_gem(&mut w.avatars.sheet[a].inventory.gems, next, 1);
     Ok((def.combine_gold, 0))
 }

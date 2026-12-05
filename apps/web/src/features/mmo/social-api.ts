@@ -230,7 +230,7 @@ export class SocialApi {
     try {
       return await this.get<CharacterHouse>(`/mmo/characters/${seg(characterId)}/house`);
     } catch (e) {
-      if (e instanceof ApiError && e.message.includes('(HOUSE_MISMATCH)')) return null;
+      if (e instanceof ApiError && e.code === 'HOUSE_MISMATCH') return null;
       throw e;
     }
   }
@@ -265,7 +265,7 @@ const CODES: readonly (readonly [string, MessageKey])[] = [
 ];
 
 export function socialErrorLine(e: unknown): string {
-  const line = errorLine(e);
-  const hit = CODES.find(([code]) => line.includes(`(${code})`));
-  return hit ? t(hit[1]) : line;
+  const refusal = e instanceof ApiError ? e.code : undefined;
+  const hit = CODES.find(([code]) => code === refusal);
+  return hit ? t(hit[1]) : errorLine(e);
 }
