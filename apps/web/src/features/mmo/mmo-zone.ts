@@ -79,7 +79,7 @@ import {
 import { PET_ENTRIES, PET_STANCE } from './pets';
 import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
-import { askDoll, dollDue, dollPainted, dollTurn } from './doll-portrait';
+import { askDoll, dollDue, dollPainted, dollPaper, dollTurn } from './doll-portrait';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
@@ -904,7 +904,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     d.shade = p.shade;
     d.meshLevel = p.meshLevel;
     d.pose[3] = -1;
-    if (view.portrait(scene, d, out, dollTurn())) dollPainted();
+    if (view.portrait(scene, d, out, dollTurn(), dollPaper())) dollPainted();
   };
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
