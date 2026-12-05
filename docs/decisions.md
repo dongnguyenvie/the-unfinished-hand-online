@@ -10,6 +10,7 @@ Confirm and Cancel. The client could not see the partner's offer, so two things 
 - `OwnerGear` item slots 80..88 hold the own offer and 88..96 the partner's, read from both trade tables and the
   current bags (`GEAR_SLOTS` 96; a compile-time check keeps it within the 128-bit touched mask).
 - The `Trade` event's `OFFER` step carries the sender's offered gold in `a` (low 16 bits) and `b` (high 16 bits).
+- `ZONE_WIRE_FINGERPRINT` …002e: server and web ship together.
 
 The events reach only the two sides (scope Pair), so nobody else sees the table. `pnpm e2e trade` drives it through the UI with two heroes.
 
