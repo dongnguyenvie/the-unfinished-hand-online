@@ -786,7 +786,8 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
 
 - **The forge** (format 55, mmo.md §13.6): `item_rules.crafting` is `{ upgrade_chance: [percent per target level,
 from +1; 1 to 15 of them, their number is the maximum upgrade], upgrade_drop_at, upgrade_gate_at,
-upgrade_gate_chapter, ward_material, socket_material, gem_combine_count }`. From `upgrade_drop_at` a failed upgrade
+upgrade_gate_chapter, upgrade_stat_pct, ward_material, socket_material, gem_combine_count }`. `upgrade_stat_pct`
+  (format 56) is the share of its base numbers (damage, armor, implicits) an item gains per upgrade level. From `upgrade_drop_at` a failed upgrade
   drops a level unless a `ward_material` is spent; upgrading to `upgrade_gate_at` and above waits for the done flag of
   the chapter before `upgrade_gate_chapter`; a new socket takes one `socket_material`. The sim and the web forge read
   the same rows.

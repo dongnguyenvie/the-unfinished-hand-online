@@ -927,6 +927,15 @@ fn forge_rules(s: &mut String, db: &ContentDb) {
     );
     let _ = writeln!(
         s,
+        "/** The share of its base numbers an item gains per upgrade level. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UPGRADE_STAT_PCT: number = {};",
+        f.upgrade_stat_pct
+    );
+    let _ = writeln!(
+        s,
         "/** From this level a failed upgrade drops one level unless a ward is spent. */"
     );
     let _ = writeln!(

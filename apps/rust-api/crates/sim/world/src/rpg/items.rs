@@ -25,9 +25,6 @@ pub const MAX_ITEM_AFFIXES: usize = 4;
 /// Maximum sockets on an item (`mmo.md` §4.2, §13.6).
 pub const MAX_SOCKETS: usize = 3;
 
-/// Base stat bonus per upgrade level (`+5%`, `mmo.md` §13.6).
-pub const UPGRADE_STAT_PCT: f32 = 0.05;
-
 /// Maximum concrete effects resolved from a single item.
 pub const MAX_ITEM_EFFECTS: usize = 20;
 
@@ -317,9 +314,10 @@ impl ItemInstance {
         }
     }
 
+    /// What the upgrade level multiplies the base numbers by (`mmo.md` §13.6).
     #[inline]
-    pub const fn upgrade_mult(&self) -> f32 {
-        1.0 + UPGRADE_STAT_PCT * (self.upgrade as f32)
+    pub fn upgrade_mult(&self, db: &ContentDb) -> f32 {
+        1.0 + db.item_rules.crafting.upgrade_stat_pct * f32::from(self.upgrade)
     }
 
     #[inline]
@@ -746,7 +744,7 @@ pub fn weapon_of(db: &ContentDb, item: Option<&ItemInstance>) -> Option<Weapon> 
     let it = item?;
     let base = db.item_bases.get(it.base.index())?;
     let dmg = base.dmg?;
-    let g = growth(it.ilvl, 0.28) * it.upgrade_mult();
+    let g = growth(it.ilvl, 0.28) * it.upgrade_mult(db);
     Some(Weapon {
         min: (dmg[0] * g).round(),
         max: (dmg[1] * g).round(),
@@ -762,7 +760,7 @@ pub fn armor_of(db: &ContentDb, item: &ItemInstance) -> i32 {
     let Some(armor) = base.armor else {
         return 0;
     };
-    (armor * growth(item.ilvl, 0.22) * item.upgrade_mult()).round() as i32
+    (armor * growth(item.ilvl, 0.22) * item.upgrade_mult(db)).round() as i32
 }
 
 /// Evaluates an affix value for a `[0.0, 1.0]` float `unit_roll`, `ilvl`, and `greater` flag.
@@ -835,7 +833,7 @@ pub fn item_effects(db: &ContentDb, item: &ItemInstance) -> ItemEffectList {
         return out;
     }
 
-    let upg = item.upgrade_mult();
+    let upg = item.upgrade_mult(db);
     for imp in &base.implicit {
         if let Some(stat) = StatId::from_content(db, imp.stat) {
             out.push(ResolvedEffect::Stat {

@@ -2888,6 +2888,10 @@ fn item_rules(cx: &mut Ctx) {
                 .to_owned(),
         );
     }
+    if !(0.0..=1.0).contains(&f.upgrade_stat_pct) {
+        cx.errs
+            .push("content/item_rules.json: crafting.upgrade_stat_pct is in [0, 1]".to_owned());
+    }
     // Mounts (mmo.md §13.3): a speed per rarity that rises, and rare drops of magic and better.
     let m = &r.mount;
     let rising = m.speed.windows(2).all(|w| w[0] < w[1]);

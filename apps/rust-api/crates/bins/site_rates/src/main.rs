@@ -16,8 +16,7 @@ use std::process::ExitCode;
 
 use rb_sim_content::common::{BaseSlot, Rarity};
 use rb_sim_world::rpg::items::{
-    DropRank, MAX_SOCKETS, RarityOdds, UPGRADE_STAT_PCT, WorldTier, rarity_weights,
-    sockets_for_slot,
+    DropRank, MAX_SOCKETS, RarityOdds, WorldTier, rarity_weights, sockets_for_slot,
 };
 use rb_sim_world::rpg::loot::{BOSS_UNIQUE_CHANCE, SMART_LOOT_CHANCE, item_drops, rarity_floor};
 use rb_sim_world::zone::systems::crafting::{
@@ -86,6 +85,7 @@ fn text(v: &Value, name: &str) -> Result<String, String> {
 struct Forge {
     upgrade_chance: Vec<u8>,
     upgrade_drop_at: u8,
+    upgrade_stat_pct: f64,
     ward_material: String,
     socket_material: String,
     gem_combine_count: u8,
@@ -102,6 +102,9 @@ fn forge(rules: &Value) -> Result<Forge, String> {
             .map(|v| small(v, "crafting.upgrade_chance"))
             .collect::<Result<_, _>>()?,
         upgrade_drop_at: small(&c["upgrade_drop_at"], "crafting.upgrade_drop_at")?,
+        upgrade_stat_pct: c["upgrade_stat_pct"]
+            .as_f64()
+            .ok_or("item_rules.json: bad crafting.upgrade_stat_pct")?,
         ward_material: text(&c["ward_material"], "crafting.ward_material")?,
         socket_material: text(&c["socket_material"], "crafting.socket_material")?,
         gem_combine_count: small(&c["gem_combine_count"], "crafting.gem_combine_count")?,
@@ -167,7 +170,7 @@ fn upgrade(ilvls: &[u16], forge: &Forge) -> Value {
     json!({
         "max": forge.upgrade_chance.len(),
         "drop_at": forge.upgrade_drop_at,
-        "stat_pct": (f64::from(UPGRADE_STAT_PCT) * 1000.0).round() / 10.0,
+        "stat_pct": (forge.upgrade_stat_pct * 1000.0).round() / 10.0,
         "ward": forge.ward_material,
         "levels": levels,
     })
