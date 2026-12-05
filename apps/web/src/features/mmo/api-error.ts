@@ -6,19 +6,29 @@ interface ProblemBody {
   title?: string;
   detail?: string;
   errors?: { location?: string; message?: string }[];
+  extra?: ProblemExtra;
 }
+
+/** The code-specific members of a problem (`retryAfterSeconds`, `attemptsLeft`...). */
+export type ProblemExtra = Readonly<Record<string, unknown>>;
 
 /** Form field an API refusal belongs to, when it is about one input rather than the whole form. */
 export type ApiErrorField = 'username' | 'email' | 'password' | 'repeat' | 'code' | 'identifier' | 'currentPassword';
 
-/** An API failure as one readable line. */
+/** An API failure as one readable line, with the problem's code and extras to branch on (never parse the line). */
 export class ApiError extends Error {
+  readonly code?: string;
+  readonly extra?: ProblemExtra;
+
   constructor(
     readonly status: number,
     message: string,
     readonly field?: ApiErrorField,
+    problem?: { code?: string; extra?: ProblemExtra },
   ) {
     super(message);
+    this.code = problem?.code;
+    this.extra = problem?.extra;
   }
 }
 
@@ -38,13 +48,15 @@ export async function apiError(res: Response, op: ApiOp): Promise<ApiError> {
   } catch {
     // Not JSON (a proxy page): the status alone.
   }
+  const problem = { code: p?.code, extra: p?.extra ?? undefined };
   const field = p?.errors?.[0]?.message;
   const why = (field ?? p?.detail ?? p?.title ?? res.statusText) || t('error.requestFailed');
-  if (res.status === 404 && op === 'signIn') return new ApiError(404, t('error.signInDisabled'));
+  if (res.status === 404 && op === 'signIn') return new ApiError(404, t('error.signInDisabled'), undefined, problem);
   const what = t(OP_NAMES[op]);
-  if (res.status === 429) return new ApiError(429, t('error.tooMany', { what }));
+  if (res.status === 429) return new ApiError(429, t('error.tooMany', { what }), undefined, problem);
   const code = p?.code ? ` (${p.code})` : '';
-  return new ApiError(res.status, t('error.api', { what, why: `${why}${code}`, status: res.status }));
+  const line = t('error.api', { what, why: `${why}${code}`, status: res.status });
+  return new ApiError(res.status, line, undefined, problem);
 }
 
 /** Any thrown value as one line. */
