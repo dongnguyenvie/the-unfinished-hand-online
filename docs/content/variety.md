@@ -268,7 +268,7 @@ Cleave and pierce draw threat like the main hit; the burst draws none.
 50%) and *Mothmother's Whistle* (bone whistle, item level 30+, more companion life, and every moth mend shields at
 50%). A unique's power grants the perk stat directly, so the two work with or without the aspect.
 
-### AI (server-authoritative, `zone/systems/pets.rs`)
+### AI (server-authoritative, `zone/systems/pets/`)
 
 - **Orders**: Attack (default: the owner's target, the owner's nearest attacker, monsters fighting the companion,
   anything that turns hostile within 7 units, a player who traded blows with the owner), Guard (only foes within 6 of

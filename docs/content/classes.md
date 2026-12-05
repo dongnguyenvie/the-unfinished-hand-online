@@ -557,7 +557,7 @@ Turn the Page) still hold, the builds, forks and key passives below do not.
 | Draft Swordsman — Kiếm Sĩ Nháp | melee  | sketch | 3   | 20 s        | half-drawn swordsman, construction lines, smudges |
 | Draft Archer — Cung Thủ Nháp   | ranged | sketch | 2   | 20 s        | half-drawn archer, unfinished bow line            |
 
-- They reuse the companion system (`pets.rs`, `PetDef`) with `pool: sketch`: their own cap, not the Tamer's slots,
+- They reuse the companion system (`pets/`, `PetDef`) with `pool: sketch`: their own cap, not the Tamer's slots,
   not saved (they fade on a zone change), no bond levels. They take the owner's damage path from #202.
 - Built in #189 (`docs/decisions.md`): the three skills, their forks and Rough Sketch. With #205's fill resource, each of the
   two drafts spends 30 Wet Ink (`consume` and `minUnit`; 24 enhanced); The First Draft has only its cooldown. Transpose (#204) swaps with a soldier too, with Reorder. Draftsmanship, the Smudged aspect and Pentimento came with the Glossator kit (#264).
