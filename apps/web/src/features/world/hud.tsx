@@ -1,8 +1,10 @@
 // The pencil HUD: hero plate, target, zone toast, minimap ring and place, hotbar and menu. Port of procedural-rpg
 // src/ui/hud.tsx and src/ui/App.tsx (MIT, THIRD_PARTY_NOTICES.md); the same markup and classes, so the vendored
 // styles (./styles) apply unchanged. It reads only `hud` signals.
+import { signal } from '@preact/signals';
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useState, useRef } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { useEffect, useRef } from 'preact/hooks';
 
 import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
 import { t, type MessageKey } from '../../shared/i18n';
@@ -206,24 +208,61 @@ function Target({ act }: { act: HudActions }) {
   );
 }
 
+/** Open windows (sheets, dialogs, the map). `#ui` and `#app` are fixed, so each is a stacking context of its own and
+ *  every window (and the cookie notice, on `body`) paints over the HUD's toast whatever its z-index: a toast told while
+ *  one is open shows in `TopToast` instead. */
+const OVER_HUD = '.scrim, .panel, .mmo-panel, .overlay, #panels > *';
+/** The id of the toast on screen (0: none) and whether it shows over the windows. */
+const toastShown = signal(0);
+const toastOnTop = signal(false);
+
+function ToastWords({ t }: { t: { title: string; sub: string } | null }) {
+  return (
+    t && (
+      <>
+        <strong>{t.title}</strong>
+        {t.sub && <span>{t.sub}</span>}
+      </>
+    )
+  );
+}
+
 function Toast() {
   const t = hud.toast.value;
-  const [shown, setShown] = useState(0);
   useEffect(() => {
     if (!t) return;
-    setShown(t.id);
-    const h = setTimeout(() => setShown(0), t.seconds * 1000);
+    toastOnTop.value = document.querySelector(OVER_HUD) !== null;
+    toastShown.value = t.id;
+    const h = setTimeout(() => (toastShown.value = 0), t.seconds * 1000);
     return () => clearTimeout(h);
   }, [t?.id]);
+  const top = toastOnTop.value;
   return (
-    <div id="toast" class={`plate ${t && shown === t.id ? 'show' : ''}`} role="status" aria-live="polite">
-      {t && (
-        <>
-          <strong>{t.title}</strong>
-          {t.sub && <span>{t.sub}</span>}
-        </>
-      )}
+    <div
+      id="toast"
+      class={`plate ${t && !top && toastShown.value === t.id ? 'show' : ''}`}
+      role="status"
+      aria-live="polite"
+    >
+      {!top && <ToastWords t={t} />}
     </div>
+  );
+}
+
+/** The toast over every window (a shop's "cannot buy" told while the shop is open), on `body`, outside `#app`. */
+function TopToast() {
+  const t = hud.toast.value;
+  if (!toastOnTop.value) return null;
+  return createPortal(
+    <div
+      id="toast-top"
+      class={`plate ${t && toastShown.value === t.id ? 'show' : ''}`}
+      role="status"
+      aria-live="polite"
+    >
+      <ToastWords t={t} />
+    </div>,
+    document.body,
   );
 }
 
@@ -431,6 +470,7 @@ export function App({ act, showTitle = true, extras }: { act: HudActions; showTi
           </div>
         </div>
       </div>
+      <TopToast />
       {showTitle && hud.screen.value === 'title' && <Title onBegin={act.begin} />}
     </>
   );
