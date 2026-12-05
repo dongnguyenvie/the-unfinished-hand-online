@@ -29,6 +29,10 @@ const BUYBACK_SLOTS = 12;
 const COMPANION_AT = BUYBACK_AT + BUYBACK_SLOTS;
 const SHOP_AT = 64;
 const SHOP_SLOTS = 16;
+/** The open trade table (`SLOT_TRADE_MINE`, `SLOT_TRADE_THEIRS`): what each side put on it, in offer order. */
+const TRADE_MINE_AT = SHOP_AT + SHOP_SLOTS;
+export const TRADE_SLOTS = 8;
+const TRADE_THEIRS_AT = TRADE_MINE_AT + TRADE_SLOTS;
 const ITEM_BYTES = 96;
 const COUNT_AT = 5;
 const MATERIALS = 64;
@@ -267,6 +271,9 @@ export class Economy {
   /** The story companion's weapon and relic. */
   readonly companionGear = signal<readonly (GearItem | null)[]>([]);
   readonly stock = signal<readonly (GearItem | null)[]>([]);
+  /** The items on the open trade table: ours and the partner's (empty when none is open). */
+  readonly tradeMine = signal<readonly (GearItem | null)[]>([]);
+  readonly tradeTheirs = signal<readonly (GearItem | null)[]>([]);
   readonly counts = signal<Counts>({ materials: [], gems: [] });
   readonly attrs = signal<readonly number[]>([0, 0, 0, 0]);
   readonly points = signal(0);
@@ -417,6 +424,8 @@ export class Economy {
       this.buyback.value = range(items, BUYBACK_AT, BUYBACK_SLOTS);
       this.companionGear.value = range(items, COMPANION_AT, COMPANION_GEAR);
       this.stock.value = range(items, SHOP_AT, SHOP_SLOTS);
+      this.tradeMine.value = range(items, TRADE_MINE_AT, TRADE_SLOTS);
+      this.tradeTheirs.value = range(items, TRADE_THEIRS_AT, TRADE_SLOTS);
       this.counts.value = { materials, gems };
       this.attrs.value = attrs;
       this.points.value = words[POINTS_AT] ?? 0;

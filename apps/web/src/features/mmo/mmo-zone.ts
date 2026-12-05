@@ -98,6 +98,7 @@ import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
+import { ZEV_TRADE } from './trade';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
@@ -1387,6 +1388,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (!emberFx.chain(actor, x, z, a, b, other)) impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
+      } else if (kind === ZEV_TRADE) {
+        social.trade.onEvent(flags, actor, other, value, a, b);
       } else if (kind === ZEV_PET_SUMMONED) {
         if (!petSummonedFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z)) {
           view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
