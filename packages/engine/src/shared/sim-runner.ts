@@ -280,6 +280,9 @@ export class SimRunner {
       case 'pvp':
         z.zone_pvp(a.op, a.a);
         break;
+      case 'trade':
+        z.zone_trade(a.op, a.value >>> 0);
+        break;
       case 'inventory':
         z.zone_inventory(a.op, a.a, a.b);
         break;

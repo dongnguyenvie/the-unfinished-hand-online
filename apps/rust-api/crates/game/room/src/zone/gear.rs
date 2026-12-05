@@ -6,12 +6,13 @@ use rb_sim_content::ContentDb;
 use rb_sim_netcode::EncodeError;
 use rb_sim_netcode::zone::{
     COUNT_SLOTS, EMPTY_ITEM, GEAR_COUNTS_PER_MSG, GEAR_ITEMS_PER_MSG, GEAR_SLOTS, GearProgress,
-    GearWriter, ItemBlock, SHOP_SLOTS, SLOT_BUYBACK, SLOT_COMPANION, SLOT_SHOP, counts_of,
-    item_block, own_slot,
+    GearWriter, ItemBlock, SHOP_SLOTS, SLOT_BUYBACK, SLOT_COMPANION, SLOT_SHOP, SLOT_TRADE_MINE,
+    SLOT_TRADE_THEIRS, TRADE_SLOTS, counts_of, item_block, own_slot,
 };
 use rb_sim_world::rpg::inventory::COMPANION_SLOTS;
 use rb_sim_world::rpg::items::sell_value;
 use rb_sim_world::zone::ZoneWorld;
+use rb_sim_world::zone::state::NONE;
 use rb_sim_world::zone::systems::progression;
 use rb_sim_world::zone::systems::vendors::{
     BUY_BACK, repair_cost_for, shop_size, stock_bought, stock_item, stock_price, vendor_at,
@@ -161,6 +162,37 @@ impl GearSync {
                     if !self.diff_item(SLOT_SHOP + i, EMPTY_ITEM) {
                         full = true;
                         break;
+                    }
+                }
+            }
+        }
+        // The open trade table: what each side put on it (P20), as it is in that side's bag now.
+        if !full {
+            let table = world.trade_table(avatar).filter(|s| s.partner != NONE);
+            let partner = table.and_then(|s| world.trade_table(s.partner).map(|p| (s.partner, p)));
+            let sides = [
+                (SLOT_TRADE_MINE, table.map(|s| (avatar, s))),
+                (SLOT_TRADE_THEIRS, partner),
+            ];
+            'sides: for (base, side) in sides {
+                for i in 0..TRADE_SLOTS {
+                    let b = side
+                        .and_then(|(who, s)| {
+                            let bag = *s.offer.bags().get(i)?;
+                            av.sheet
+                                .get(usize::from(who))?
+                                .inventory
+                                .bag
+                                .get(usize::from(bag))
+                                .copied()
+                                .flatten()
+                        })
+                        .map_or(EMPTY_ITEM, |it| {
+                            item_block(db, &it, sell_value(db, &it), 0, false)
+                        });
+                    if !self.diff_item(base + i, b) {
+                        full = true;
+                        break 'sides;
                     }
                 }
             }

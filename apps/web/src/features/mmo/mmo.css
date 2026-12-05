@@ -1306,6 +1306,40 @@ body.touch #target .who > .dim {
 .mmo-panel.wide {
   width: min(560px, calc(100vw - 32px));
 }
+/* Direct trade (P20): the two sides of the table next to each other, the bag under them. */
+.mmo-trade-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.mmo-trade-side {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.mmo-trade-side h3 {
+  margin: 0;
+}
+.mmo-trade-state.locked {
+  font-weight: bold;
+}
+.mmo-trade-wait {
+  position: fixed;
+  left: 50%;
+  top: 72px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 14px 7px;
+  pointer-events: auto;
+  z-index: 5;
+}
+@media (max-width: 520px) {
+  .mmo-trade-sides {
+    grid-template-columns: 1fr;
+  }
+}
 /* The online list (issue 115): one line a hero, the name, the level, class and zone (cut short with an ellipsis rather
    than wrapped), then every button side by side. The panel grows to its widest row inside the window; where even that
    is too narrow (a small window, a phone's sheet) the buttons move under the name together, never one by one. */

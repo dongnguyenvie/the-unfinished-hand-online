@@ -471,6 +471,7 @@ export const vi: SiteText = {
       camera:
         'Góc nhìn, hướng bản đồ nhỏ và mức thu phóng bạn chọn khi chơi bằng chuột trên thiết bị này. Không bao giờ gửi lên tài khoản.',
       loot: 'Bạn chọn hiện tên đồ rơi nào trên thiết bị này, nhãn có tự ẩn sau khi đồ rơi hay không, và có đánh dấu trang bị hợp lớp hay không. Không bao giờ gửi lên tài khoản.',
+      hunt: 'Cách tự săn quái hoạt động trên thiết bị này: phạm vi săn, khi nào uống thuốc, dùng kỹ năng nào, có nhặt đồ rơi không, bỏ qua quái nào, khi nào dừng và làm gì sau khi chết. Không bao giờ gửi lên tài khoản.',
       chat: 'Kênh chat bạn viết gần nhất, và khung xem trước chat trên điện thoại có đang thu gọn không, trên thiết bị này.',
       perfReports:
         'Thiết bị này có gửi số liệu hiệu năng ẩn danh hay không (Cài đặt). Không bao giờ gửi lên tài khoản.',
