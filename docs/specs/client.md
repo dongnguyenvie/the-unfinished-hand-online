@@ -2024,7 +2024,7 @@ The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "A
 
 - **On and off.** Z, or the touch menu's "Auto hunt" row, turns it on where the hero stands (the spot); Z again, the
   badge's Stop, moving by keys or the stick, a click on the ground, a walk up to a person or a quest object, a blow at
-  a player, an auto-walk, death (unless set to go back), a duel, the timer and a zone change turn it off. Not while dead or in a duel. A cutscene or an open dialogue holds it.
+  a player, an auto-walk, death (unless set to go back), a duel, a trade table opening, the timer and a zone change turn it off. Not while dead or in a duel. A cutscene or an open dialogue holds it.
 - **Each look** (every `HUNT_THINK_S`, 0.2 s; nothing allocates): below `HUNT_TONIC_AT` (35 %) of health it drinks a
   tonic when it has one ready. A target is kept while it is a live monster in view within `HUNT_RADIUS` (18 u) of the
   spot plus 3 u; otherwise the nearest such monster to the hero is targeted with pursue, as a click on it does (the
