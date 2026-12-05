@@ -391,6 +391,8 @@ pub struct CraftingRules {
     /// The chapter that opens re-inking to `upgrade_gate_at` and above (mmo.md §13.9: chapter 3
     /// opens "upgrading to +7"); like a dungeon, it opens with the flag of the chapter before it.
     pub upgrade_gate_chapter: u8,
+    /// The share of its base numbers an item gains per upgrade level (`0.05`: +5 %).
+    pub upgrade_stat_pct: f32,
     /// The material that keeps a failed upgrade at `upgrade_drop_at` or more from dropping a
     /// level; spent only by a failure it saves.
     pub ward_material: MaterialId,
@@ -408,6 +410,7 @@ impl Default for CraftingRules {
             upgrade_drop_at: 0,
             upgrade_gate_at: 0,
             upgrade_gate_chapter: 0,
+            upgrade_stat_pct: 0.0,
             ward_material: MaterialId(0),
             socket_material: MaterialId(0),
             gem_combine_count: 0,

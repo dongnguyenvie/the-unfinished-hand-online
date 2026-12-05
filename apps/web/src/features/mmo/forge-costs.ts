@@ -78,8 +78,8 @@ export function affords(cost: Cost, gold: number, have: readonly number[]): bool
   return gold >= cost.gold && cost.mats.every((m) => (have[m.id] ?? 0) >= m.n);
 }
 
-/** Base stat bonus per upgrade level: `UPGRADE_STAT_PCT` of `rb_sim_world::rpg::items`. */
-export const UPGRADE_STAT_PCT = 0.05;
+/** Base stat bonus per upgrade level (`item_rules.crafting.upgrade_stat_pct`). */
+export const UPGRADE_STAT_PCT = content.UPGRADE_STAT_PCT;
 
 /** One base number an upgrade scales, at the item's level now and one level up. */
 export interface UpgradeGain {
