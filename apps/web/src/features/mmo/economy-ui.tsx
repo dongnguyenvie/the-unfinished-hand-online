@@ -3,7 +3,7 @@
 import { content, story } from '@repo/contract';
 import { rarityClass, tierOf, upgradeGlow, type ItemRef } from '@repo/renderer-three/gear';
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { lang, t } from '../../shared/i18n';
 import type { ContentText } from '../../shared/i18n/content-text';
@@ -11,6 +11,7 @@ import { hud } from '../world/hud-store';
 import { itemIcon } from '../world/icons';
 import { BAG_SLOTS, Economy, RARITY_CLASS, ROLE, SHEET, type GearItem, type MarketTab, type ShopTab } from './economy';
 import type { ItemView, ListingView, MailView } from './economy-api';
+import { askDoll, attachDoll, detachDoll } from './doll-portrait';
 import { compareItems, EQUIP, fitsSlot, hasPower, isBroken, targetSlot, verdict, type StatDiff } from './item-compare';
 import { touchMode } from './touch-mode';
 import { affixValue, formatValue, uniquePower, VALUE_FORMATS, type ValueFormat } from './item-values';
@@ -464,10 +465,49 @@ function DollSlot({ e, c, slot, target }: { e: Economy; c: ContentText; slot: nu
   );
 }
 
-/** The hero in pencil, holding what the weapon and off-hand slots hold. */
+/**
+ * The hero as the world draws it, in the gear it wears (a picture the zone draws into the canvas, doll-portrait.ts).
+ * Until the first picture, and where none can be drawn, a pencil sketch holding what the weapon and off-hand slots hold.
+ */
 function DollFigure({ worn }: { worn: readonly (GearItem | null)[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [painted, setPainted] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    const cv = el?.querySelector('canvas');
+    if (!el || !cv) return;
+    const fit = (): void => {
+      const r = el.getBoundingClientRect();
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      const w = Math.round(r.width * dpr);
+      const h = Math.round(r.height * dpr);
+      if (w < 1 || h < 1 || (cv.width === w && cv.height === h)) return;
+      cv.width = w;
+      cv.height = h;
+      askDoll();
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    attachDoll(cv, () => setPainted(true));
+    return () => {
+      ro.disconnect();
+      detachDoll(cv);
+    };
+  }, []);
+  // The bag changed what is worn: the zone asks again when the hero's new look arrives.
+  useEffect(askDoll, [worn]);
   return (
-    <svg class="mmo-doll-figure" viewBox="0 0 120 170" aria-hidden="true">
+    <div ref={box} class={painted ? 'mmo-doll-figure painted' : 'mmo-doll-figure'} aria-hidden="true">
+      <DollSketch worn={worn} />
+      <canvas width={0} height={0} />
+    </div>
+  );
+}
+
+function DollSketch({ worn }: { worn: readonly (GearItem | null)[] }) {
+  return (
+    <svg viewBox="0 0 120 170">
       <ellipse class="shade" cx="60" cy="162" rx="34" ry="5" />
       <circle cx="60" cy="30" r="13" />
       {worn[EQUIP.helm] && <path d="M45 28a15 14 0 0 1 30 0z" />}

@@ -30,7 +30,7 @@ import { DISGUISED } from './strike-moves';
 import { putRankRings } from './rank-rings';
 import { TetherLines } from './tether-lines';
 import { SPRITE_LIVE, SPRITE_MARCH, SpriteCache, copyFloats } from './sprite-cache';
-import type { PencilEntity, PencilScene } from './pencil-types';
+import { makeEntity, type PencilEntity, type PencilScene } from './pencil-types';
 
 type V3 = [number, number, number];
 type M4 = [
@@ -202,6 +202,16 @@ const PAUSE_MAX_MS = 120;
 const PAUSE_APART_S = 0.4;
 /** The strongest camera shake (the offset is shake² × 0.35 m). */
 const SHAKE_MAX = 0.4;
+/**
+ * The portrait's framing (`portrait`): the height it holds (a hero with a tall hat) and the middle of that over the
+ * ground, where the portrait camera aims (the target is 1 up, camera.js portrait looks 0.25 below it), its pitch and
+ * how far round from the figure's face it stands (rad: a three-quarter view).
+ */
+const PORTRAIT_H = 2.25;
+const PORTRAIT_MID = 1.05;
+const PORTRAIT_AIM = 0.75;
+const PORTRAIT_PITCH = 0.16;
+const PORTRAIT_TURN = 0.45;
 
 /** A point on screen: x, y in 0..1 from the top left, `w` the clip depth. */
 export interface ScreenPoint {
@@ -240,6 +250,31 @@ export class PencilView {
   private markFollow: PencilEntity | null = null;
   private readonly batches = new Map<string, Batch>();
   private readonly look = { hurt: 0, fade: 0 };
+  /** `portrait`: the camera it puts back, its one figure and the scene it draws (made once). */
+  private readonly portraitState = {
+    yaw: 0,
+    pitch: 0,
+    distance: 0,
+    portrait: false,
+    shift: 0,
+    lift: 0,
+    shake: 0,
+    target: [0, 0, 0],
+    was: [0, 0, 0],
+  };
+  private readonly portraitList: PencilEntity[] = [];
+  private readonly portraitScene: PencilScene = {
+    entities: this.portraitList,
+    player: makeEntity('player', 'humanoid'),
+    target: null,
+    hour: 12,
+    time: 0,
+    hurt: 0,
+    fade: 1,
+    paused: false,
+  };
+  /** While `portrait` draws: its figure is drawn live, not into the sprite cache. */
+  private portraitOn = false;
   private readonly frame;
   private readonly casterIdx = new Int32Array(MAX_FIGURES);
   private readonly casterDist = new Float32Array(MAX_FIGURES);
@@ -797,6 +832,89 @@ export class PencilView {
   }
 
   /**
+   * Draws `fig` alone, in a midday light, from a little to its right at the height of a standing person, and copies the
+   * picture into `out` (a 2D canvas; the bag's paper doll). It renders a whole frame into the view's own canvas, so call
+   * it in the same task just before `render()`, which draws over it before the page shows it. `scene` gives the place
+   * (its player) and the time; nothing in it is changed. No canvas or WebGL context of its own; it allocates nothing
+   * but `out`'s 2D context, once. Returns false when nothing could be drawn.
+   */
+  portrait(scene: PencilScene, fig: PencilEntity, out: HTMLCanvasElement): boolean {
+    if (!this.ready() || this.contextLost || out.width < 1 || out.height < 1) return false;
+    const r = this.renderer;
+    const W = r.canvas.width;
+    const H = r.canvas.height;
+    const ctx = out.getContext('2d');
+    if (!ctx || W < 1 || H < 1) return false;
+    const c = this.camera;
+    const s = this.portraitState;
+    s.yaw = c.yaw;
+    s.pitch = c.pitch;
+    s.distance = c.distance;
+    s.portrait = c.portrait;
+    s.shift = c.shift;
+    s.lift = c.lift;
+    s.shake = c.shake;
+    for (let i = 0; i < 3; i++) {
+      s.target[i] = c.target[i]!;
+      s.was[i] = c.was[i]!;
+    }
+    const map = r.minimap.rect;
+    const mapRadius = map[2] ?? 0;
+
+    // The middle of the frame, in `out`'s shape, holds the figure with its hat.
+    const aspect = out.width / out.height;
+    const ch = Math.min(0.9 * H, (0.9 * W) / aspect);
+    const cw = ch * aspect;
+    const tan = Math.tan(c.fov / 2);
+    const ground = this.groundAt(fig.x, fig.z);
+    c.portrait = true;
+    c.shift = 0;
+    c.lift = PORTRAIT_AIM - PORTRAIT_MID;
+    c.shake = 0;
+    c.yaw = fig.yaw + PORTRAIT_TURN;
+    c.pitch = PORTRAIT_PITCH;
+    c.distance = Math.min(18, Math.max(2.5, PORTRAIT_H / (0.92 * (ch / H) * 2 * tan)));
+    const t = this.camTarget;
+    t[0] = fig.x;
+    t[1] = ground + 1;
+    t[2] = fig.z;
+    for (let i = 0; i < 3; i++) c.target[i] = c.was[i] = t[i]!;
+    c.update(0, t, r.size.cssW / r.size.cssH, this.groundAt);
+
+    const ps = this.portraitScene;
+    this.portraitList[0] = fig;
+    ps.player = scene.player;
+    ps.time = scene.time;
+    updateEnv(this.env, 12, this.biomeAt(fig.x, fig.z).rock, this.nightCap);
+    this.look.hurt = 0;
+    this.look.fade = 1;
+    map[2] = 0;
+    this.portraitOn = true;
+    try {
+      r.render(this.build(ps));
+      ctx.clearRect(0, 0, out.width, out.height);
+      ctx.drawImage(r.canvas, (W - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, out.width, out.height);
+    } finally {
+      this.portraitOn = false;
+      this.portraitList[0] = scene.player;
+      map[2] = mapRadius;
+      c.yaw = s.yaw;
+      c.pitch = s.pitch;
+      c.distance = s.distance;
+      c.portrait = s.portrait;
+      c.shift = s.shift;
+      c.lift = s.lift;
+      for (let i = 0; i < 3; i++) {
+        c.target[i] = s.target[i]!;
+        c.was[i] = s.was[i]!;
+      }
+      c.update(0, c.was[0] === c.was[0] ? c.was : c.target, r.size.cssW / r.size.cssH, this.groundAt);
+      c.shake = s.shake;
+    }
+    return true;
+  }
+
+  /**
    * Starts (or stops) measuring the CPU time of `render()` and, unless `mode` is 'cpu', the GPU time per pass
    * (`pass-timer.js`: 'fence' is right everywhere but stalls the GPU; 'query' is wrong on ANGLE Metal). A debug and
    * test tool.
@@ -1045,7 +1163,7 @@ export class PencilView {
       let meshLive = false;
       if (meshed && meshes) {
         const pass = meshes.pass;
-        o = sprites.add(e);
+        o = this.portraitOn ? -1 : sprites.add(e);
         if (o >= 0) {
           d = sprites.stage;
           sprites.meshOf[o / INSTANCE_FLOATS] = pass + 1;
@@ -1056,7 +1174,7 @@ export class PencilView {
           meshOverflow++;
         }
       } else if (!item) {
-        o = onGround ? -1 : sprites.add(e);
+        o = onGround || this.portraitOn ? -1 : sprites.add(e);
         if (o >= 0) d = sprites.stage;
         else {
           const b = this.liveSlot(e.archetype);

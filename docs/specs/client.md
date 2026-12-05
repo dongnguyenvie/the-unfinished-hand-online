@@ -2147,6 +2147,13 @@ players 1 = **≤ 5** (≤ 8 budget). Same upload policy and budgets as three; s
   with a CSS glow on its icon (`glow-1`, `glow-2`; the strong one shimmers in steps unless reduced motion is asked
   for). On a desktop window from 760 px wide the bag panel widens (up to 860 px) and its paper doll sits left of the
   bag grid.
+- **The paper doll is the hero's own picture.** The doll's figure is the own hero as the world draws it, worn gear and
+  glow included: `PencilView.portrait` renders one extra frame with only a still copy of the hero, at its place, in a
+  midday light, from a three-quarter view (no minimap, vignette or sprite cache), copies the middle into the doll's 2D
+  canvas and puts the camera back; the frame drawn right after covers it in the same task. It runs only when the doll
+  opens or is resized, the bag changes what is worn, or the hero's `EntityInfo` comes again (`doll-portrait.ts`), never
+  every frame, and needs no canvas or WebGL context of its own. Until the first picture, and where the world cannot be
+  drawn, the doll shows a pencil sketch.
 - **Cost.** No shader program of its own (issue 168): the beam is a case of the effect pass
   ([skill-effects.md §6.5](../content/skill-effects.md)), whose programs compile after the first frame, the glow a branch of the gear shader (renderer.js `warmExtra`), and the
   minimap's blip kinds are in its own program. A frame allocates nothing (§0.2).
