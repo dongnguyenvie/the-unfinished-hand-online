@@ -253,16 +253,12 @@ impl TerrainWorld {
     }
 
     pub fn chunk(&mut self, cx: i32, cz: i32) -> &ChunkData {
-        if !self.chunks.contains_key(&(cx, cz)) {
+        let wgen = &mut self.wgen;
+        self.chunks.entry((cx, cz)).or_insert_with(|| {
             let mut c = ChunkData::new();
-            self.wgen.generate_chunk(cx, cz, &mut c);
-            self.chunks.insert((cx, cz), c);
-        }
-        // Key was just inserted if missing; fallback unreachable without panicking.
-        match self.chunks.get(&(cx, cz)) {
-            Some(c) => c,
-            None => unreachable!(),
-        }
+            wgen.generate_chunk(cx, cz, &mut c);
+            c
+        })
     }
 
     pub fn texel(&mut self, ix: i32, iz: i32) -> f32 {
