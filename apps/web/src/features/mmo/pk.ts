@@ -74,17 +74,7 @@ export function duelLine(code: number): string {
   return t(DUEL[code] ?? 'pk.duel.won');
 }
 
-/** A `Vendetta` event: `value` 0 declared, 1 done. */
-export function vendettaLine(code: number): string {
-  return t(code === 0 ? 'pk.vendetta.declared' : 'pk.vendetta.done');
-}
-
 /** A `PkKill` event: `value` the PK points the killer gained (0: a lawful kill). */
 export function killLine(points: number): string {
   return points > 0 ? t('pk.kill.unlawful', { points }) : t('pk.kill.lawful');
-}
-
-/** The vendor's answer to a red name of 3 points or more (`vendors::OpResult::Outlaw`). */
-export function vendorOutlawLine(): string {
-  return t('pk.refused.vendor');
 }

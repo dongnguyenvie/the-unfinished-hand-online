@@ -299,16 +299,15 @@ pub enum Vendor {
 }
 
 /// `sell_materials` keeps what the forge spends: the upgrade, imprint and reroll materials
-/// (`crafting::upgrade_materials` and the rest), the socket burin and the ward scroll (mmo.md §13.6).
-const KEEP_MATERIALS: [&str; 8] = [
+/// (`crafting::upgrade_materials` and the rest), beside the socket burin and the ward scroll that
+/// `item_rules.crafting` names (mmo.md §13.6).
+const KEEP_MATERIALS: [&str; 6] = [
     "scrap",
     "thread",
     "inkstone",
     "soot",
     "oak_gall",
     "lampblack",
-    crafting::ADD_SOCKET_MATERIAL,
-    crafting::WARD_MATERIAL,
 ];
 
 /// What an avatar owns beyond its sheet.
@@ -1101,7 +1100,13 @@ fn run_vendor(w: &mut ZoneWorld, a: usize, npc: u16, op: VendorOp) -> (OpResult,
                     continue;
                 };
                 let n = w.avatars.sheet[a].inventory.materials[i];
-                if n == 0 || def.value == 0 || KEEP_MATERIALS.contains(&def.key.as_str()) {
+                let forge = &w.db.item_rules.crafting;
+                if n == 0
+                    || def.value == 0
+                    || KEEP_MATERIALS.contains(&def.key.as_str())
+                    || i == forge.ward_material.index()
+                    || i == forge.socket_material.index()
+                {
                     continue;
                 }
                 total = total.saturating_add(def.value.saturating_mul(n));

@@ -29,7 +29,7 @@ Instructions for coding agents. [README.md](README.md) has setup, the local onli
 | Baked humanoid looks (not drawn yet)           | `apps/web/tools/bake-humanoid.mjs` (`pnpm bake:humanoid`), `baked/humanoid-looks.ts`                                |
 | Baked creature meshes, drawn (debug)           | `bake-creatures.mjs`, `baked/{rigs,creature-pass.ts}`, `.glb` in `src/assets/models`                                |
 | Monsters from outside models (Warden, nine)    | `pnpm bake:monsters` (Blender), `baked/{horned-warden,drawn-monsters,beasts}.ts`, `{horned-warden,strike}-moves.ts` |
-| Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets.rs`, [design](docs/content/variety.md)                        |
+| Tamer companions                               | `apps/rust-api/crates/sim/world/src/zone/systems/pets/`, [design](docs/content/variety.md)                          |
 | Achievements, collection book                  | `sim/world/src/zone/systems/book.rs`, `content/achievements.json`, `features/mmo/book{.ts,-ui.tsx}`                 |
 | Game content (data) and its compiler           | `content/` ([format](content/README.md)), `apps/rust-api/crates/sim/content`, `bins/content_gen`                    |
 
