@@ -3,13 +3,13 @@
 import { content } from '@repo/contract';
 
 import { ELEMENT_PENCIL, glyph, iconFrame } from '../world/icons';
-import { FROST_ICONS } from './frost-icons';
-import { GLOSS_BRANCH_COLORS, GLOSS_ICONS } from './gloss-icons';
+import { FROST_ICONS } from './classes/frost/frost-icons';
+import { GLOSS_BRANCH_COLORS, GLOSS_ICONS } from './classes/gloss/gloss-icons';
 import { INK, PAPER, PEN, RED, type IconSet } from './icon-ink';
-import { KILN_ICONS } from './kiln-icons';
-import { NIB_ICONS } from './nib-icons';
-import { STRIDER_ICONS } from './strider-icons';
-import { TAMER_BRANCH_COLORS, TAMER_ICONS } from './tamer-icons';
+import { KILN_ICONS } from './classes/kiln/kiln-icons';
+import { NIB_ICONS } from './classes/nib/nib-icons';
+import { STRIDER_ICONS } from './classes/strider/strider-icons';
+import { TAMER_BRANCH_COLORS, TAMER_ICONS } from './classes/tamer/tamer-icons';
 
 const ELEMENTS = [
   ELEMENT_PENCIL.physical,

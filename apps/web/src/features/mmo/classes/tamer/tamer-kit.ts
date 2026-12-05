@@ -21,8 +21,8 @@ import {
   type Vec3,
 } from '@repo/renderer-three/pencil';
 
-import type { Cue } from './branch-fx';
-import type { TetherRow } from './tethers';
+import type { Cue } from '../../branch-fx';
+import type { TetherRow } from '../../tethers';
 
 /** Avatar slots: the first wire ids. */
 export const AVATARS = 128;

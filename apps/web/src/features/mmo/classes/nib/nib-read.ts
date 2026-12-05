@@ -4,9 +4,9 @@
 import { content } from '@repo/contract';
 import type { PencilEntity } from '@repo/renderer-three/pencil';
 
-import type { EmberContext } from './ember-kit';
-import { nibHud } from './ember-hud';
-import { type EmberMark, MARK_NIB } from './ember-marks';
+import type { EmberContext } from '../ember/ember-kit';
+import { nibHud } from '../ember/ember-hud';
+import { type EmberMark, MARK_NIB } from '../ember/ember-marks';
 import { RULED } from './nib-bolt';
 
 const BACK = content.SKILL.back_to_nib;

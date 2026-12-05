@@ -6,7 +6,7 @@
 import { content, story } from '@repo/contract';
 import type { PencilEntity, SkillCastFx } from '@repo/renderer-three/pencil';
 
-import { hud } from '../world/hud-store';
+import { hud } from '../../../world/hud-store';
 import { BlankPage } from './gloss-blank';
 import { SketchGuard } from './gloss-guard';
 import { GlossKit, type GlossHost } from './gloss-kit';

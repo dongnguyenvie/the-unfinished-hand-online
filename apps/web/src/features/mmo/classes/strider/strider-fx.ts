@@ -13,11 +13,11 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import type { Cue, DoseMarks } from './branch-fx';
+import type { Cue, DoseMarks } from '../../branch-fx';
 import { BrambleFx } from './strider-bramble';
 import { NeedleFx } from './strider-needle';
 import { WindFx } from './strider-wind';
-import type { Foes } from './target-pick';
+import type { Foes } from '../../target-pick';
 
 export interface StriderHost {
   readonly view: PencilView;

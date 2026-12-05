@@ -3,8 +3,8 @@
 // Hammer-Tap's ice `frost-hammer.ts`.
 import type { PencilEntity, SkillCastFx } from '@repo/renderer-three/pencil';
 
-import { type EmberContext, type EmberOwner, type EmberPart, FROST } from './ember-kit';
-import type { EmberMark, MarkNews } from './ember-marks';
+import { type EmberContext, type EmberOwner, type EmberPart, FROST } from '../ember/ember-kit';
+import type { EmberMark, MarkNews } from '../ember/ember-marks';
 import { FrostHammer } from './frost-hammer';
 import { FrostLines, RULE } from './frost-lines';
 import { FrostTemper } from './frost-temper';

@@ -13,8 +13,8 @@ import {
   type Vec3,
 } from '@repo/renderer-three/pencil';
 
-import { hud } from '../world/hud-store';
-import { ZACTION_ATTACK } from './zone-audio';
+import { hud } from '../../../world/hud-store';
+import { ZACTION_ATTACK } from '../../zone-audio';
 import type { GlossKit } from './gloss-kit';
 
 const { RED } = FX_COLORS;

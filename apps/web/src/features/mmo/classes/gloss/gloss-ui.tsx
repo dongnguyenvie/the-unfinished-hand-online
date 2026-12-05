@@ -1,6 +1,6 @@
 // Corrections written on the player (docs/content/skill-effects.md §4.10): under the own frame, per writer, the three
 // signs (cut, red, ring): a held one filled, a missing one a dashed ghost. Nothing while nobody wrote one.
-import { t } from '../../shared/i18n';
+import { t } from '../../../../shared/i18n';
 import { marksOnMe } from './gloss-red';
 
 const TITLE = t('zone.mark.onYou');

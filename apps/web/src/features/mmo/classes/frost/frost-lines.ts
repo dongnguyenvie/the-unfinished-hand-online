@@ -17,8 +17,8 @@ import {
   type PencilEntity,
 } from '@repo/renderer-three/pencil';
 
-import type { EmberContext } from './ember-kit';
-import { type EmberMark, MARK_RULE, type MarkNews } from './ember-marks';
+import type { EmberContext } from '../ember/ember-kit';
+import { type EmberMark, MARK_RULE, type MarkNews } from '../ember/ember-marks';
 
 export const RULE = content.SKILL.frost_rule;
 const { FROST, RED, WHITE, SKY } = FX_COLORS;

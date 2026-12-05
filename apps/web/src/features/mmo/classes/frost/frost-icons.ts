@@ -1,6 +1,6 @@
 // Frost-Ink's icons: pale chalk lines and thin ice outlined in cold ink. Named by content key. Each is blue ice and
 // straight ruled strokes, so the branch reads apart from the Storm-Nib's iron and violet and the Kiln's clay.
-import { type IconSet, PAPER, PEN, RED } from './icon-ink';
+import { type IconSet, PAPER, PEN, RED } from '../../icon-ink';
 
 const PALE = '#bfe0ee';
 const FROST = '#7fbcd8';

@@ -102,10 +102,10 @@ import { TRADE_OPENED, ZEV_TRADE } from './trade';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
-import { EmberFx } from './ember-fx';
-import { GlossFx } from './gloss-fx';
-import { TamerFx } from './tamer-fx';
-import { StriderFx } from './strider-fx';
+import { EmberFx } from './classes/ember/ember-fx';
+import { GlossFx } from './classes/gloss/gloss-fx';
+import { TamerFx } from './classes/tamer/tamer-fx';
+import { StriderFx } from './classes/strider/strider-fx';
 import { SlotCooldowns } from './slot-cooldowns';
 import {
   cycleFoe,

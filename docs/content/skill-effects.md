@@ -826,7 +826,7 @@ The icons follow the same rule.
 
 ### 4.10 The Glossator's branches
 
-`apps/web/src/features/mmo/gloss-fx.ts` hands what the zone knows to one file a branch (`gloss-red.ts`,
+`apps/web/src/features/mmo/classes/gloss/gloss-fx.ts` hands what the zone knows to one file a branch (`gloss-red.ts`,
 `gloss-guard.ts`, `gloss-blank.ts`, the shared pieces in `gloss-kit.ts`); the shapes are in `gloss-glyphs.ts`, on the
 effect page `glossator` (§6.5), the HUD list of corrections in `gloss-ui.tsx`, icons in `gloss-icons.ts`, sounds in
 `gloss-sounds.ts`. As §4.9, it keys on the content's params and skill keys.
@@ -872,7 +872,7 @@ What the client has to guess:
 
 ### 4.11 The Emberwright's branches
 
-`apps/web/src/features/mmo/ember-fx.ts` (`EmberFx`) draws what lasts or has to be read, from the owner message's resource switches
+`apps/web/src/features/mmo/classes/ember/ember-fx.ts` (`EmberFx`) draws what lasts or has to be read, from the owner message's resource switches
 ([mmo.md](../specs/mmo.md) §15.14), event 50 `Placed`, casts, blasts, chains and blows. It keys on content (the params of a row, the keys of
 the six new skills), and has one part per branch (`nib-*.ts`, `frost-*.ts`, `kiln-*.ts`) over a shared kit (`ember-kit.ts`) and a pool of
 marks (`ember-marks.ts`). All the shapes are in `ember-glyphs.ts`, on the effect pages `emberwright` (the Kiln and the Storm-Nib) and
@@ -923,7 +923,7 @@ glows when it has something ready, carries a number (hot casts on Vent) or is di
 
 ### 4.12 The Tamer's branches
 
-`apps/web/src/features/mmo/tamer-fx.ts` hands what the zone knows to one file a branch (`tamer-pack.ts`,
+`apps/web/src/features/mmo/classes/tamer/tamer-fx.ts` hands what the zone knows to one file a branch (`tamer-pack.ts`,
 `tamer-beast.ts`, `tamer-lash.ts`, the shared state in `tamer-kit.ts`). Each branch also has its shapes
 (`tamer-<b>-glyphs.ts`, on the effect page `tamer`, §6.5), cast recipes (`tamer-<b>-recipes.ts`), icons
 (`tamer-<b>-icons.ts`) and sounds (`tamer-<b>-sounds.ts`). The cords, the stance badge, the ram's lane, the pack's one
@@ -974,7 +974,7 @@ What the client has to guess:
 
 ### 4.13 The Strider's branches
 
-`apps/web/src/features/mmo/strider-fx.ts` hands what the zone knows to one file a branch (`strider-needle.ts`,
+`apps/web/src/features/mmo/classes/strider/strider-fx.ts` hands what the zone knows to one file a branch (`strider-needle.ts`,
 `strider-wind.ts`, `strider-bramble.ts`); the shapes are in `strider-glyphs.ts`, on the effect page `strider` (§6.5), the
 icons in `strider-icons.ts` and the sounds in `strider-sounds.ts`. As §4.9, it keys on the content's skill keys and params.
 

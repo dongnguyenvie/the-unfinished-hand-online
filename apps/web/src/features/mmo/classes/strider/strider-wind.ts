@@ -14,7 +14,7 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import { applyChanges } from './skill-change';
+import { applyChanges } from '../../skill-change';
 import type { StriderCtx, StriderPart } from './strider-fx';
 
 type Pencil = [number, number, number];
