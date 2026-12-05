@@ -1,7 +1,7 @@
 // The bag's paper doll as the hero's own figure (docs/specs/client.md §10.3): the zone draws a picture of its hero with
 // `PencilView.portrait` into the doll's canvas when the doll opens, its size changes or the hero's gear does, never
 // every frame; a drag or the ◀ ▶ buttons turn it, one picture a frame at most. Only the hero is drawn, on the panel's
-// own paper colour, so that it stands on the page with no ground or sky behind it. The bag panel (economy-ui.tsx) and the zone (mmo-zone.ts) meet only here.
+// own paper colour, so that it stands on the page with no ground or sky behind it. The bag panel (bag-panel.tsx) and the zone (mmo-zone.ts) meet only here.
 
 /** A button's turn of the doll (rad), and a drag's per CSS pixel: a full turn across 240 px. */
 export const DOLL_STEP = Math.PI / 4;
