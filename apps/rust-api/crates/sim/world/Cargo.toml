@@ -20,3 +20,4 @@ rb_sim_rng = { path = "../rng" }
 
 [dev-dependencies]
 allocation-counter.workspace = true
+serde_json.workspace = true

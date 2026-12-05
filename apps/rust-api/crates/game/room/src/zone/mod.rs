@@ -8,10 +8,13 @@
 mod config;
 mod gear;
 mod guard;
+mod join;
 mod net;
+mod publish;
 mod record;
 mod rift_roll;
 mod room;
+mod save;
 
 pub use config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
 pub use guard::{

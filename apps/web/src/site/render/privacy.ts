@@ -28,6 +28,7 @@ export const STORAGE_ENTRIES: Record<Item, readonly string[]> = {
   touch: ['mmo.touch.v1'],
   camera: ['mmo.camera.v1'],
   loot: ['mmo.loot.v1'],
+  hunt: ['mmo.hunt.v1'],
   chat: ['mmo.chat.send', 'mmo.chat.fold'],
   perfReports: ['mmo.perfReports.v1'],
   gfxWarmed: ['mmo.gfxWarmed'],

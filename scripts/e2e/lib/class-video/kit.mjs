@@ -6,7 +6,7 @@
 import { Account } from '../api.mjs';
 import { spawn } from '../audio.mjs';
 import { launchBrowser, Player } from '../browser.mjs';
-import { skillRows } from '../class-fx.mjs';
+import { skillRows } from '../class-flow.mjs';
 import { seeOther, stores, untilTrue } from '../page.mjs';
 import { audioTapScript } from '../recorder.mjs';
 import { sleep } from '../stack.mjs';

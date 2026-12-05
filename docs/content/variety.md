@@ -268,7 +268,7 @@ Cleave and pierce draw threat like the main hit; the burst draws none.
 50%) and *Mothmother's Whistle* (bone whistle, item level 30+, more companion life, and every moth mend shields at
 50%). A unique's power grants the perk stat directly, so the two work with or without the aspect.
 
-### AI (server-authoritative, `zone/systems/pets.rs`)
+### AI (server-authoritative, `zone/systems/pets/`)
 
 - **Orders**: Attack (default: the owner's target, the owner's nearest attacker, monsters fighting the companion,
   anything that turns hostile within 7 units, a player who traded blows with the owner), Guard (only foes within 6 of
@@ -654,7 +654,7 @@ gilded field, 100 gold). Each also gives 10% of a level's experience.
 
 - Each new skill has its own icon, drawn as pencil strokes in `apps/web/src/features/mmo/skill-icons.ts` on the
   vendored icon frame.
-- Each has a recipe in `packages/renderer-three/src/pencil/skill-vfx.ts` (`SKILL_FX`), spawned through the pooled
+- Each has a recipe in `packages/renderer-three/src/pencil/skill-vfx/` (`SKILL_FX`), spawned through the pooled
   `PencilFx`. A skill without a recipe gets one for its behaviour. The new glyph shapes (blots, strokes, rings,
   asterisks) are in `pencil/pencil-glyphs.ts`. The zone client plays them on the skill-cast event.
 

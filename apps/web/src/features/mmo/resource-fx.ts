@@ -17,7 +17,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import type { GearItem } from './economy';
-import { type OwnPage, PAGE_GREEN } from './gloss-kit';
+import { type OwnPage, PAGE_GREEN } from './classes/gloss/gloss-kit';
 import { type Word, WordPage, WORDS } from './word-page.ts';
 
 const NONE = 0;

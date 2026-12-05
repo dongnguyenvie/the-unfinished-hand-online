@@ -1,7 +1,7 @@
 // Hand-written REST client for the read-only economy endpoints: the market and the mail list (mmo.md §13.7, P21).
 // Buying, listing, cancelling and claiming happen in the zone, through the wire (`Economy`).
 import { t, type MessageKey } from '../../shared/i18n';
-import { errorLine } from './api-error';
+import { ApiError, errorLine } from './api-error';
 import type { MmoApi } from './mmo-api';
 
 export interface ItemView {
@@ -76,7 +76,7 @@ const CODES: readonly (readonly [string, MessageKey])[] = [
 ];
 
 export function economyErrorLine(e: unknown): string {
-  const line = errorLine(e);
-  const hit = CODES.find(([code]) => line.includes(`(${code})`));
-  return hit ? t(hit[1]) : line;
+  const refusal = e instanceof ApiError ? e.code : undefined;
+  const hit = CODES.find(([code]) => code === refusal);
+  return hit ? t(hit[1]) : errorLine(e);
 }
