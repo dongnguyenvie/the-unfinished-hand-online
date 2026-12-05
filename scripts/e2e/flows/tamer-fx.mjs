@@ -2,12 +2,12 @@
 // the pack out and in and falling together; the ram, Back to Back's split blows, a Tandem blow and the beast falling in
 // its Tamer's place (played as the sim's events: a blow that takes a whole life is not to be had on demand); The Lead, Set Them On, Whipcrack and Reel In along it and The Whole String; another Tamer's marks,
 // as a stranger's and as an enemy's; and the skill panel of each branch. Frames of each as JPEG, and the step's report
-// names them. The harness and its variables: lib/class-fx.mjs.
+// names them. The harness and its variables: lib/class-flow.mjs.
 //
 //   pnpm e2e tamer-fx --out .local/tamer-fx
 //   E2E_PHONE=1 pnpm e2e tamer-fx --out .local/tamer-fx-phone      844x390 with touch
-import { classFx } from '../lib/class-fx.mjs';
-import { seeOther, stores } from '../lib/page.mjs';
+import { classFx } from '../lib/class-flow.mjs';
+import { seeOther } from '../lib/page.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 const PETS = ['blotmastiff', 'quillfinch', 'hatchbeetle', 'smudgemoth'];
@@ -24,9 +24,7 @@ export default classFx({
   title: "The Tamer's branch mechanics: the pack, the great beast and the lead, in pictures.",
   requires: 'the_lead',
   async steps(c, k) {
-    const { bar, ready, cast, next, film, mob, hero, build } = k;
-    // A phone's buttons lie over the east: what must be seen there stands to the west.
-    const side = k.phone ? -1 : 1;
+    const { side, bar, ready, god, heal, to, duel, panelStep, cast, next, film, mob, hero, build } = k;
     await k.start('tamer-pack');
     const p = k.p;
 
@@ -160,7 +158,7 @@ export default classFx({
       await sleep(900);
       await ready();
       const lay = await film('back-to-back', [150, 400, 900], () => cast(3));
-      await c.debug.op(p.id, 'god', { on: false });
+      await god(false);
       await pack(
         [
           [1.2, -0.8],
@@ -171,11 +169,11 @@ export default classFx({
       );
       const split = await film('split', [600, 1100, 1600, 2100, 2600, 3100], async () => {
         for (let i = 0; i < 5; i++) {
-          await c.debug.op(p.id, 'heal');
+          await heal();
           await sleep(600);
         }
       });
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       return `${had} Rapport; ${lay}, ${split}`;
     });
 
@@ -281,10 +279,9 @@ export default classFx({
     await c.step("A stranger's Tamers: pointing, fanning out, a lead and a ram, quieter", async ({ shot }) => {
       await next();
       q = await hero('Bryn');
-      await c.debug.op(q.id, 'god', { on: true });
+      await god(true, q);
       await build('tamer-pack', q);
-      await c.debug.op(q.id, 'teleport', { x: k.at.x - 2, z: k.at.z - 3 });
-      await sleep(1500);
+      await to(k.at.x - 2, k.at.z - 3, q, 1500);
       const drawn = await sketch(q, 3);
       const [m] = await pack(
         [
@@ -294,7 +291,7 @@ export default classFx({
         TOUGH,
       );
       await sleep(900);
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       const fan = await film('stranger-fan', [200, 600, 1500], () => q.cast(2));
       await shot(q, 'its-own-fan');
       await sleep(2500);
@@ -305,7 +302,7 @@ export default classFx({
       await sketch(q);
       const again = (await q.probe()).mobs.find((e) => e.kind === 'monster' && !PETS.includes(e.archetype));
       if (again) await q.target(again.slot);
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       const lead = await film('stranger-lead', [250, 600, 1100], () => q.cast(2));
       return `${drawn} of its companions out; ${fan}, ${point}, ${lead}`;
     });
@@ -313,53 +310,30 @@ export default classFx({
     await c.step("A duel: an enemy Tamer's lead, crack and ram on the hero", async ({ shot }) => {
       await build('tamer-lash', q);
       await build('tamer-lash');
-      await c.debug.op(p.id, 'god', { on: false });
-      await c.debug.op(p.id, 'teleport', { x: k.ground.x, z: k.ground.z });
-      await c.debug.op(q.id, 'teleport', { x: k.ground.x - 3 * side, z: k.ground.z });
-      await sleep(1500);
-      const them = await seeOther(p, q.character.name);
-      await p.send({ kind: 'pvp', op: 1, a: them.slot });
-      await q.waitFor('s.social.duelOffer', 15_000);
-      await stores(q, (d) => d.social.answerDuel(true));
-      await Promise.all([p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
-      await c.debug.op(p.id, 'heal');
-      const me = await seeOther(q, p.character.name);
+      await god(false);
+      const { me } = await duel(q, { dx: -3 * side, waitMs: 1500 });
+      await heal();
       await q.target(me.slot);
       await sketch(q);
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       const lead = await film('enemy-lead', [150, 350, 700, 1300], () => q.cast(2));
-      await c.debug.op(p.id, 'heal');
-      await c.debug.op(q.id, 'clearCooldowns');
+      await heal();
+      await ready(q);
       const crack = await film('enemy-crack', [250, 480, 700], () => q.cast(3));
-      await c.debug.op(p.id, 'heal');
+      await heal();
       await shot(q, 'the-enemy-sees');
       await build('tamer-beast', q);
       await sleep(800);
       await sketch(q);
       const mine = await seeOther(q, p.character.name);
       await q.target(mine.slot);
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       const ram = await film('enemy-ram', [350, 600, 800, 1100], () => q.cast(2));
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       await q.close();
       return `${lead}, ${crack}, ${ram}`;
     });
 
-    await c.step('The skill panel of each branch, and the branch tab', async ({ shot }) => {
-      const r = await hero('Corin');
-      for (const name of ['tamer-pack', 'tamer-beast', 'tamer-lash']) {
-        await build(name, r);
-        await r.openPanel('skills');
-        await sleep(600);
-        await shot(r, `skills-${name}`);
-        await r.openPanel(false);
-        await sleep(300);
-      }
-      await r.openPanel('skills');
-      await r.page.locator('[data-testid=panel-skills] [data-tab=branch]').click();
-      await sleep(400);
-      await shot(r, 'branches');
-      await r.close();
-    });
+    await panelStep('The skill panel of each branch, and the branch tab', ['tamer-pack', 'tamer-beast', 'tamer-lash']);
   },
 });

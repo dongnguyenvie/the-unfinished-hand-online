@@ -1,10 +1,9 @@
 // The Glossator's branch mechanics as a player sees them (docs/content/skill-effects.md §4.10, issue #403). Frames of
-// each as JPEG, and the step's report names them. The harness and its variables: lib/class-fx.mjs.
+// each as JPEG, and the step's report names them. The harness and its variables: lib/class-flow.mjs.
 //
 //   pnpm e2e glossator-fx --out .local/glossator-fx
 //   E2E_PHONE=1 pnpm e2e glossator-fx --out .local/glossator-fx-phone      844x390 with touch
-import { PLACED, classFx } from '../lib/class-fx.mjs';
-import { seeOther, stores } from '../lib/page.mjs';
+import { PLACED, classFx } from '../lib/class-flow.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 export default classFx({
@@ -12,9 +11,7 @@ export default classFx({
   title: "The Glossator's branch mechanics: corrections, formations, erasing and Words for the party, in pictures.",
   requires: 'hand_back',
   async steps(c, k) {
-    const { row, bar, ready, cast, next, film, mob, hero, build } = k;
-    // A phone's buttons lie over the east: what must be seen there stands to the west.
-    const side = k.phone ? -1 : 1;
+    const { row, side, bar, ready, god, heal, duel, tally, blow, panelStep, cast, next, film, mob, hero, build } = k;
     await k.start('glossator-red');
     const p = k.p;
 
@@ -68,9 +65,9 @@ export default classFx({
       const ids = [];
       for (let i = 0; i < 6; i++) ids.push((await mob(2 + (i % 3) * 1.6, -4 + Math.floor(i / 3) * 4)).slot);
       const sets = [1, 2, 4, 3, 5, 6];
-      await p.dbg((d, [s, k]) => d.tally(s.map((slot, i) => [slot, 0, i === 0, k[i]])), [ids, sets]);
+      await tally(ids.map((slot, i) => [slot, 0, i === 0, sets[i]]));
       const a = await film('mixed-sets', [200, 400, 700], () => sleep(50));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       return a;
     });
 
@@ -78,11 +75,11 @@ export default classFx({
       await bar(2, 'circle');
       const ids = [];
       for (let i = 0; i < 5; i++) ids.push((await mob(3, -6 + i * 3)).slot);
-      await p.dbg((d, s) => d.tally(s.map((slot) => [slot, 0, false, 4])), ids);
+      await tally(ids.map((slot) => [slot, 0, false, 4]));
       await p.target(ids[0]);
       await ready();
       const a = await film('ring-five', [250, 600], () => cast(2));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       return a;
     });
 
@@ -92,30 +89,26 @@ export default classFx({
       const m2 = await mob(5, -2);
       await p.target(m1.slot);
       await ready();
-      await p.dbg((d, [a]) => d.tally([[a, 0, false, 2]]), [m1.slot, m2.slot]);
+      await tally([[m1.slot, 0, false, 2]]);
       const a = await film('redline-copy', [250, 600], () => cast(4));
-      await p.dbg((d, [slot]) => d.tally([[slot, 0, false, 4]]), [m2.slot]);
+      await tally([[m2.slot, 0, false, 4]]);
       const b = await film('redline-pull', [250, 600], () => sleep(50));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       return `${a}, ${b}`;
     });
 
     await c.step('Corrections on the hero: one writer with three, one with a missing sign', async () => {
       const m = (await p.probe()).mobs.find((e) => e.kind === 'monster');
       const slot = m?.slot ?? 1;
-      await p.dbg(
-        (d, s) =>
-          d.tally(
-            [],
-            [
-              [s, 0, false, 5],
-              [1, 0, true, 2],
-            ],
-          ),
-        slot,
+      await tally(
+        [],
+        [
+          [slot, 0, false, 5],
+          [1, 0, true, 2],
+        ],
       );
       const out = await film('marks-on-me', [400], () => sleep(50));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       return out;
     });
 
@@ -144,7 +137,7 @@ export default classFx({
           (d, l) => d.zoneEvents(l),
           [
             // An enemy is somebody whose blow the hero just took.
-            { kind: 1, actor: 90, other: own, x: at.x, z: at.z, a: 1, value: 1 },
+            blow(own, at),
             place(own, 0, -4, -1.5, 8),
             place(91, 0, 0, -3, 8),
             place(90, 0, 4, -1.5, 8),
@@ -240,14 +233,7 @@ export default classFx({
         flags: 0,
       });
       const others = await k.film('others-words', [500, 900], () =>
-        k.p.dbg(
-          (d, l) => d.zoneEvents(l),
-          [
-            { kind: 1, actor: 90, other: own, x: at.x, z: at.z, a: 1, value: 1 },
-            castAt(91, -2, -3),
-            castAt(90, k.phone ? -6 : 4, -1.5),
-          ],
-        ),
+        k.p.dbg((d, l) => d.zoneEvents(l), [blow(own, at), castAt(91, -2, -3), castAt(90, k.phone ? -6 : 4, -1.5)]),
       );
       return `${mend}, ${stand}, ${read}, ${pal}, ${drying}, ${others}`;
     });
@@ -257,47 +243,28 @@ export default classFx({
       await build('glossator-red', q);
       for (const [slot, key] of ['nibstroke', 'rubric', 'circle'].entries()) await bar(slot, key, q);
       await build('glossator-red');
-      await c.debug.op(p.id, 'god', { on: false });
-      await c.debug.op(p.id, 'teleport', { x: k.ground.x, z: k.ground.z });
-      await c.debug.op(q.id, 'teleport', { x: k.ground.x + 2, z: k.ground.z });
-      await sleep(1200);
-      const them = await seeOther(p, q.character.name);
-      await p.send({ kind: 'pvp', op: 1, a: them.slot });
-      await q.waitFor('s.social.duelOffer', 15_000);
-      await stores(q, (d) => d.social.answerDuel(true));
-      await Promise.all([p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
-      const me = await seeOther(q, p.character.name);
+      await god(false);
+      const { me } = await duel(q);
       await q.target(me.slot);
       for (const slot of [0, 1]) {
-        await c.debug.op(q.id, 'clearCooldowns');
+        await ready(q);
         await q.cast(slot);
         await sleep(750);
-        await c.debug.op(p.id, 'heal');
+        await heal();
       }
       await shot(q, 'writer');
       const a = await film('on-me-two', [100], () => sleep(50));
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       const b = await film('on-me-three', [300, 900], () => q.cast(2));
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       await q.close();
       return `${a}, ${b}`;
     });
 
-    await c.step('The skill panel of each branch, and the branch tab', async ({ shot }) => {
-      const q = await hero('Corin');
-      for (const name of ['glossator-guard', 'glossator-red', 'glossator-blank']) {
-        await build(name, q);
-        await q.openPanel('skills');
-        await sleep(600);
-        await shot(q, `skills-${name}`);
-        await q.openPanel(false);
-        await sleep(300);
-      }
-      await q.openPanel('skills');
-      await q.page.locator('[data-testid=panel-skills] [data-tab=branch]').click();
-      await sleep(400);
-      await shot(q, 'branches');
-      await q.close();
-    });
+    await panelStep('The skill panel of each branch, and the branch tab', [
+      'glossator-guard',
+      'glossator-red',
+      'glossator-blank',
+    ]);
   },
 });
