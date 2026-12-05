@@ -472,6 +472,7 @@ export const en = {
       camera:
         'The camera view, minimap orientation and zoom you chose with a mouse on this device. Never sent to your account.',
       loot: 'Which names of items on the ground you chose to show on this device, whether they hide by themselves after a drop, and whether gear for your class is marked. Never sent to your account.',
+      hunt: 'How the auto hunt behaves on this device: its range, when it drinks tonics, which skills it casts, whether it picks up drops, which monsters it leaves alone, when it stops and what it does after a death. Never sent to your account.',
       chat: 'The chat channel you last wrote in, and whether the phone’s chat preview is folded, on this device.',
       perfReports: 'Whether this device sends anonymous performance data (Settings). Never sent to your account.',
       gfxWarmed:
