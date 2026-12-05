@@ -24,10 +24,20 @@ impl UseCases {
         tx.commit().await?;
 
         if let Some(msg) = party_changed {
-            let _ = self.bus.publish_party(&msg).await;
+            self.publish_or_warn(
+                "party_changed",
+                &msg.id,
+                None,
+                self.bus.publish_party(&msg).await,
+            );
         }
         if let Some(msg) = guild_changed {
-            let _ = self.bus.publish_guild(&msg).await;
+            self.publish_or_warn(
+                "guild_changed",
+                &msg.id,
+                None,
+                self.bus.publish_guild(&msg).await,
+            );
         }
         Ok(())
     }
