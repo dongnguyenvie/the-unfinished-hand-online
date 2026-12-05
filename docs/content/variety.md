@@ -654,7 +654,7 @@ gilded field, 100 gold). Each also gives 10% of a level's experience.
 
 - Each new skill has its own icon, drawn as pencil strokes in `apps/web/src/features/mmo/skill-icons.ts` on the
   vendored icon frame.
-- Each has a recipe in `packages/renderer-three/src/pencil/skill-vfx.ts` (`SKILL_FX`), spawned through the pooled
+- Each has a recipe in `packages/renderer-three/src/pencil/skill-vfx/` (`SKILL_FX`), spawned through the pooled
   `PencilFx`. A skill without a recipe gets one for its behaviour. The new glyph shapes (blots, strokes, rings,
   asterisks) are in `pencil/pencil-glyphs.ts`. The zone client plays them on the skill-cast event.
 

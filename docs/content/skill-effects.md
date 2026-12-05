@@ -17,7 +17,7 @@ Code this builds on, as it is on `main`:
   - The programs are asked for together after the first frame and compile in the background; an effect is left out
     until its program is linked.
   - A shape registered on import is therefore part of them. No program is made at first use.
-- `packages/renderer-three/src/pencil/skill-vfx.ts` holds `castSkillFx`, `SKILL_FX` (recipes by content id) and
+- `packages/renderer-three/src/pencil/skill-vfx/` holds `castSkillFx`, `SKILL_FX` (recipes by content id) and
   `BEHAVIOR` (defaults per behaviour).
   - A recipe is a list of stamps plus one scatter, all spawned at cast time.
   - `ELEMENT_FX` gives the colour per element.

@@ -595,7 +595,7 @@ Existing aspects that change: Spilling, Second Pass and Long Correction stay; In
 
 ## 9. Skill effects (#209)
 
-Every skill gets its own recipe in `SKILL_FX` (`skill-vfx.ts`); the behaviour default is only a fallback. A fork that
+Every skill gets its own recipe in `SKILL_FX` (`skill-vfx/`, a file a class); the behaviour default is only a fallback. A fork that
 changes shape or element changes the recipe (the recipe key is the skill plus its fork).
 
 | Class       | Pencil look                                                                               | Signature effects                                                                   | Resource on screen                               |
