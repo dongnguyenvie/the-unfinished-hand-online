@@ -117,6 +117,9 @@ export class Renderer {
       paperRight: view(3), paperUp: view(3), paperFwd: view(3), paperRightB: view(3), paperUpB: view(3), paperFwdB: view(3),
     };
     this.paper = { a: null, b: null, mix: 0, fade: 0, still: 0, last: null };
+    // brushwild-online: the paper of a frame drawn aside (renderAside), and whether one is being drawn.
+    this.asidePaper = { a: { right: [0, 0, 0], up: [0, 0, 0], fwd: [0, 0, 0] }, b: null, mix: 0, fade: 0, still: 0, last: [0, 0, 0] };
+    this.aside = false;
     this.scale = RENDER.SCALE_START;
     // brushwild-online (issue 170): `settle` is the ms 'auto' may still move the scale (0: held), `still` its decisions
     // in a row without a change, `ceiling` a scale it stepped down from (no step back up to it until the next settle),
@@ -871,6 +874,32 @@ export class Renderer {
     }
   }
 
+  /**
+   * brushwild-online: draws a frame apart from the play's (PencilView.portrait: another camera and sun), so that the
+   * play's next frame is as if it never ran: it has its own paper anchor, builds no shadow map (it takes the play's),
+   * leaves the frame time and adapt()'s probe alone, and the held frame starts afresh after it. Allocates nothing.
+   */
+  renderAside(frame) {
+    const paper = this.paper, last = this.lastTime, probe = this.probeNext;
+    const own = this.asidePaper, cam = frame.camera;
+    for (let i = 0; i < 3; i++) {
+      own.a.right[i] = cam.right[i]; own.a.up[i] = cam.up[i]; own.a.fwd[i] = own.last[i] = cam.fwd[i];
+    }
+    own.still = 0;
+    this.paper = own;
+    this.probeNext = false;
+    this.aside = true;
+    try {
+      this.render(frame);
+    } finally {
+      this.aside = false;
+      this.paper = paper;
+      this.lastTime = last;
+      this.probeNext = probe;
+      this.held.drop();
+    }
+  }
+
   render(frame) {
     const gl = this.gl, t = this.targets, s = this.size;
     // brushwild-online: nothing is drawn on a lost context (the page shows why and offers a reload).
@@ -899,7 +928,7 @@ export class Renderer {
     // brushwild-online (issue 338): the world is meshes. The shadow map comes before the held frame decides, as a new one
     // drops it.
     const H = this.held;
-    this.terrain.prepare(this, frame, this.worldTex, this.frameFn);
+    if (!this.aside) this.terrain.prepare(this, frame, this.worldTex, this.frameFn);
     // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
     const held = H.begin(this, frame), cuts = held ? H : null;
     this.terrain.render(this, t.scene, frame, this.worldTex, this.frameFn, cuts);

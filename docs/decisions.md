@@ -1,5 +1,20 @@
 # Decisions
 
+## The bag's paper doll is the hero's own 3D picture (2026-12-05)
+
+- The doll in the bag was a pencil sketch, the same for every class and gear. It is now a picture of the own hero drawn by
+  the world's renderer, in the gear worn and its upgrade glow (client.md §10.3), seen from a three-quarter view at its
+  place, in a midday light whatever the hour.
+- **A picture, not a live view.** A second canvas would need a second WebGL context with every program compiled
+  again, too heavy for phones. Moving the game camera onto the hero while the bag is open would change what the player
+  sees in a fight. Instead `PencilView.portrait` renders one extra frame of the hero alone into the game's canvas,
+  copies the middle into the doll's 2D canvas, and the real frame is drawn over it in the same task, so it is never
+  shown. It runs when the doll opens or resizes and when worn gear changes: 1 to 2 ms on an M2 (performance.md).
+- The player turns the hero by dragging across the picture or with its ◀ ▶ buttons (45° a press); a double click
+  faces it back. A turn draws a new picture, at most one a frame while the drag moves, and nothing once it stops: the
+  hero never spins by itself, so an open bag costs nothing. The turn is kept while the page lives.
+- The sketch stays as the fallback until the first picture.
+
 ## No overworld quest marks inside a dungeon (2026-12-05)
 
 The quest log counted every mark as in this zone whenever the zone key was not an overworld cell. That was meant for
