@@ -1,7 +1,7 @@
 export { createEngine } from './engine';
 export { FramePacer } from './clock/frame-pacer';
 export type { Engine, EngineFatal, EngineOptions, EnginePerf, FrameContext } from './engine';
-export { detectTier, type Tier } from './tier/detect';
+export type { Tier } from './tier/detect';
 export { preloadSim } from './preload';
 export type { SimConfig, ZoneCallbacks } from './shared/sim-runner';
 export type { ZoneAction } from './shared/protocol';
@@ -53,5 +53,5 @@ export type { FramePair, FrameSource, SourceCounters } from './frame/frame-sourc
 export { selectPair } from './frame/frame-source';
 export type { CameraState, RenderStats, RendererAdapter, RendererOptions, ViewRect } from './render/adapter';
 export { Action, ACTION_COUNT, ActionState, AimSource, type InputDevice } from './input/actions';
-export { InputSampler, type CommandSink } from './input/input-sampler';
+export type { CommandSink } from './input/input-sampler';
 export { computeSabLayout, CTRL, type SabLayout } from './shared/sab-layout';

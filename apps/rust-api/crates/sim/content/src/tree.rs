@@ -10,6 +10,9 @@ use crate::ids::{BranchId, ClassId, KeyPassiveId, PassiveId, SkillId};
 /// Maximum rank of an active skill node (`skills.ts` `SKILL_MAX_RANK = 5`).
 pub const SKILL_MAX_RANK: u8 = 5;
 
+/// Starting skill points at level 1 (`skills.ts` `START_POINTS = 2`).
+pub const START_POINTS: u16 = 2;
+
 /// What a node is. The first node of a skill is followed by its enhancement and its two
 /// upgrades, in that order.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

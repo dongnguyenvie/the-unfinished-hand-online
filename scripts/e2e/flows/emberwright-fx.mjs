@@ -5,9 +5,8 @@
 //   pnpm e2e emberwright-fx --out .local/emberwright-fx
 //   E2E_PHONE=1 pnpm e2e emberwright-fx --out .local/emberwright-fx-phone      844x390 with touch
 //
-// The stage and the other settings: lib/class-fx.mjs.
-import { classFx, PLACED } from '../lib/class-fx.mjs';
-import { seeOther, stores } from '../lib/page.mjs';
+// The stage and the other settings: lib/class-flow.mjs.
+import { classFx, PLACED } from '../lib/class-flow.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 const STORM = 3;
@@ -17,24 +16,13 @@ export default classFx({
   title: "The Emberwright's branches: nibs and Ruled Bolt, cold lines and the Temper, the Kiln, in pictures.",
   requires: 'set_nib',
   async steps(c, k) {
-    const { at, row, params, node, build, bar, fill, ready, cast, next, mob, film, hero } = k;
+    const { at, row, params, node, build, bar, fill, ready, god, heal, to, shoot, duel, blow, panelStep } = k;
+    const { cast, next, mob, film, hero } = k;
     await k.start('emberwright-storm');
     const p = k.p;
     // The pictures are of what is cast: a target that walked up and attacked would cast over it.
     k.pursue = false;
     const aim = (m) => p.target(m.slot, false);
-    /**
-     * The target and the cast in one call: a hero with a target in reach attacks on its own, and a cast pressed during
-     * that attack can be lost.
-     */
-    const shoot = (m, slot, who = p) =>
-      who.dbg(
-        (d, [foe, s]) => {
-          d.target(foe, false);
-          d.cast(s);
-        },
-        [m.slot, slot],
-      );
     /**
      * A foe that stands and does no harm. It is of the normal rank (no rank ring in the pictures) at a high level, to
      * last; put it nearer than 2.2 m or farther than 6.5 m, or it leaps at the hero.
@@ -49,10 +37,6 @@ export default classFx({
         await sleep(220);
       }
       for (const [slot, key] of slots) await bar(slot, key, who);
-    };
-    const to = async (x, z, who = p) => {
-      await c.debug.op(who.id, 'teleport', { x, z });
-      await sleep(450);
     };
     /** The Storm-Nib's bar: 0 Spark, 1 Set the Nib, 2 Back to the Nib, 3 Ruled Bolt. */
     const storm = async (fork = 0, who = p) => {
@@ -301,12 +285,12 @@ export default classFx({
       await sleep(500);
       const b = await film('glaze-hot', [200], () => sleep(50));
       // Foes that pick a fight by themselves (a sproutling waits to be hit), there before the shell goes on.
-      await c.debug.op(p.id, 'god', { on: false });
+      await god(false);
       for (let i = 0; i < 4; i++) await mob(2, i - 1.5, { monster: 'inkblot', level: 110, rank: 0 });
       await ready();
       const d = await film('glaze-breaks', [600, 1200, 1800, 2400, 3000, 3600, 4200, 4800, 5400], () => cast(2));
-      await c.debug.op(p.id, 'heal');
-      await c.debug.op(p.id, 'god', { on: true });
+      await heal();
+      await god(true);
       return [a, b, d].join(', ');
     });
 
@@ -315,8 +299,8 @@ export default classFx({
       await next();
       const m = await dummy(7, 0);
       await aim(m);
-      await c.debug.op(p.id, 'god', { on: false });
-      await c.debug.op(p.id, 'heal');
+      await god(false);
+      await heal();
       // Full Heat: the door shuts.
       await fill(110);
       const a = await film('door-shut', [100, 600], () => sleep(50));
@@ -333,8 +317,8 @@ export default classFx({
       files.push(await film('near-floor', [100, 500], () => sleep(50)));
       await ready();
       files.push(await film('vent', [120, 300, 500, 800, 1200], () => cast(4)));
-      await c.debug.op(p.id, 'heal');
-      await c.debug.op(p.id, 'god', { on: true });
+      await heal();
+      await god(true);
       return files.join(', ');
     });
 
@@ -348,12 +332,12 @@ export default classFx({
       const own = await p.dbg((d) => d.probe().ownId ?? 0);
       const here = await p.probe();
       // An enemy is somebody whose blow the hero just took.
-      const blow = { kind: 1, actor: 90, other: own, x: here.x, z: here.z, a: STORM, value: 1 };
+      const hit = blow(own, here, { element: STORM });
       const pair = (actor, dz) => [nib(actor, 0, here.x - 2, here.z + dz), nib(actor, 1, here.x + 4, here.z + dz)];
       const a = await film('whose-nibs', [600, 1000], () =>
-        p.dbg((d, l) => d.zoneEvents(l), [blow, ...pair(own, -3.5), ...pair(91, 0.5), ...pair(90, 3.5)]),
+        p.dbg((d, l) => d.zoneEvents(l), [hit, ...pair(own, -3.5), ...pair(91, 0.5), ...pair(90, 3.5)]),
       );
-      const many = [blow];
+      const many = [hit];
       for (let i = 0; i < 40; i++) {
         const t = i * 2.4;
         const r = 4 + (i % 5) * 2.5;
@@ -367,16 +351,8 @@ export default classFx({
     await c.step("A duel: the other Emberwright's nibs and Ruled Bolt, as the victim sees them", async ({ shot }) => {
       const q = await hero('Bryn');
       await storm(0, q);
-      await c.debug.op(p.id, 'god', { on: false });
-      await to(k.ground.x, k.ground.z);
-      await to(k.ground.x + 9, k.ground.z, q);
-      await sleep(800);
-      const them = await seeOther(p, q.character.name);
-      await p.send({ kind: 'pvp', op: 1, a: them.slot });
-      await q.waitFor('s.social.duelOffer', 15_000);
-      await stores(q, (d) => d.social.answerDuel(true));
-      await Promise.all([p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
-      const me = await seeOther(q, p.character.name);
+      await god(false);
+      const { me } = await duel(q, { dx: 9, waitMs: 1250 });
       await q.target(me.slot);
       await ready(q);
       await q.cast(1);
@@ -384,36 +360,17 @@ export default classFx({
       await ready(q);
       await q.target(me.slot);
       const a = await film('victim-bolt', [200, 600, 1000, 1200, 1350], () => q.cast(3));
-      await c.debug.op(p.id, 'heal');
+      await heal();
       await shot(q, 'caster');
       await q.close();
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       return a;
     });
 
-    await c.step('The icons of the skill panel and the branches', async ({ shot }) => {
-      const q = await hero('Corin');
-      for (const preset of ['emberwright-kiln', 'emberwright-frost', 'emberwright-storm']) {
-        await build(preset, q);
-        await q.openPanel('skills');
-        await sleep(600);
-        // Down to the branches' own skills.
-        await q.page.locator('[data-testid=panel-skills]').evaluate((panel) => {
-          for (const el of [panel, ...panel.querySelectorAll('*')])
-            if (el.scrollHeight > el.clientHeight + 4) el.scrollTop = el.scrollHeight;
-        });
-        await sleep(300);
-        await shot(q, `skills-${preset}`);
-        await q.openPanel(false);
-        await sleep(300);
-      }
-      await q.openPanel('skills');
-      await sleep(400);
-      await q.page.locator('[data-testid=panel-skills] [data-tab=branch]').click();
-      await sleep(400);
-      await shot(q, 'branches');
-      await q.close();
-      return 'shot';
-    });
+    await panelStep(
+      'The icons of the skill panel and the branches',
+      ['emberwright-kiln', 'emberwright-frost', 'emberwright-storm'],
+      { scroll: true, returns: 'shot' },
+    );
   },
 });
