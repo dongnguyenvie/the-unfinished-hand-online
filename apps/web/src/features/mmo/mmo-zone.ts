@@ -1873,7 +1873,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     huntThink = HUNT_THINK_S;
     const set = huntSettings.peek();
     const radius = RANGE_U[set.range];
-    const low = hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
+    // No health at all is a death the HUD heard of first: not a reason to stop for tonics.
+    const low = hud.hp.peek() > 0 && hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
     const tonics = (hud.count[6] as (typeof hud.count)[number]).peek() ?? 0;
     if (low && tonics === 0 && set.stopNoTonic) {
       // Low with nothing to drink: the player takes over before the next blow.
@@ -2708,7 +2709,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         moves.frame(slot, e, dt, hpFrac);
         // A burrowed, disguised or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0 && (e.extra & DISGUISED) === 0) foes.add(slot, e.x, e.z);
-        huntAvoid[slot] = huntLive && huntAvoids(huntSet, e.rank, level, heroLevel) ? 1 : 0;
+        // `huntOn`, not `huntLive`: the hunt's first look, later this frame, already needs the mark.
+        huntAvoid[slot] = huntOn.peek() && huntAvoids(huntSet, e.rank, level, heroLevel) ? 1 : 0;
       }
       if (slot === ownId) {
         ownEntity = e;
