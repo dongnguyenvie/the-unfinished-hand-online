@@ -2,6 +2,7 @@
 // src/ui/hud.tsx and src/ui/App.tsx (MIT, THIRD_PARTY_NOTICES.md); the same markup and classes, so the vendored
 // styles (./styles) apply unchanged. It reads only `hud` signals.
 import type { ComponentChildren, JSX } from 'preact';
+import { createPortal } from 'preact/compat';
 import { useEffect, useState, useRef } from 'preact/hooks';
 
 import { canFullscreen, FULLSCREEN_KEY, fullscreenOn, toggleFullscreen } from '../../shared/fullscreen';
@@ -206,6 +207,10 @@ function Target({ act }: { act: HudActions }) {
   );
 }
 
+/** The toast, in the HUD and as a copy on `body` for while a window is open (a shop's "cannot buy"): `#app` and `#ui`
+ *  are fixed, so each is a stacking context of its own and every window paints over the HUD's toast whatever its
+ *  z-index. ui.css picks the one on screen, so it follows a window that opens or closes while the toast is up. The copy
+ *  is for the eyes only: its words are CSS content (`data-text`), so the page's text and the live region hold them once. */
 function Toast() {
   const t = hud.toast.value;
   const [shown, setShown] = useState(0);
@@ -215,15 +220,25 @@ function Toast() {
     const h = setTimeout(() => setShown(0), t.seconds * 1000);
     return () => clearTimeout(h);
   }, [t?.id]);
+  const look = `plate ${t && shown === t.id ? 'show' : ''}`;
   return (
-    <div id="toast" class={`plate ${t && shown === t.id ? 'show' : ''}`} role="status" aria-live="polite">
-      {t && (
-        <>
-          <strong>{t.title}</strong>
-          {t.sub && <span>{t.sub}</span>}
-        </>
+    <>
+      <div id="toast" class={look} role="status" aria-live="polite">
+        {t && (
+          <>
+            <strong>{t.title}</strong>
+            {t.sub && <span>{t.sub}</span>}
+          </>
+        )}
+      </div>
+      {createPortal(
+        <div id="toast-top" class={look} aria-hidden="true">
+          <strong data-text={t?.title} />
+          {t?.sub && <span data-text={t.sub} />}
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   );
 }
 

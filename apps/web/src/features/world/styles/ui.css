@@ -96,6 +96,21 @@ body.titled #ui { opacity: 0; visibility: hidden; transition: opacity 0.6s ease,
 #toast.show { opacity: 1; }
 #toast strong { display: block; font: 400 31px/1.15 var(--hand); color: var(--ink); }
 #toast span { display: block; color: var(--dim); margin-top: 2px; }
+/* Not in the reference: the toast's copy on body (hud.tsx Toast), shown in place of the HUD's while a window or dialog is
+   open. #app and #ui are fixed, stacking contexts the windows paint over. It sits over the dialogs (.scrim 30 to 110) and
+   the cookie notice (28), under the boot loader (1000), low enough to clear the cookie notice and a window's title, and
+   takes no clicks. A new kind of window goes in both selectors below. */
+#toast-top { position: fixed; left: 50%; top: calc(96px + var(--st)); transform: translateX(-50%); z-index: 200;
+  width: max-content; max-width: calc((100vw - 32px) / (var(--ui-scale) * var(--ts))); box-sizing: border-box;
+  zoom: calc(var(--ui-scale) * var(--ts)); padding: 8px 24px 10px; text-align: center; opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.5s ease, visibility 0s 0.5s; }
+#toast-top strong { display: block; font: 400 25px/1.15 var(--hand); color: var(--ink); }
+#toast-top span { display: block; color: var(--dim); margin-top: 2px; }
+#toast-top [data-text]::before { content: attr(data-text); }
+body:has(.scrim, .panel, .mmo-panel, .overlay, .mmo-dialog, .mmo-death, .slot-card, #chat.open) #toast-top.show {
+  opacity: 1; visibility: visible; transition: opacity 0.5s ease; }
+body:has(.scrim, .panel, .mmo-panel, .overlay, .mmo-dialog, .mmo-death, .slot-card, #chat.open) #ui #toast { opacity: 0; }
+body.titled #toast-top, body.cutscene #toast-top { display: none; }
 
 #hotbar { display: flex; gap: 9px; padding-top: 20px; }
 .slot {
