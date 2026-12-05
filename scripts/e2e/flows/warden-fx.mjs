@@ -1,12 +1,11 @@
 // The Warden's branch mechanics as a player sees them (docs/content/skill-effects.md §4.9, issue #403): Debt written,
 // growing, lapsing and collected; Debt on the hero; fire lines of the hero's own, a stranger's and an enemy's, crossed and
 // taken up; Keep the Door, its free time and its shove; the waves; and sixty lines in view. Frames of each as JPEG, and the
-// step's report names them. The harness and its variables: lib/class-fx.mjs.
+// step's report names them. The harness and its variables: lib/class-flow.mjs.
 //
 //   pnpm e2e warden-fx --out .local/warden-fx
 //   E2E_PHONE=1 pnpm e2e warden-fx --out .local/warden-fx-phone      844x390 with touch
-import { classFx, PLACED } from '../lib/class-fx.mjs';
-import { seeOther, stores } from '../lib/page.mjs';
+import { classFx, PLACED } from '../lib/class-flow.mjs';
 import { sleep } from '../lib/stack.mjs';
 
 export default classFx({
@@ -16,16 +15,16 @@ export default classFx({
   // The Wall fills a bar: the key passives of the other two take what their builders give.
   filler: 'warden-wall',
   async steps(c, k) {
-    const { row, params, node, build, bar, fill, ready, cast, next, charged, film, hero, mob } = k;
+    const { row, params, node, build, bar, fill, ready, god, heal, to, duel, setupBranch, tally, blow } = k;
+    const { cast, next, charged, film, hero, mob } = k;
     /** A Ledger who borrows Pyre Line from the Oath. */
-    const ledgerWithFire = async (who) => {
-      await who.dbg((d) => d.stores().economy.chooseBranches({ main: 1, second: 2 }));
-      await sleep(600);
-      for (const key of ['debt_cut', 'debt_cut', 'debt_cut', 'debt_cut', 'reaping', 'whirl', 'call_in', 'pyreline']) {
-        await who.dbg((d, n) => d.stores().economy.learnSkill(n), node(key));
-        await sleep(200);
-      }
-    };
+    const ledgerWithFire = (who) =>
+      setupBranch(
+        who,
+        { main: 1, second: 2 },
+        ['debt_cut', 'debt_cut', 'debt_cut', 'debt_cut', 'reaping', 'whirl', 'call_in', 'pyreline'].map(node),
+        { settleMs: 600, delayMs: 200 },
+      );
 
     await k.start('warden-ledger');
     const p = k.p;
@@ -36,12 +35,12 @@ export default classFx({
       await p.target(m.slot);
       const out = [];
       for (const n of [3, 5, 10]) {
-        await p.dbg((d, [slot, k]) => d.tally([[slot, k, false]]), [m.slot, n]);
+        await tally([[m.slot, n, false]]);
         out.push(await film(`debt-${n}`, [300], () => sleep(50)));
       }
-      await p.dbg((d, slot) => d.tally([[slot, 7, true]]), m.slot);
+      await tally([[m.slot, 7, true]]);
       out.push(await film('debt-fading', [200, 420], () => sleep(50)));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       out.push(await film('debt-cut', [120, 300, 450, 700], () => cast(0)));
       return out.join(', ');
     });
@@ -96,20 +95,16 @@ export default classFx({
     await c.step('Debt on the hero', async () => {
       const m = (await p.probe()).mobs.find((e) => e.kind === 'monster');
       const slot = m?.slot ?? 1;
-      await p.dbg(
-        (d, s) =>
-          d.tally(
-            [],
-            [
-              [s, 4, false],
-              [1, 10, false],
-              [2, 6, true],
-            ],
-          ),
-        slot,
+      await tally(
+        [],
+        [
+          [slot, 4, false],
+          [1, 10, false],
+          [2, 6, true],
+        ],
       );
       const out = await film('debt-on-me', [400], () => sleep(50));
-      await p.dbg((d) => d.tally(null));
+      await tally(null);
       return out;
     });
 
@@ -163,13 +158,13 @@ export default classFx({
       await next();
       await build('warden-wall');
       await bar(1, 'keep_door');
-      await c.debug.op(p.id, 'god', { on: false });
+      await god(false);
       const foes = [];
       for (let i = 0; i < 4; i++) foes.push(await mob(2.2, i - 1.5, { level: 40 }));
       await p.target(foes[1].slot);
       await fill(60);
       const a = await film('door', [120, 500, 1100, 1900, 2450, 2600, 2750, 2950], () => cast(1));
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       return a;
     });
 
@@ -177,7 +172,7 @@ export default classFx({
       await next();
       await build('warden-wall');
       await bar(1, 'keep_door');
-      await c.debug.op(p.id, 'god', { on: false });
+      await god(false);
       const foe = await mob(1.8, 0, { monster: 'cragling', rank: 2, level: 30 });
       await p.target(foe.slot);
       await ready();
@@ -185,7 +180,7 @@ export default classFx({
       // Once with room on the bar, which shows what a catch gives back; then once on a full one, for the picture.
       for (let tries = 0; tries < 9; tries++) {
         const full = files.length > 0;
-        await c.debug.op(p.id, 'heal');
+        await heal();
         await ready();
         // A special has begun (`Meta` action 3): the cragling's slam lands 1.1 s on.
         const until = Date.now() + 15_000;
@@ -216,7 +211,7 @@ export default classFx({
         // The brace has run out: a second tap would end it.
         await sleep(2200);
       }
-      await c.debug.op(p.id, 'god', { on: true });
+      await god(true);
       c.assert(files.length > 0, 'no blow was caught in nine tries');
       return files.join(', ');
     });
@@ -225,27 +220,19 @@ export default classFx({
       const q = await hero('Bryn');
       await ledgerWithFire(q);
       await bar(0, 'debt_cut', q);
-      await c.debug.op(p.id, 'god', { on: false });
-      await c.debug.op(p.id, 'teleport', { x: k.ground.x, z: k.ground.z });
-      await c.debug.op(q.id, 'teleport', { x: k.ground.x + 2, z: k.ground.z });
-      await sleep(1200);
-      const them = await seeOther(p, q.character.name);
-      await p.send({ kind: 'pvp', op: 1, a: them.slot });
-      await q.waitFor('s.social.duelOffer', 15_000);
-      await stores(q, (d) => d.social.answerDuel(true));
-      await Promise.all([p, q].map((h) => h.waitFor('s.social.pk.duelPhase === 3', 20_000)));
-      const me = await seeOther(q, p.character.name);
+      await god(false);
+      const { me } = await duel(q);
       await q.target(me.slot);
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       for (let i = 0; i < 4; i++) {
         await q.cast(0);
         await sleep(650);
-        await c.debug.op(p.id, 'heal');
+        await heal();
       }
       await shot(q, 'writer');
       const a = await film('victim', [100], () => sleep(50));
       await bar(1, 'pyreline', q);
-      await c.debug.op(q.id, 'clearCooldowns');
+      await ready(q);
       await fill(45, q);
       const b = await film('enemy-line', [500, 900], () => q.cast(1));
       await q.close();
@@ -262,15 +249,15 @@ export default classFx({
       const own = await p.dbg((d) => d.probe().ownId ?? 0);
       const at = await p.probe();
       // An enemy is somebody whose blow the hero just took.
-      const blow = { kind: 1, actor: 90, other: own, x: at.x, z: at.z, a: 1, value: 1 };
+      const hit = blow(own, at);
       const three = [
-        blow,
+        hit,
         line(own, 0, at.x - 3.5, at.z - 1.8, at.x + 3, at.z - 1.8),
         line(91, 0, at.x - 3.5, at.z + 0.9, at.x + 3, at.z + 0.9),
         line(90, 0, at.x - 3.5, at.z + 2.8, at.x + 3, at.z + 2.8),
       ];
       const a = await film('whose', [500, 900], () => p.dbg((d, l) => d.zoneEvents(l), three));
-      const many = [blow];
+      const many = [hit];
       for (let i = 0; i < 60; i++) {
         const t = i * 2.4;
         const r = 3 + (i % 6) * 2.4;
@@ -287,10 +274,9 @@ export default classFx({
       const q = await hero('Corin');
       await build('warden-cinder', q);
       await bar(0, 'avalanche', q);
-      await c.debug.op(q.id, 'teleport', { x: -100, z: -64 });
-      await sleep(1200);
-      await c.debug.op(q.id, 'clearCooldowns');
-      await c.debug.op(q.id, 'heal');
+      await to(-100, -64, q, 1200);
+      await ready(q);
+      await heal(q);
       const a = await film('avalanche', [300, 600, 900, 1300, 1700], () => q.cast(0), q);
       await q.openPanel('skills');
       await sleep(600);

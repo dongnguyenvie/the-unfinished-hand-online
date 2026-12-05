@@ -1,5 +1,5 @@
-// The Emberwright's three branches, played: lib/class-branches.mjs with the Emberwright's rows.
-import { classBranches } from '../lib/class-branches.mjs';
+// The Emberwright's three branches, played: lib/class-flow.mjs with the Emberwright's rows.
+import { classBranches } from '../lib/class-flow.mjs';
 
 export default classBranches({
   cls: 'emberwright',

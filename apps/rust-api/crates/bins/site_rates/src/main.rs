@@ -1,6 +1,7 @@
 //! Writes the numbers behind the site's crafting and drop-rate page (`/rates/`): the upgrade,
 //! socket, imprint and reroll rules, the item drop counts and the rarity weights, read from the very functions and
-//! constants the zone sim runs (`rb_sim_world`), so the page cannot drift from the game.
+//! constants the zone sim runs (`rb_sim_world`), so the page cannot drift from the game. The forge's
+//! odds and materials are read from `<content>/item_rules.json` `crafting`, as the sim reads them.
 //!
 //! `rb_bin_site_rates --content <dir> --out <file>`
 //!
@@ -15,12 +16,10 @@ use std::process::ExitCode;
 
 use rb_sim_content::common::{BaseSlot, Rarity};
 use rb_sim_world::rpg::items::{
-    DropRank, MAX_SOCKETS, MAX_UPGRADE, RarityOdds, UPGRADE_STAT_PCT, WorldTier, rarity_weights,
-    sockets_for_slot,
+    DropRank, MAX_SOCKETS, RarityOdds, WorldTier, rarity_weights, sockets_for_slot,
 };
 use rb_sim_world::rpg::loot::{BOSS_UNIQUE_CHANCE, SMART_LOOT_CHANCE, item_drops, rarity_floor};
 use rb_sim_world::zone::systems::crafting::{
-    ADD_SOCKET_MATERIAL, GEM_COMBINE_COUNT, UPGRADE_CHANCE, UPGRADE_DROP_AT, WARD_MATERIAL,
     add_socket_gold_cost, imprint_gold_cost, imprint_materials, reroll_gold_cost, reroll_materials,
     unsocket_gold_cost, upgrade_gold_cost, upgrade_materials,
 };
@@ -52,24 +51,64 @@ fn parse_args(mut argv: impl Iterator<Item = String>) -> Result<(PathBuf, PathBu
     }
 }
 
-/// The start of each item tier, from `item_rules.json`.
-fn tier_ilvls(content: &Path) -> Result<Vec<u16>, String> {
+/// `<content>/item_rules.json`.
+fn item_rules(content: &Path) -> Result<Value, String> {
     let path = content.join("item_rules.json");
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let rules: Value =
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The start of each item tier.
+fn tier_ilvls(rules: &Value) -> Result<Vec<u16>, String> {
     let tiers = rules["tiers"]
         .as_array()
-        .ok_or_else(|| format!("{}: no tiers", path.display()))?;
+        .ok_or("item_rules.json: no tiers")?;
     tiers
         .iter()
-        .map(|t| {
-            t["min_ilvl"]
-                .as_u64()
-                .and_then(|v| u16::try_from(v).ok())
-                .ok_or_else(|| format!("{}: bad min_ilvl", path.display()))
-        })
+        .map(|t| small(&t["min_ilvl"], "tiers.min_ilvl"))
         .collect()
+}
+
+fn small<T: TryFrom<u64>>(v: &Value, name: &str) -> Result<T, String> {
+    v.as_u64()
+        .and_then(|v| T::try_from(v).ok())
+        .ok_or_else(|| format!("item_rules.json: bad {name}"))
+}
+
+fn text(v: &Value, name: &str) -> Result<String, String> {
+    v.as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| format!("item_rules.json: bad {name}"))
+}
+
+/// The forge's numbers, from `crafting` (`rb_sim_content::items::CraftingRules`).
+struct Forge {
+    upgrade_chance: Vec<u8>,
+    upgrade_drop_at: u8,
+    upgrade_stat_pct: f64,
+    ward_material: String,
+    socket_material: String,
+    gem_combine_count: u8,
+}
+
+fn forge(rules: &Value) -> Result<Forge, String> {
+    let c = &rules["crafting"];
+    let chance = c["upgrade_chance"]
+        .as_array()
+        .ok_or("item_rules.json: no crafting.upgrade_chance")?;
+    Ok(Forge {
+        upgrade_chance: chance
+            .iter()
+            .map(|v| small(v, "crafting.upgrade_chance"))
+            .collect::<Result<_, _>>()?,
+        upgrade_drop_at: small(&c["upgrade_drop_at"], "crafting.upgrade_drop_at")?,
+        upgrade_stat_pct: c["upgrade_stat_pct"]
+            .as_f64()
+            .ok_or("item_rules.json: bad crafting.upgrade_stat_pct")?,
+        ward_material: text(&c["ward_material"], "crafting.ward_material")?,
+        socket_material: text(&c["socket_material"], "crafting.socket_material")?,
+        gem_combine_count: small(&c["gem_combine_count"], "crafting.gem_combine_count")?,
+    })
 }
 
 fn mats(list: &[(&'static str, u32)]) -> Value {
@@ -114,29 +153,30 @@ fn pct(part: f32, total: f32) -> f64 {
     (f64::from(part / total) * 10_000.0).round() / 100.0
 }
 
-fn upgrade(ilvls: &[u16]) -> Value {
-    let levels: Vec<Value> = (1..=MAX_UPGRADE)
-        .map(|next| {
+fn upgrade(ilvls: &[u16], forge: &Forge) -> Value {
+    let levels: Vec<Value> = (1u8..)
+        .zip(&forge.upgrade_chance)
+        .map(|(next, &chance)| {
             let from = next - 1;
             json!({
                 "to": next,
-                "chance": UPGRADE_CHANCE[usize::from(from)],
-                "drops_on_fail": from >= UPGRADE_DROP_AT,
+                "chance": chance,
+                "drops_on_fail": from >= forge.upgrade_drop_at,
                 "gold": ilvls.iter().map(|&i| upgrade_gold_cost(next, i)).collect::<Vec<_>>(),
                 "materials": mats(&upgrade_materials(next)),
             })
         })
         .collect();
     json!({
-        "max": MAX_UPGRADE,
-        "drop_at": UPGRADE_DROP_AT,
-        "stat_pct": (f64::from(UPGRADE_STAT_PCT) * 1000.0).round() / 10.0,
-        "ward": WARD_MATERIAL,
+        "max": forge.upgrade_chance.len(),
+        "drop_at": forge.upgrade_drop_at,
+        "stat_pct": (forge.upgrade_stat_pct * 1000.0).round() / 10.0,
+        "ward": forge.ward_material,
         "levels": levels,
     })
 }
 
-fn sockets(ilvls: &[u16]) -> Value {
+fn sockets(ilvls: &[u16], forge: &Forge) -> Value {
     let mut slots: Vec<Value> = BaseSlot::ALL
         .iter()
         .map(|&s| json!({ "slot": slot_key(s), "sockets": sockets_for_slot(s, false) }))
@@ -145,10 +185,10 @@ fn sockets(ilvls: &[u16]) -> Value {
     json!({
         "max": MAX_SOCKETS,
         "slots": slots,
-        "add_material": ADD_SOCKET_MATERIAL,
+        "add_material": forge.socket_material,
         "add_gold": ilvls.iter().map(|&i| add_socket_gold_cost(i)).collect::<Vec<_>>(),
         "unsocket_gold": (1..=GEM_GRADES).map(unsocket_gold_cost).collect::<Vec<_>>(),
-        "combine_count": GEM_COMBINE_COUNT,
+        "combine_count": forge.gem_combine_count,
     })
 }
 
@@ -239,12 +279,14 @@ fn rarity() -> Value {
 }
 
 fn build(content: &Path) -> Result<Value, String> {
-    let ilvls = tier_ilvls(content)?;
+    let rules = item_rules(content)?;
+    let ilvls = tier_ilvls(&rules)?;
+    let forge = forge(&rules)?;
     Ok(json!({
         "format": FORMAT,
         "ilvls": ilvls,
-        "upgrade": upgrade(&ilvls),
-        "sockets": sockets(&ilvls),
+        "upgrade": upgrade(&ilvls, &forge),
+        "sockets": sockets(&ilvls, &forge),
         "imprint": imprint(&ilvls),
         "reroll": reroll(&ilvls),
         "rarity": rarity(),

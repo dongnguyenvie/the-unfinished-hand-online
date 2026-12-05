@@ -12,7 +12,7 @@ use rb_sim_content::quests::{
     Action, Condition, Giver, ItemRef, KillTarget, Objective, ObjectiveDef, QuestDef, Repeat,
     Reward, SpawnAt,
 };
-use rb_sim_content::tree::{ExclusiveGroup, NodeSource, class_tree};
+use rb_sim_content::tree::{ExclusiveGroup, NodeSource, START_POINTS, class_tree};
 use rb_sim_content::world::{AreaKind, AreaShape, CueFocus, SpawnWho};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -978,6 +978,7 @@ pub fn emit(db: &ContentDb) -> String {
         "readonly { key: string; req: number }[]",
         &clusters,
     );
+    table("START_POINTS", "number", &json!(START_POINTS));
     table(
         "SKILL_TREES",
         "readonly (readonly StoryTreeNode[])[]",

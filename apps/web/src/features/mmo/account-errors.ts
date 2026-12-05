@@ -4,23 +4,13 @@ import { t } from '../../shared/i18n';
 import { type AccountProblemExtra, resolveAccountProblem } from './account-error-map';
 import { ApiError, apiError } from './api-error';
 
-interface Problem {
-  code?: string;
-  extra?: AccountProblemExtra;
-}
-
 /**
  * A failed auth response as an `ApiError` with a localized message. `currentPassword` says a 400
  * `INVALID_CREDENTIALS` is the wrong current password of a change.
  */
 export async function accountError(res: Response, opts: { currentPassword?: boolean } = {}): Promise<ApiError> {
-  let p: Problem | null = null;
-  try {
-    p = (await res.clone().json()) as Problem;
-  } catch {
-    // Not JSON
-  }
-  const resolved = resolveAccountProblem(p?.code ?? '', p?.extra ?? {}, opts);
-  if (!resolved) return apiError(res, 'signIn');
-  return new ApiError(res.status, t(resolved.key, resolved.params), resolved.field);
+  const e = await apiError(res, 'signIn');
+  const resolved = resolveAccountProblem(e.code ?? '', e.extra as AccountProblemExtra | undefined, opts);
+  if (!resolved) return e;
+  return new ApiError(res.status, t(resolved.key, resolved.params), resolved.field, e);
 }

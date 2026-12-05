@@ -1,5 +1,5 @@
-// The Glossator's three branches, played: lib/class-branches.mjs with the Glossator's rows.
-import { classBranches } from '../lib/class-branches.mjs';
+// The Glossator's three branches, played: lib/class-flow.mjs with the Glossator's rows.
+import { classBranches } from '../lib/class-flow.mjs';
 
 /** Flick of the Nib is the trunk's basic, so its ranks stay through every change of branch. */
 export default classBranches({
