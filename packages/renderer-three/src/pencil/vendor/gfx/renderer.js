@@ -120,6 +120,11 @@ export class Renderer {
     // brushwild-online: the paper of a frame drawn aside (renderAside), and whether one is being drawn.
     this.asidePaper = { a: { right: [0, 0, 0], up: [0, 0, 0], fwd: [0, 0, 0] }, b: null, mix: 0, fade: 0, still: 0, last: [0, 0, 0] };
     this.aside = false;
+    // brushwild-online: a frame drawn aside with `bare` set (w 1) has the figures alone on this flat colour: no ground,
+    // props, sky or paper (the bag's paper doll on its panel). `bareClear` is the scene's empty G-buffer: all sky.
+    this.bare = new Float32Array(4);
+    this.bareClear = new Float32Array([0, 0, 1e6, 0]);
+    this.bareZero = new Float32Array(4);
     this.scale = RENDER.SCALE_START;
     // brushwild-online (issue 170): `settle` is the ms 'auto' may still move the scale (0: held), `still` its decisions
     // in a row without a change, `ceiling` a scale it stepped down from (no step back up to it until the next settle),
@@ -900,6 +905,22 @@ export class Renderer {
     }
   }
 
+  /** brushwild-online: the scene targets of a `bare` frame: no world, all sky, so the figures stand alone. */
+  clearBare(scene) {
+    const gl = this.gl;
+    scene.bind();
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearBufferfv(gl.COLOR, 0, this.bareZero);
+    gl.clearBufferfv(gl.COLOR, 1, this.bareClear);
+    gl.clearBufferfv(gl.COLOR, 2, this.bareZero);
+    gl.clearBufferfv(gl.COLOR, 3, this.bareZero);
+    gl.depthMask(true);
+    gl.clearDepth(1);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    const c = this.bare, p = this.post.bare;
+    p[0] = c[0]; p[1] = c[1]; p[2] = c[2];
+  }
+
   render(frame) {
     const gl = this.gl, t = this.targets, s = this.size;
     // brushwild-online: nothing is drawn on a lost context (the page shows why and offers a reload).
@@ -930,12 +951,17 @@ export class Renderer {
     const H = this.held;
     if (!this.aside) this.terrain.prepare(this, frame, this.worldTex, this.frameFn);
     // brushwild-online: a held frame (held-frame.js) redraws only its dirty tiles of the world and ink passes.
-    const held = H.begin(this, frame), cuts = held ? H : null;
-    this.terrain.render(this, t.scene, frame, this.worldTex, this.frameFn, cuts);
-    // On D3D11 (AMD 780M) the props' draws right behind a ground of few patches took 10 ms more than the two apart: a flush
-    // between them keeps them apart. Elsewhere it would cut a render pass in two, which a phone's GPU pays for.
-    if (this.heavyFirstDraws) gl.flush();
-    this.props.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.low);
+    const bare = this.aside && this.bare[3] > 0;
+    const held = !bare && H.begin(this, frame), cuts = held ? H : null;
+    this.post.bare[3] = bare ? 1 : 0;
+    if (bare) this.clearBare(t.scene);
+    else {
+      this.terrain.render(this, t.scene, frame, this.worldTex, this.frameFn, cuts);
+      // On D3D11 (AMD 780M) the props' draws right behind a ground of few patches took 10 ms more than the two apart: a
+      // flush between them keeps them apart. Elsewhere it would cut a render pass in two, which a phone's GPU pays for.
+      if (this.heavyFirstDraws) gl.flush();
+      this.props.draw(gl, frame, this.worldTex, this.frameFn, t.scene, this.low);
+    }
     gl.bindVertexArray(this.vao);
     // Nothing reads this depth again: a tiled GPU (phones, the Macs) then need not write it to memory.
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, DEPTH_ONLY);

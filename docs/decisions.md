@@ -14,6 +14,10 @@
   faces it back. A turn draws a new picture, at most one a frame while the drag moves, and nothing once it stops: the
   hero never spins by itself, so an open bag costs nothing. The turn is kept while the page lives.
 - The sketch stays as the fallback until the first picture.
+- Only the hero is drawn, with no ground, trees or sky behind it: the trees and rocks around the hero filled the small
+  picture and hid the gear. The picture's background is the panel's own paper colour, so the hero stands on the page.
+  A transparent picture would need the game canvas to have an alpha channel, or a read back of the pixels; a flat
+  colour needs neither, and the frame is cheaper (no ground or props).
 
 ## No overworld quest marks inside a dungeon (2026-12-05)
 
