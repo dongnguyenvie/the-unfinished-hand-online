@@ -2871,6 +2871,23 @@ fn item_rules(cx: &mut Ctx) {
         cx.errs
             .push("content/item_rules.json: rare_second lists a slot twice".to_owned());
     }
+    // The forge (mmo.md §13.6). An avatar's drawn pieces carry their upgrade in 4 bits each.
+    let f = &r.crafting;
+    if !(1..=15).contains(&f.upgrade_chance.len()) || f.upgrade_chance.iter().any(|&c| c > 100) {
+        cx.errs.push(
+            "content/item_rules.json: crafting.upgrade_chance has 1 to 15 percentages".to_owned(),
+        );
+    }
+    if f.upgrade_drop_at == 0
+        || f.upgrade_gate_at == 0
+        || f.upgrade_gate_chapter == 0
+        || f.gem_combine_count == 0
+    {
+        cx.errs.push(
+            "content/item_rules.json: crafting.upgrade_drop_at, upgrade_gate_at, upgrade_gate_chapter and gem_combine_count are at least 1"
+                .to_owned(),
+        );
+    }
     // Mounts (mmo.md §13.3): a speed per rarity that rises, and rare drops of magic and better.
     let m = &r.mount;
     let rising = m.speed.windows(2).all(|w| w[0] < w[1]);

@@ -372,6 +372,55 @@ pub struct ItemRules {
     pub rare_second: Vec<(BaseSlot, u16)>,
     /// Mounts (`mmo.md` §13.3): the speed they give and how they drop.
     pub mount: MountRules,
+    /// The forge's odds, gates and materials (`mmo.md` §13.6).
+    pub crafting: CraftingRules,
+}
+
+/// What the smith and the jeweller work by (`item_rules.json` `crafting`, `mmo.md` §13.6). The
+/// web forge reads the same numbers from `@repo/contract`.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CraftingRules {
+    /// Success percentage per target level, from `+1`; the length is the maximum upgrade level.
+    pub upgrade_chance: Vec<u8>,
+    /// Upgrade level where failures begin dropping 1 level unless protected by a ward.
+    pub upgrade_drop_at: u8,
+    /// The first level a smith only re-inks to once the chapter before `upgrade_gate_chapter` is
+    /// done.
+    pub upgrade_gate_at: u8,
+    /// The chapter that opens re-inking to `upgrade_gate_at` and above (mmo.md §13.9: chapter 3
+    /// opens "upgrading to +7"); like a dungeon, it opens with the flag of the chapter before it.
+    pub upgrade_gate_chapter: u8,
+    /// The material that keeps a failed upgrade at `upgrade_drop_at` or more from dropping a
+    /// level; spent only by a failure it saves.
+    pub ward_material: MaterialId,
+    /// The rare material a Jeweller spends on each new socket.
+    pub socket_material: MaterialId,
+    /// Gems of one grade the jeweller combines into one of the next grade.
+    pub gem_combine_count: u8,
+}
+
+impl Default for CraftingRules {
+    /// The stand-in of a file that failed to load; a loaded one has every field.
+    fn default() -> Self {
+        Self {
+            upgrade_chance: Vec::new(),
+            upgrade_drop_at: 0,
+            upgrade_gate_at: 0,
+            upgrade_gate_chapter: 0,
+            ward_material: MaterialId(0),
+            socket_material: MaterialId(0),
+            gem_combine_count: 0,
+        }
+    }
+}
+
+impl CraftingRules {
+    /// Maximum upgrade level (`mmo.md` §13.6).
+    #[inline]
+    pub fn max_upgrade(&self) -> u8 {
+        u8::try_from(self.upgrade_chance.len()).unwrap_or(u8::MAX)
+    }
 }
 
 /// How mounts ride and drop (`item_rules.json` `mount`, `mmo.md` §13.3). A mount has no affixes:
