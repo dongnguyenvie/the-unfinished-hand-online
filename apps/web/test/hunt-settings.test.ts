@@ -1,7 +1,7 @@
 // `pnpm --filter web test`: the auto hunt's settings (`hunt-settings.ts`) and the monsters they leave alone.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { huntPick } from '../src/features/mmo/auto-hunt.ts';
+import { huntPick, huntTimeUp } from '../src/features/mmo/auto-hunt.ts';
 import { DEFAULT_HUNT, huntAvoids, parseHuntSettings } from '../src/features/mmo/hunt-settings.ts';
 import { Foes } from '../src/features/mmo/target-pick.ts';
 
@@ -35,4 +35,16 @@ test('the pick skips a monster left alone', () => {
   assert.equal(huntPick(foes, 0, 0, 0, 0, 18, avoid), 3);
   avoid[3] = 1;
   assert.equal(huntPick(foes, 0, 0, 0, 0, 18, avoid), 5);
+});
+
+test('after a death and the timer are read back, and the timer runs out', () => {
+  const s = parseHuntSettings(JSON.stringify({ afterDeath: 'return', timer: 60 }));
+  assert.equal(s.afterDeath, 'return');
+  assert.equal(s.timer, 60);
+  const bad = parseHuntSettings(JSON.stringify({ afterDeath: 'fly', timer: 45 }));
+  assert.equal(bad.afterDeath, DEFAULT_HUNT.afterDeath);
+  assert.equal(bad.timer, DEFAULT_HUNT.timer);
+  assert.equal(huntTimeUp(0, 0, 1e9), false);
+  assert.equal(huntTimeUp(30, 1000, 1000 + 30 * 60_000 - 1), false);
+  assert.equal(huntTimeUp(30, 1000, 1000 + 30 * 60_000), true);
 });

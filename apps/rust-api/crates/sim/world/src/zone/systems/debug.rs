@@ -12,7 +12,7 @@ use rb_sim_content::ids::{BranchId, ItemBaseId, MaterialId, MonsterId, PetId, Sk
 
 use crate::rpg::branch::Branches;
 use crate::rpg::inventory::{add_material, add_to_bag, equip_from_bag};
-use crate::rpg::items::{MAX_UPGRADE, RollOptions, generate_item};
+use crate::rpg::items::{RollOptions, generate_item};
 use crate::rpg::tree::{BAR_SIZE, build_tree};
 use crate::zone::systems::pets::PET_SLOTS;
 use crate::zone::systems::progression::ProgressOp;
@@ -426,7 +426,7 @@ fn give_item(
             ..RollOptions::default()
         },
     );
-    item.upgrade = upgrade.min(MAX_UPGRADE);
+    item.upgrade = upgrade.min(w.db.item_rules.crafting.max_upgrade());
     if ground {
         let mv = w.avatars.mv[a];
         // As a monster's drop: anybody's.

@@ -1,5 +1,6 @@
 // What a class branch choice opens, what it costs and which points a change gives back, for the skill panel. The rules
-// are `rb_sim_world::rpg::branch` and `choose_branch` in `zone::systems::progression`; the server decides.
+// are `rb_sim_world::rpg::branch` and `choose_branch` in `zone::systems::progression`; the server decides. Both sides
+// run the refund cases of `crates/sim/world/tests/fixtures/skill_rules_parity.json`.
 import type { story } from '@repo/contract';
 
 /** The chosen branches (`BRANCHES` rows), -1 for none. */

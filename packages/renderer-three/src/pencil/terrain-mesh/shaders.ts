@@ -19,7 +19,6 @@ export const PATCH_QUADS = 16;
 export const GRID_VERTS = (PATCH_QUADS + 1) * (PATCH_QUADS + 1);
 /** Patches a draw may have (a draw with more is split). */
 export const DRAW_PATCHES = 64;
-export const SKIRT_VERTS = 4 * (PATCH_QUADS + 1);
 /** The ground's projection reaches this far (the fragment writes its depth: the distance over the frame's far). */
 export const DEPTH_FAR = 1000;
 // A patch's vertex: uPatch[] = (origin x, origin z, spacing, level) an instance, a uniform and not a vertex buffer

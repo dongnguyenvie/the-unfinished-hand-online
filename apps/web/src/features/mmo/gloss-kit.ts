@@ -27,7 +27,6 @@ export const PAGE_GREEN: Vec3 = [0.42, 0.5, 0.17];
 export const KIND_CUT = 1;
 export const KIND_RED = 2;
 export const KIND_RING = 4;
-export const KINDS_ALL = KIND_CUT | KIND_RED | KIND_RING;
 
 /** The hero's own written Words, as the Blank Page's marks need them (resource-fx.ts). */
 export interface OwnPage {

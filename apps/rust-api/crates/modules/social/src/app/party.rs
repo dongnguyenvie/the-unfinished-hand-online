@@ -74,7 +74,13 @@ impl UseCases {
         let members = self.store.list_party_members(tx.conn(), party.id).await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_party(&to_changed(&party, &members)).await;
+        let changed = to_changed(&party, &members);
+        self.publish_or_warn(
+            "party_changed",
+            &changed.id,
+            None,
+            self.bus.publish_party(&changed).await,
+        );
         Ok(PartyDetails { party, members })
     }
 
@@ -143,18 +149,19 @@ impl UseCases {
         self.store.insert_party_invite(&mut tx, &inv).await?;
         tx.commit().await?;
 
-        let _ = self
-            .bus
-            .publish_party_invite(
-                &target.id.hyphenated().to_string(),
-                &PartyInviteNotice {
-                    invite_id: invite_id.hyphenated().to_string(),
-                    party_id: pid.hyphenated().to_string(),
-                    inviter_id: inviter_id.hyphenated().to_string(),
-                    inviter_name: inviter.name,
-                },
-            )
-            .await;
+        let target_id = target.id.hyphenated().to_string();
+        let notice = PartyInviteNotice {
+            invite_id: invite_id.hyphenated().to_string(),
+            party_id: pid.hyphenated().to_string(),
+            inviter_id: inviter_id.hyphenated().to_string(),
+            inviter_name: inviter.name,
+        };
+        self.publish_or_warn(
+            "party_invite",
+            &notice.party_id,
+            Some(&target_id),
+            self.bus.publish_party_invite(&target_id, &notice).await,
+        );
         Ok(invite_id)
     }
 
@@ -242,7 +249,13 @@ impl UseCases {
         let members = self.store.list_party_members(tx.conn(), party.id).await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_party(&to_changed(&party, &members)).await;
+        let changed = to_changed(&party, &members);
+        self.publish_or_warn(
+            "party_changed",
+            &changed.id,
+            None,
+            self.bus.publish_party(&changed).await,
+        );
         Ok(PartyDetails { party, members })
     }
 
@@ -263,7 +276,12 @@ impl UseCases {
         let changed = self.remove_party_member_tx(&mut tx, pid, char_id).await?;
         tx.commit().await?;
         if let Some(msg) = changed {
-            let _ = self.bus.publish_party(&msg).await;
+            self.publish_or_warn(
+                "party_changed",
+                &msg.id,
+                None,
+                self.bus.publish_party(&msg).await,
+            );
         }
         Ok(())
     }
@@ -299,7 +317,12 @@ impl UseCases {
         let changed = self.remove_party_member_tx(&mut tx, pid, target_id).await?;
         tx.commit().await?;
         if let Some(msg) = changed {
-            let _ = self.bus.publish_party(&msg).await;
+            self.publish_or_warn(
+                "party_changed",
+                &msg.id,
+                None,
+                self.bus.publish_party(&msg).await,
+            );
         }
         Ok(())
     }
@@ -354,7 +377,13 @@ impl UseCases {
             .await?;
         tx.commit().await?;
 
-        let _ = self.bus.publish_party(&to_changed(&party, &members)).await;
+        let changed = to_changed(&party, &members);
+        self.publish_or_warn(
+            "party_changed",
+            &changed.id,
+            None,
+            self.bus.publish_party(&changed).await,
+        );
         Ok(PartyDetails { party, members })
     }
 

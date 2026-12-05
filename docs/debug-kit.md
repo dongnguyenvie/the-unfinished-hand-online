@@ -274,6 +274,7 @@ that flow's stack. A new hero opens on a cutscene that holds them still; `newPla
 | `loadouts`   | two loadouts saved and switched (bar and gear), kept across a reload; no meditation on a default server |
 | `meditation` | with `MMO_AFK_XP=true`: an alt sits, the day counts, walking gets them up, the highest hero is refused |
 | `market`     | A lists an item at the market clerk, B buys it, both get mail, both claim                                  |
+| `trade`      | direct trade in Vietnamese and English: an ask from 20 m refused with its line; the player menu's Trade, declined and withdrawn; asked again and accepted, an axe and gold on the table, a lock undone by the other side's change, both locked and confirmed, the axe and gold moved; a table closed by its ✕ moves nothing |
 | `party-chat` | say chat between two accounts, a party invite and accept, party chat                                       |
 | `friends` | a friend request from the player menu (desktop), pushed to a phone player who accepts; both lists online, the phone panel measured at 844x390 and 667x375, a whisper from the list, removal |
 | `chat-history` | a late joiner reads the kept World-tab lines with their times and the login lines; a reload does not announce again |

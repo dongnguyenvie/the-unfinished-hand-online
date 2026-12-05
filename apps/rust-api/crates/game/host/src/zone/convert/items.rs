@@ -8,8 +8,8 @@ use rb_sim_content::common::Rarity;
 use rb_sim_content::ids::{AffixId, AspectId, ClassId, GemId, ItemBaseId, SkillId, UniqueId};
 use rb_sim_world::rpg::inventory::{EquipSlot, Inventory};
 use rb_sim_world::rpg::items::{
-    ItemInstance, ItemOrigin, ItemQuality, MAX_DURABILITY, MAX_SOCKETS, MAX_UPGRADE, ROLL_HALF,
-    RolledAffix, RolledAspect, rarity_rank,
+    ItemInstance, ItemOrigin, ItemQuality, MAX_DURABILITY, MAX_SOCKETS, ROLL_HALF, RolledAffix,
+    RolledAspect, rarity_rank,
 };
 
 fn origin_of(s: ItemSource) -> ItemOrigin {
@@ -85,7 +85,7 @@ pub(crate) fn item_of(d: &ItemDto, db: &ContentDb) -> Option<ItemInstance> {
         .map(|i| ClassId(i as u16));
     it.bound = d.bound;
     it.origin = origin_of(d.source);
-    it.upgrade = d.upgrade.min(MAX_UPGRADE);
+    it.upgrade = d.upgrade.min(db.item_rules.crafting.max_upgrade());
     let sc = d.sockets.len().min(MAX_SOCKETS);
     it.socket_count = sc as u8;
     for (i, s) in d.sockets.iter().take(sc).enumerate() {
