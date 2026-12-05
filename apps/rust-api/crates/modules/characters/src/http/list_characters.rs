@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 use super::schemas::CharacterBody;
 use crate::app::UseCases;
 
-// The account's live characters, oldest first.
+// The account's live characters, oldest first, each with its drawn worn items.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListCharactersOutputBody {
@@ -30,8 +30,11 @@ pub(super) async fn list_characters(
     State(cases): State<Arc<UseCases>>,
     MemberAuth(member): MemberAuth,
 ) -> HttpResult<Json<ListCharactersOutputBody>> {
-    let rows = cases.list(&member.user_id).await?;
+    let (rows, worn) = cases.list_with_worn(&member.user_id).await?;
     Ok(Json(ListCharactersOutputBody {
-        characters: rows.into_iter().map(Into::into).collect(),
+        characters: rows
+            .into_iter()
+            .map(|r| CharacterBody::with_worn(r, &worn))
+            .collect(),
     }))
 }

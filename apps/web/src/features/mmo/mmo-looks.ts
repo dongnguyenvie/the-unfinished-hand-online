@@ -12,7 +12,7 @@ import {
   type Vec3,
 } from '@repo/renderer-three/pencil';
 
-import type { CharacterLook } from './mmo-api';
+import type { CharacterLook, WornItem } from './mmo-api';
 
 /** `LOOK_INFO[row][0]`. */
 export const LOOK_KIND = { tunic: 0, hair: 1, face: 2, hairStyle: 3, cloak: 4 } as const;
@@ -124,6 +124,33 @@ export function starterGearWords(classRow: number, out: Uint16Array): Uint16Arra
     out[at] = (base & 0x1ff) | (tier << 10) | (rarity << 13);
   }
   return out;
+}
+
+/** The drawn piece of each equip slot (`EQUIP_SLOTS` order), -1 for one not drawn (`appearance.rs` `GEAR_LOOK_SLOTS`). */
+const PIECE_OF_EQUIP: readonly number[] = [2, 3, 4, 5, 6, -1, -1, -1, 0, 1, -1];
+
+/**
+ * The piece words of what a saved hero wears (`appearance.rs` `piece`), into `out`; returns the pieces' upgrade levels,
+ * 4 bits each (`gear_upgrades`). An item this build's content does not have is left off.
+ */
+export function wornGearWords(worn: readonly WornItem[], out: Uint16Array): number {
+  out.fill(NO_PIECE);
+  let upgrades = 0;
+  for (const it of worn) {
+    const at = PIECE_OF_EQUIP[it.slot] ?? -1;
+    if (at < 0 || at >= GEAR_PIECES) continue;
+    let row: number;
+    let unique = 0;
+    if (it.unique) {
+      row = (content.UNIQUE_KEYS as readonly string[]).indexOf(it.unique);
+      unique = 1 << 9;
+    } else row = (content.ITEM_BASE_KEYS as readonly string[]).indexOf(it.base);
+    if (row < 0) continue;
+    const rarity = Math.max(0, Math.min(7, it.rarity));
+    out[at] = (row & 0x1ff) | unique | (tierOf(it.ilvl) << 10) | (rarity << 13);
+    upgrades |= Math.min(15, Math.max(0, it.upgrade)) << (4 * at);
+  }
+  return upgrades >>> 0;
 }
 
 /** Dresses a tamer companion of `PET_KEYS` row `def`. */

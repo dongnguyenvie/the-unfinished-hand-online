@@ -2,7 +2,7 @@
 
 use rb_kernel_core::AppError;
 
-use super::{CharacterRow, UseCases, uuid_of};
+use super::{CharacterRow, UseCases, WornPiece, uuid_of};
 use crate::domain::{CharactersError, name_key, normalize_name};
 
 impl UseCases {
@@ -10,6 +10,22 @@ impl UseCases {
     pub async fn list(&self, user_id: &str) -> Result<Vec<CharacterRow>, AppError> {
         let user = uuid_of(user_id)?;
         Ok(self.store.list(self.db.conn(), user).await?)
+    }
+
+    /// `GET /v1/mmo/characters` as the select screen draws it: [`Self::list`] and the drawn
+    /// worn items of those characters.
+    pub async fn list_with_worn(
+        &self,
+        user_id: &str,
+    ) -> Result<(Vec<CharacterRow>, Vec<WornPiece>), AppError> {
+        let user = uuid_of(user_id)?;
+        let rows = self.store.list(self.db.conn(), user).await?;
+        let worn = if rows.is_empty() {
+            Vec::new()
+        } else {
+            self.store.worn(self.db.conn(), user).await?
+        };
+        Ok((rows, worn))
     }
 
     /// `GET /v1/mmo/characters/{id}`.

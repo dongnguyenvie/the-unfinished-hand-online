@@ -24,6 +24,21 @@ export interface CharacterSummary {
   zoneKey: string;
   playedSeconds: number;
   createdAt: string;
+  /** The drawn worn items (weapons and armour), only in the list. */
+  worn?: WornItem[];
+}
+
+/** A worn item the select screen draws on the hero. */
+export interface WornItem {
+  /** The equip slot index (`EQUIP_SLOTS`): helm 0 … boots 4, mainhand 8, offhand 9. */
+  slot: number;
+  /** An `item_bases` key. */
+  base: string;
+  /** A `uniques` key. */
+  unique?: string;
+  rarity: number;
+  ilvl: number;
+  upgrade: number;
 }
 
 export interface CreateCharacterInput {
