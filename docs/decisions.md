@@ -1,5 +1,18 @@
 # Decisions
 
+## Auto hunt goes back after a death, and a timer (2026-12-06)
+
+The auto hunt can now walk back to its spot after a death and hunt on, and end by itself after 30 min, 1 or 2 hours
+(client.md §9.9). Both are off by default.
+
+- **Respawn stays the server's.** The server already raises the hero at the waystone after 3.2 s; the client only
+  waits for `AvatarRespawned` and auto-walks back by path. No new rule, no new message.
+- **At most three returns.** A spot that kills the hero again and again would wear gear down to nothing while the
+  player is away: the fourth death stops the hunt and says so.
+- **A hidden tab pauses, it does not stop.** A hidden page runs no frames (the engine's rule), so nothing is sent;
+  the hunt stays on and goes on when the tab is shown, with one line telling the player it was paused. The timer
+  counts wall time from the start, hidden time included: it is a limit on the session, not on fighting.
+
 ## Auto hunt settings (2026-12-06)
 
 The auto hunt's radius, tonic shares and skills were fixed. They are now settings (client.md §9.9), per device like

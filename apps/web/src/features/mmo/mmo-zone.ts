@@ -119,11 +119,14 @@ import {
 } from './target-pick';
 import { stick, touchMode, touchSettings } from './touch-mode';
 import {
+  HUNT_AWAY_MS,
+  HUNT_BACK_NEAR,
   HUNT_CAST_GAP_S,
   HUNT_HOME,
   HUNT_LOOT_GIVE_UP_S,
   HUNT_LOOT_SAFE,
   HUNT_PURSUE_S,
+  HUNT_RETURNS,
   HUNT_SELF_REACH,
   HUNT_THINK_S,
   HUNT_WORN_LOW,
@@ -131,7 +134,9 @@ import {
   huntKeeps,
   huntOn,
   huntPick,
+  huntReturning,
   huntStats,
+  huntTimeUp,
   resetHuntStats,
 } from './auto-hunt';
 import { LOOT_MAGNET } from './drop-groups';
@@ -1829,10 +1834,90 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return true;
   };
 
+  /**
+   * After a death with `afterDeath: 'return'` (client.md §9.9): 1 while the hero lies dead, 2 while it walks back to
+   * the spot; 0 otherwise. `huntDeaths` counts the returns of this hunt.
+   */
+  let huntBack = 0;
+  let huntDeaths = 0;
+
   const stopHunt = (): void => {
     if (huntOn.peek()) huntOn.value = false;
     huntLive = false;
+    if (huntBack !== 0) {
+      // Stopped on the way back: the walk ends with it.
+      if (huntBack === 2) walk.stop();
+      huntBack = 0;
+      huntReturning.value = false;
+    }
   };
+
+  /** The hero fell on the hunt: it ends, or it waits to rise and walks back (`afterDeath`), at most `HUNT_RETURNS` times. */
+  const huntDied = (): void => {
+    if ((!huntLive && huntBack !== 2) || huntSettings.peek().afterDeath !== 'return') {
+      stopHunt();
+      return;
+    }
+    if (huntDeaths >= HUNT_RETURNS) {
+      stopHunt();
+      showToast(t('hunt.stopped.deaths'), t('hunt.stopped.deathsSub'), 6);
+      return;
+    }
+    huntDeaths++;
+    huntLive = false;
+    if (huntBack === 2) walk.stop();
+    huntBack = 1;
+    huntReturning.value = true;
+    goalOn = false;
+    showToast(t('hunt.back.wait'), t('hunt.back.waitSub', { n: huntDeaths, max: HUNT_RETURNS }), 4);
+  };
+
+  /** One frame of the way back: waits for the respawn, walks to the spot by path, and hunts on there. */
+  const huntReturnFrame = (): void => {
+    if (dead) {
+      // Fell again on the way back: another return, or the end.
+      if (huntBack === 2) huntDied();
+      return;
+    }
+    if (huntBack === 1) {
+      huntBack = 2;
+      walk.go(
+        { x: huntX, z: huntZ, reach: HUNT_HOME, label: t('hunt.back.label'), zone: -1, quest: -1, pin: false },
+        'walk',
+      );
+      return;
+    }
+    // Still on the way.
+    if (walk.state.peek() !== null) return;
+    huntBack = 0;
+    huntReturning.value = false;
+    if (Math.hypot(scene.player.x - huntX, scene.player.z - huntZ) > HUNT_BACK_NEAR) {
+      stopHunt();
+      showToast(t('hunt.stopped.lost'), '', 5);
+      return;
+    }
+    // The same spot, settings and counts: only the looks start again.
+    huntLive = true;
+    huntThink = 0;
+    huntPursue = 0;
+    huntCast.fill(0);
+    lootGoing = 0;
+    huntWarned = -1;
+    showToast(t('hunt.back.resumed'), '', 3);
+  };
+
+  /** When the tab was hidden while the hunt ran (`performance.now()`), or 0: nothing runs in a hidden tab. */
+  let huntHiddenAt = 0;
+  const onVisibility = (): void => {
+    if (document.hidden) {
+      huntHiddenAt = huntOn.peek() ? performance.now() : 0;
+      return;
+    }
+    if (huntHiddenAt > 0 && huntOn.peek() && performance.now() - huntHiddenAt >= HUNT_AWAY_MS)
+      showToast(t('hunt.paused'), t('hunt.pausedSub'), 5);
+    huntHiddenAt = 0;
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   /** Z: the hunt on where the hero stands, or off. */
   const toggleHunt = (): void => {
@@ -1866,12 +1951,18 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       huntLoot.reset();
       lootGoing = 0;
       huntWarned = -1;
+      huntDeaths = 0;
       resetHuntStats(performance.now());
     }
     huntThink -= dt;
     if (huntThink > 0) return;
     huntThink = HUNT_THINK_S;
     const set = huntSettings.peek();
+    if (huntTimeUp(set.timer, huntStats.since.peek(), performance.now())) {
+      stopHunt();
+      showToast(t('hunt.stopped.timer'), t('hunt.stopped.timerSub'), 5);
+      return;
+    }
     const radius = RANGE_U[set.range];
     const low = hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
     const tonics = (hud.count[6] as (typeof hud.count)[number]).peek() ?? 0;
@@ -2957,9 +3048,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (huntOn.peek()) {
       // A click that walks up to a person or a quest object is the player's walk too.
       const errand = huntLive && goalOn && (goalTalk >= 0 || goalUse !== null);
-      if (dead || f !== 0 || r !== 0 || errand || (autoSteer && huntLive) || social.duelFoe() >= 0) stopHunt();
+      if (f !== 0 || r !== 0 || social.duelFoe() >= 0) stopHunt();
+      else if (huntBack !== 0) huntReturnFrame();
+      else if (dead) huntDied();
+      else if (errand || (autoSteer && huntLive)) stopHunt();
       else if (!watching && quests.talk.peek() === null) huntFrame(dt);
-    } else huntLive = false;
+    } else if (huntLive || huntBack !== 0) stopHunt();
     if (!dead && (f !== 0 || r !== 0)) {
       const cyaw = view.camera.yaw;
       const wx = -f * Math.sin(cyaw) + r * Math.cos(cyaw);
@@ -3292,6 +3386,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         npcs: entities().filter((e) => e.kind === 'npc'),
         drops: entities().filter((e) => e.kind === 'drop'),
         walk: walk.debugState(),
+        hunt: {
+          on: huntOn.peek(),
+          live: huntLive,
+          back: huntBack,
+          deaths: huntDeaths,
+          kills: huntStats.kills.peek(),
+          xp: huntStats.xp.peek(),
+          gold: huntStats.gold.peek(),
+          items: huntStats.items.peek(),
+        },
         openings: openings.marked(),
         loadedShot: hud.resLoaded.peek(),
         tethers: tethers.size,
@@ -3394,6 +3498,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      document.removeEventListener('visibilitychange', onVisibility);
       economy.dispose();
       endgame.dispose();
       quests.dispose();
