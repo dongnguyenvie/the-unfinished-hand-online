@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 use crate::app::{
     CharacterRow, CharacterStore, Lease, NewCharacter, OwnedItem, Purged, RecentPlayer, TradeAbort,
+    WornPiece,
 };
 use crate::domain::DATA_VERSION;
 
@@ -452,6 +453,36 @@ impl CharacterStore for PgStore {
         .await
         .map_err(DbError::from_sqlx)?;
         Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn worn(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<WornPiece>, DbError> {
+        let mut g = conn.acquire().await?;
+        // Equip slots helm 0 … boots 4, mainhand 8, offhand 9 (`EQUIP_SLOTS`).
+        type Row = (Uuid, i16, String, Option<String>, i16, i16, i16);
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT i.owner_id, i.slot, i.base, i.unique_id, i.rarity, i.ilvl, i.upgrade \
+             FROM items i JOIN characters c ON c.id = i.owner_id AND c.realm = i.realm \
+             WHERE c.user_id = $1 AND c.deleted_at IS NULL AND i.owner_kind = 0 \
+             AND i.place = 1 AND i.slot IN (0, 1, 2, 3, 4, 8, 9)",
+        )
+        .bind(user)
+        .fetch_all(&mut *g)
+        .await
+        .map_err(DbError::from_sqlx)?;
+        Ok(rows
+            .into_iter()
+            .map(
+                |(character, slot, base, unique, rarity, ilvl, upgrade)| WornPiece {
+                    character,
+                    slot: u16_of(slot),
+                    base,
+                    unique,
+                    rarity: u8_of(rarity),
+                    ilvl: u16_of(ilvl),
+                    upgrade: u8_of(upgrade),
+                },
+            )
+            .collect())
     }
 
     async fn get(

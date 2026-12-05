@@ -35,6 +35,21 @@ pub struct CharacterRow {
     pub scraper: bool,
 }
 
+/// A worn item the character select screen draws on its hero (`listCharacters`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WornPiece {
+    pub character: Uuid,
+    /// The equip slot index (`EQUIP_SLOTS`).
+    pub slot: u16,
+    /// An `item_bases` key.
+    pub base: String,
+    /// A `uniques` key.
+    pub unique: Option<String>,
+    pub rarity: u8,
+    pub ilvl: u16,
+    pub upgrade: u8,
+}
+
 /// A real character that saved or entered lately (the wanderers' demand, issue 116).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecentPlayer {
@@ -309,6 +324,9 @@ pub trait CharacterStore:
     async fn insert(&self, tx: &mut Tx<'_>, c: &NewCharacter<'_>) -> Result<(), DbError>;
     /// The live characters of the account, oldest first.
     async fn list(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<CharacterRow>, DbError>;
+    /// The drawn worn items (weapons and armour, not jewels or the mount) of the account's
+    /// live characters.
+    async fn worn(&self, conn: Conn<'_>, user: Uuid) -> Result<Vec<WornPiece>, DbError>;
     /// A live character of the account.
     async fn get(
         &self,

@@ -87,7 +87,13 @@ function zoneNameOf(text: ContentText, key: string): string {
   return (id !== undefined ? text[`zone.${id}.name`] : undefined) ?? '';
 }
 
-const previewOf = (c: CharacterSummary): PreviewHero => ({ cls: c.class, look: c.look, name: c.name, level: c.level });
+const previewOf = (c: CharacterSummary): PreviewHero => ({
+  cls: c.class,
+  look: c.look,
+  name: c.name,
+  level: c.level,
+  worn: c.worn,
+});
 
 function RealmCard(props: {
   content: ContentText;

@@ -39,7 +39,7 @@ pub use self::ports::{
     MarketQuery, MarketSort, MarketStore, NewCharacter, NewListing, NewMail, NewSeasonReward,
     NoGmBus, NoMailBus, NoopSocialMembership, OpsStore, OwnedItem, Presence, Purged,
     RealmCharacter, RecentPlayer, SeasonRow, SeasonStore, SocialMembership, StaffAction,
-    TradeAbort, UidSource,
+    TradeAbort, UidSource, WornPiece,
 };
 pub use self::review::ReviewRun;
 pub use self::season::{GoalView, MergeRun, SeasonInfo, SeasonJourney};
