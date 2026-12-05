@@ -1,5 +1,18 @@
 # Decisions
 
+## Auto hunt picks up the hero's drops (2026-12-06)
+
+The auto hunt (client.md §9.9) left every drop on the ground, ran dry of mana and showed nothing of what it did. It now
+goes for the hero's own drops between two monsters, drinks a mana tonic below 25 %, and its badge counts kills,
+experience an hour, gold and items.
+
+- **Own drops only.** It never takes a public drop: another player's kill can leave one, and a bot sweeping it up
+  would be rude. The `PERSONAL` flag the client already gets says which drops are the hero's.
+- **The loot filter decides the gear.** No setting of its own: gear the filter hides is gear the player said they do
+  not want, so the hunt leaves it. Gold, materials and tonics are always fetched.
+- **Still client-only.** The pickup is the click's own `pickUp` sent for the player, and the counts come from events the
+  client already gets. No wire, sim or server change.
+
 ## The select screen draws the hero's own gear (2026-12-05)
 
 The hero on character select wore its class's starter gear whatever it had found since. `GET /v1/mmo/characters` now

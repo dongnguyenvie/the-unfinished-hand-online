@@ -4,6 +4,9 @@
 // can be paid, drinks a tonic when health runs low, and walks back to the spot when nothing is left near. It is the
 // player's input sent for them: the server checks every action alike. It never picks a player. Moving by hand, a
 // click on the ground, an auto-walk, death, a duel and a zone change turn it off. Nothing here allocates per frame.
+// Between two monsters it picks up the hero's own drops near the spot (`HuntLoot`): gold, materials and tonics by
+// walking into the server's magnet, gear the loot filter labels by asking for it there. It drinks a mana tonic when
+// the class's pool runs low, and the badge counts the kills, experience, gold and items of the session (`huntStats`).
 import { signal } from '@preact/signals';
 
 import type { Foes } from './target-pick';
@@ -23,6 +26,12 @@ export const HUNT_PURSUE_S = 2;
 export const HUNT_CAST_GAP_S = 0.6;
 /** A tonic is drunk below this share of health. */
 export const HUNT_TONIC_AT = 0.35;
+/** A mana tonic is drunk below this share of the pool (a class whose resource fills from empty drinks none). */
+export const HUNT_MANA_AT = 0.25;
+/** No drop is gone for while a monster stands this near the hero (u). */
+export const HUNT_LOOT_SAFE = 5;
+/** A drop not taken this long (s) after the hunt went for it is left (a full belt, a public item someone took). */
+export const HUNT_LOOT_GIVE_UP_S = 8;
 /** A skill with no range of its own (a self or area skill) is cast with the target this near (u). */
 export const HUNT_SELF_REACH = 4;
 
@@ -53,4 +62,112 @@ export function huntKeeps(foes: Foes, slot: number, ax: number, az: number, radi
   if (i < 0) return false;
   const r = radius + 3;
   return ((foes.x[i] as number) - ax) ** 2 + ((foes.z[i] as number) - az) ** 2 <= r * r;
+}
+
+/** The drop payload kind of a piece of gear (`drop-groups.ts` `KIND_ITEM`). */
+const ITEM = 1;
+/** Drops given up on that are remembered, oldest forgotten first. */
+const SKIPPED = 32;
+
+/**
+ * The drop the hunt goes for next: the hero's own drop nearest the hero within the radius (plus a step) of the spot,
+ * gear only of a rarity the loot filter labels and only while the bag has room, never one given up on. A frame
+ * starts with `begin` and `see`s each drop in view; nothing allocates.
+ */
+export class HuntLoot {
+  /** The wire slot of the drop chosen this frame, or -1. */
+  slot = -1;
+  /** Its drop id (what `pickUp` names), position and whether it is gear. */
+  id = 0;
+  x = 0;
+  z = 0;
+  item = false;
+  /** The bag refused an item: gear is left until the hunt starts again. */
+  bagFull = false;
+  private best = Infinity;
+  private readonly skipped = new Uint32Array(SKIPPED);
+  private skipAt = 0;
+
+  /** A new hunt: nothing given up on, the bag taken to have room. */
+  reset(): void {
+    this.skipped.fill(0);
+    this.skipAt = 0;
+    this.bagFull = false;
+    this.begin();
+  }
+
+  begin(): void {
+    this.slot = -1;
+    this.best = Infinity;
+  }
+
+  /**
+   * Drop `id` in `slot`, at (`x`, `z`), of payload `kind` and rarity class `cls`, seen with the hero at (`hx`, `hz`)
+   * and the hunt's spot at (`ax`, `az`). `minCls`: the loot filter's lowest labelled class; `magnet`: the server
+   * draws gold, materials and tonics in from this near (u), so one that close needs no walk.
+   */
+  see(
+    slot: number,
+    id: number,
+    x: number,
+    z: number,
+    kind: number,
+    cls: number,
+    hx: number,
+    hz: number,
+    ax: number,
+    az: number,
+    radius: number,
+    minCls: number,
+    magnet: number,
+  ): void {
+    // Its id comes with its info, a moment after the drop.
+    if (id === 0) return;
+    const item = kind === ITEM;
+    if (item ? this.bagFull || cls < minCls : (x - hx) ** 2 + (z - hz) ** 2 <= magnet * magnet) return;
+    const r = radius + 3;
+    if ((x - ax) ** 2 + (z - az) ** 2 > r * r || this.skips(id)) return;
+    const d = (x - hx) ** 2 + (z - hz) ** 2;
+    if (d >= this.best) return;
+    this.best = d;
+    this.slot = slot;
+    this.id = id;
+    this.x = x;
+    this.z = z;
+    this.item = item;
+  }
+
+  /** Drop `id` is left for the rest of the hunt. */
+  skip(id: number): void {
+    this.skipped[this.skipAt] = id;
+    this.skipAt = (this.skipAt + 1) % SKIPPED;
+  }
+
+  skips(id: number): boolean {
+    return id !== 0 && this.skipped.includes(id);
+  }
+}
+
+/** What this hunt has brought in, for the badge: counted from the zone's events, kept until the next hunt starts. */
+export const huntStats = {
+  /** `performance.now()` when the hunt started. */
+  since: signal(0),
+  kills: signal(0),
+  xp: signal(0),
+  gold: signal(0),
+  items: signal(0),
+};
+
+/** A new hunt counts from nothing. */
+export function resetHuntStats(now: number): void {
+  huntStats.since.value = now;
+  huntStats.kills.value = 0;
+  huntStats.xp.value = 0;
+  huntStats.gold.value = 0;
+  huntStats.items.value = 0;
+}
+
+/** Experience per hour over `ms` milliseconds; 0 before the first half minute, when a rate means little. */
+export function xpPerHour(xp: number, ms: number): number {
+  return ms < 30_000 ? 0 : Math.round((xp * 3_600_000) / ms);
 }

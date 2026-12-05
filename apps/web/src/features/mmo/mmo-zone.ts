@@ -121,15 +121,23 @@ import { stick, touchMode, touchSettings } from './touch-mode';
 import {
   HUNT_CAST_GAP_S,
   HUNT_HOME,
+  HUNT_LOOT_GIVE_UP_S,
+  HUNT_LOOT_SAFE,
+  HUNT_MANA_AT,
   HUNT_PURSUE_S,
   HUNT_RADIUS,
   HUNT_SELF_REACH,
   HUNT_THINK_S,
   HUNT_TONIC_AT,
+  HuntLoot,
   huntKeeps,
   huntOn,
   huntPick,
+  huntStats,
+  resetHuntStats,
 } from './auto-hunt';
+import { LOOT_MAGNET } from './drop-groups';
+import { lootSettings, minRarity } from './loot-filter';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
 import { TETHER_SAME, ZEV_TETHER, ZoneTethers } from './tethers';
@@ -234,6 +242,12 @@ const ZEV_TRANSFER_REFUSED = 30;
 const ZEV_SKILL_CAST = 32;
 const ZEV_EVADE = 33;
 const ZEV_TONIC = 34;
+/** The hero took a drop, and a drop was refused for a full bag (`ZoneEventKind::{Pickup, BagFull}`). */
+const ZEV_PICKUP = 17;
+const ZEV_BAG_FULL = 18;
+/** A drop's payload kinds (its action word): gold and a piece of gear. */
+const DROP_GOLD = 0;
+const DROP_ITEM = 1;
 const ZEV_BLAST = 35;
 /** A Blast's `flags` bit for a written Word going off (`blast_flags::WORD`). */
 const BLAST_WORD = 1;
@@ -1252,11 +1266,23 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         moves.special(actor, slots[actor] ?? null, value);
       } else if (kind === ZEV_MONSTER_DIED) {
         impact.monsterDied(actor, other, x, y - 1.1, z);
+        if (huntLive && other === ownId) huntStats.kills.value++;
+      } else if (kind === ZEV_PICKUP && actor === ownId) {
+        // The auto hunt's count: `a` is the amount, `flags` the payload kind.
+        if (huntLive && flags === DROP_GOLD) huntStats.gold.value += a;
+        else if (huntLive && flags === DROP_ITEM) huntStats.items.value++;
+        if (value === lootGoing) lootGoing = 0;
+      } else if (kind === ZEV_BAG_FULL && actor === ownId && huntLive && !huntLoot.bagFull) {
+        // Gear waits for room in the bag; gold, materials and tonics are still picked up.
+        huntLoot.bagFull = true;
+        if (value === lootGoing) lootGoing = 0;
+        showToast(t('hunt.bagFull'), t('hunt.bagFullSub'), 4);
       } else if (kind === ZEV_MISS) {
         if (value === MISS_WINDED && (flags & EFLAG_TO_MONSTER) !== 0) moves.winded(other, slots[other] ?? null);
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
       } else if (kind === ZEV_XP && actor === ownId) {
         plates.float(null, x, y + 0.3, z, t('demo.float.xp', { xp: value }), 'xp');
+        if (huntLive) huntStats.xp.value += value;
       } else if (kind === ZEV_LEVEL_UP && actor === ownId) {
         showToast(t('demo.toast.level', { level: value }), t('demo.toast.stronger'), 3.5);
         view.fx.spawn('ring', x, y - 0.8, z, { size: 2.2, life: 0.45, color: FX_COLORS.GOLD, ground: true });
@@ -1738,6 +1764,45 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   let huntThink = 0;
   let huntPursue = 0;
   const huntCast = new Float64Array(SLOT_COUNT);
+  /** The hero's own drops near the spot (auto-hunt.ts): seen by the entity loop, gone for between two monsters. */
+  const huntLoot = new HuntLoot();
+  /** The drop id the hunt walks to (0: none), when it gives up on it, and when it asks the server for gear again. */
+  let lootGoing = 0;
+  let lootUntil = 0;
+  let lootAsk = 0;
+
+  /** A live monster this near the hero: no time to go for a drop. */
+  const foeNear = (hx: number, hz: number, r: number): boolean => {
+    for (let i = 0; i < foes.n; i++) {
+      if (((foes.x[i] as number) - hx) ** 2 + ((foes.z[i] as number) - hz) ** 2 <= r * r) return true;
+    }
+    return false;
+  };
+
+  /** Goes for the hunt's drop, if there is one and no monster is near. `true` while it does. */
+  const huntLootStep = (now: number, hx: number, hz: number): boolean => {
+    if (huntLoot.slot < 0 || foeNear(hx, hz, HUNT_LOOT_SAFE)) {
+      lootGoing = 0;
+      return false;
+    }
+    if (huntLoot.id !== lootGoing) {
+      lootGoing = huntLoot.id;
+      lootUntil = now + HUNT_LOOT_GIVE_UP_S;
+      lootAsk = 0;
+      walkTo(huntLoot.x, huntLoot.z);
+    } else if (now > lootUntil) {
+      // Never taken (a full belt, someone else's pick): left for the rest of the hunt.
+      huntLoot.skip(lootGoing);
+      lootGoing = 0;
+      return false;
+    } else if (!goalOn) walkTo(huntLoot.x, huntLoot.z);
+    // Gear is taken only when asked for, at the item; the server forgets the ask on a step, so it is asked again.
+    if (huntLoot.item && now >= lootAsk) {
+      lootAsk = now + 1;
+      sendAction({ kind: 'pickUp', drop: huntLoot.id });
+    }
+    return true;
+  };
 
   const stopHunt = (): void => {
     if (huntOn.peek()) huntOn.value = false;
@@ -1771,6 +1836,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       huntThink = 0;
       huntPursue = 0;
       huntCast.fill(0);
+      huntLoot.reset();
+      lootGoing = 0;
+      resetHuntStats(performance.now());
     }
     huntThink -= dt;
     if (huntThink > 0) return;
@@ -1784,8 +1852,21 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       huntCast[6] = now + 1;
       useSlot(6);
     }
+    // A mana tonic, for a class whose pool is spent (one that fills from empty has no use for it).
+    if (
+      !hud.resFill.peek() &&
+      hud.mana.peek() < hud.maxMana.peek() * HUNT_MANA_AT &&
+      ((hud.count[7] as (typeof hud.count)[number]).peek() ?? 0) > 0 &&
+      (barReady[7] ?? 0) <= currentTick &&
+      now >= (huntCast[7] ?? 0)
+    ) {
+      huntCast[7] = now + 1;
+      useSlot(7);
+    }
     let s = targetSlot;
     if (!huntKeeps(foes, s, huntX, huntZ, HUNT_RADIUS)) {
+      // Between two monsters: the hero's own drops first.
+      if (huntLootStep(now, hx, hz)) return;
       s = huntPick(foes, hx, hz, huntX, huntZ, HUNT_RADIUS);
       if (s < 0) {
         // Nothing near: back to the spot, where the next pack comes.
@@ -2425,6 +2506,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const cap = curr.instanceCap;
     avatarPlates.begin();
     dropLabels.begin(scene.time);
+    huntLoot.begin();
+    const lootMin = huntLive ? minRarity(lootSettings.peek().show) : 0;
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -2673,6 +2756,23 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
             scene.player.x,
             scene.player.z,
           );
+          // The auto hunt picks up the hero's own drops only.
+          if (huntLive && (zflags & ZFLAG_PERSONAL) !== 0)
+            huntLoot.see(
+              slot,
+              slotValues[slot] ?? 0,
+              e.x,
+              e.z,
+              actionId,
+              slotDropClass[slot] as number,
+              scene.player.x,
+              scene.player.z,
+              huntX,
+              huntZ,
+              HUNT_RADIUS,
+              lootMin,
+              LOOT_MAGNET,
+            );
         }
       }
       activeEntities.push(e);
