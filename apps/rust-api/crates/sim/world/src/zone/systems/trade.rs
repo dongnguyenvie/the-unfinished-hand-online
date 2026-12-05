@@ -109,7 +109,8 @@ pub mod trade_event {
     pub const ASKED: u32 = 0;
     /// The table of `actor` and `other` opened.
     pub const OPENED: u32 = 1;
-    /// The offer of `actor` changed (both sides unlocked).
+    /// The offer of `actor` changed (both sides unlocked). `a` is the low 16 bits of the gold
+    /// `actor` now puts on the table, `b` the high 16 bits (both exact in an `f32`).
     pub const OFFER: u32 = 2;
     pub const LOCKED: u32 = 3;
     pub const CONFIRMED: u32 = 4;
@@ -297,6 +298,20 @@ fn event(w: &mut ZoneWorld, a: usize, other: u16, value: u32, result: TradeResul
     );
 }
 
+/// The offer of `a` changed: both sides see its gold (`trade_event::OFFER`).
+fn offer_event(w: &mut ZoneWorld, a: usize) {
+    let (other, gold) = (w.trade.slots[a].partner, w.trade.slots[a].offer.gold);
+    w.events.push(
+        ZoneEvent::new(ZoneEventKind::Trade, a as u16, other)
+            .value(trade_event::OFFER)
+            .ab(
+                f32::from((gold & 0xffff) as u16),
+                f32::from((gold >> 16) as u16),
+            )
+            .flags(TradeResult::Ok as u8),
+    );
+}
+
 /// `Trade{op}` commands of `apply`, kept for the trade step.
 pub(crate) fn latch(w: &mut ZoneWorld, cmds: &[ZoneCommand]) {
     for c in cmds {
@@ -416,7 +431,7 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: TradeOp) -> TradeResult {
                 return TradeResult::TableFull;
             }
             unlock_both(w, a);
-            event(w, a, me.partner, trade_event::OFFER, TradeResult::Ok, 0);
+            offer_event(w, a);
             TradeResult::Ok
         }
         TradeOp::Withdraw { bag } => {
@@ -427,7 +442,7 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: TradeOp) -> TradeResult {
                 return TradeResult::NothingThere;
             }
             unlock_both(w, a);
-            event(w, a, me.partner, trade_event::OFFER, TradeResult::Ok, 0);
+            offer_event(w, a);
             TradeResult::Ok
         }
         TradeOp::Gold { amount } => {
@@ -439,7 +454,7 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: TradeOp) -> TradeResult {
             }
             w.trade.slots[a].offer.gold = amount;
             unlock_both(w, a);
-            event(w, a, me.partner, trade_event::OFFER, TradeResult::Ok, 0);
+            offer_event(w, a);
             TradeResult::Ok
         }
         TradeOp::Lock => {
@@ -449,7 +464,7 @@ fn run_op(w: &mut ZoneWorld, a: usize, op: TradeOp) -> TradeResult {
         }
         TradeOp::Unlock => {
             unlock_both(w, a);
-            event(w, a, me.partner, trade_event::OFFER, TradeResult::Ok, 0);
+            offer_event(w, a);
             TradeResult::Ok
         }
         TradeOp::Confirm => {

@@ -98,6 +98,7 @@ import { TALK_RANGE, type NpcSeen, type QuestUse, type Quests } from './quests';
 import { DuelGrounds } from './duel-grounds';
 import { Mending, STORY_ZONE, StoryProps } from './story-props';
 import { ZEV, type PlayerPick, type Social } from './social';
+import { TRADE_OPENED, ZEV_TRADE } from './trade';
 import { opRejectLine, ZEV_OP_RESULT } from './op-reject';
 import { learnedNeeds } from './skill-change';
 import { BranchFx } from './branch-fx';
@@ -119,24 +120,29 @@ import {
 } from './target-pick';
 import { stick, touchMode, touchSettings } from './touch-mode';
 import {
+  HUNT_AWAY_MS,
+  HUNT_BACK_NEAR,
   HUNT_CAST_GAP_S,
   HUNT_HOME,
   HUNT_LOOT_GIVE_UP_S,
   HUNT_LOOT_SAFE,
-  HUNT_MANA_AT,
   HUNT_PURSUE_S,
-  HUNT_RADIUS,
+  HUNT_RETURNS,
   HUNT_SELF_REACH,
   HUNT_THINK_S,
-  HUNT_TONIC_AT,
+  HUNT_WORN_LOW,
   HuntLoot,
   huntKeeps,
   huntOn,
   huntPick,
+  huntReturning,
   huntStats,
+  huntTimeUp,
   resetHuntStats,
 } from './auto-hunt';
 import { LOOT_MAGNET } from './drop-groups';
+import { huntAvoids, huntSettings, RANGE_U } from './hunt-settings';
+import { isMountItem } from './item-compare';
 import { lootSettings, minRarity } from './loot-filter';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
@@ -1249,6 +1255,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           value,
         );
         if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
+        // A monster the hunt leaves alone that strikes the hero first is fought back (hunt-settings.ts).
+        if (huntLive && other === ownId && (flags & EFLAG_FROM_MONSTER) !== 0 && huntAvoid[actor] === 1)
+          huntProvoked(actor);
         const ent = slots[other];
         if (ent) ent.flash = 1;
         // A skill's mark on each monster it strikes: a hit from an avatar itself, not damage over time.
@@ -1273,10 +1282,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (huntLive && flags === DROP_ITEM) huntStats.items.value++;
         if (value === lootGoing) lootGoing = 0;
       } else if (kind === ZEV_BAG_FULL && actor === ownId && huntLive && !huntLoot.bagFull) {
-        // Gear waits for room in the bag; gold, materials and tonics are still picked up.
-        huntLoot.bagFull = true;
-        if (value === lootGoing) lootGoing = 0;
-        showToast(t('hunt.bagFull'), t('hunt.bagFullSub'), 4);
+        if (huntSettings.peek().stopBagFull) {
+          stopHunt();
+          showToast(t('hunt.stopped.bagFull'), t('hunt.stopped.bagFullSub'), 5);
+        } else {
+          // Gear waits for room in the bag; gold, materials and tonics are still picked up.
+          huntLoot.bagFull = true;
+          if (value === lootGoing) lootGoing = 0;
+          showToast(t('hunt.bagFull'), t('hunt.bagFullSub'), 4);
+        }
       } else if (kind === ZEV_MISS) {
         if (value === MISS_WINDED && (flags & EFLAG_TO_MONSTER) !== 0) moves.winded(other, slots[other] ?? null);
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
@@ -1413,6 +1427,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         if (!emberFx.chain(actor, x, z, a, b, other)) impact.chain(actor, x, z, a, b);
       } else if (kind >= ZEV.pkMode && kind <= ZEV.vendetta) {
         social.onPvpEvent(kind, flags, actor, other, value);
+      } else if (kind === ZEV_TRADE) {
+        // A table opening ends the auto hunt: walking after a monster would close it again.
+        if (value === TRADE_OPENED && actor === ownId) stopHunt();
+        social.trade.onEvent(flags, actor, other, value, a, b);
       } else if (kind === ZEV_PET_SUMMONED) {
         if (!petSummonedFx(view.fx, view.world, content.PET_KEYS[value] ?? '', x, z)) {
           view.fx.spawn('ring', x, y - 0.8, z, { size: 1.4, life: 0.5, color: FX_COLORS.LEAFY, ground: true });
@@ -1766,6 +1784,23 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const huntCast = new Float64Array(SLOT_COUNT);
   /** The hero's own drops near the spot (auto-hunt.ts): seen by the entity loop, gone for between two monsters. */
   const huntLoot = new HuntLoot();
+  /** By wire slot, refreshed by the entity loop while the hunt runs: 1 for a monster the settings leave alone. */
+  const huntAvoid = new Uint8Array(N);
+  /** The last such monster the player was told about, so a fight says it once. */
+  let huntWarned = -1;
+
+  /** A monster the hunt leaves alone struck the hero: the hunt turns on it, and says so once. */
+  const huntProvoked = (s: number): void => {
+    if (targetSlot !== s) {
+      goalOn = false;
+      targetFoe(s, true);
+      huntPursue = scene.time + HUNT_PURSUE_S;
+    }
+    if (huntWarned !== s) {
+      huntWarned = s;
+      showToast(t('hunt.provoked'), t('hunt.provokedSub'), 4);
+    }
+  };
   /** The drop id the hunt walks to (0: none), when it gives up on it, and when it asks the server for gear again. */
   let lootGoing = 0;
   let lootUntil = 0;
@@ -1804,10 +1839,90 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     return true;
   };
 
+  /**
+   * After a death with `afterDeath: 'return'` (client.md §9.9): 1 while the hero lies dead, 2 while it walks back to
+   * the spot; 0 otherwise. `huntDeaths` counts the returns of this hunt.
+   */
+  let huntBack = 0;
+  let huntDeaths = 0;
+
   const stopHunt = (): void => {
     if (huntOn.peek()) huntOn.value = false;
     huntLive = false;
+    if (huntBack !== 0) {
+      // Stopped on the way back: the walk ends with it.
+      if (huntBack === 2) walk.stop();
+      huntBack = 0;
+      huntReturning.value = false;
+    }
   };
+
+  /** The hero fell on the hunt: it ends, or it waits to rise and walks back (`afterDeath`), at most `HUNT_RETURNS` times. */
+  const huntDied = (): void => {
+    if ((!huntLive && huntBack !== 2) || huntSettings.peek().afterDeath !== 'return') {
+      stopHunt();
+      return;
+    }
+    if (huntDeaths >= HUNT_RETURNS) {
+      stopHunt();
+      showToast(t('hunt.stopped.deaths'), t('hunt.stopped.deathsSub'), 6);
+      return;
+    }
+    huntDeaths++;
+    huntLive = false;
+    if (huntBack === 2) walk.stop();
+    huntBack = 1;
+    huntReturning.value = true;
+    goalOn = false;
+    showToast(t('hunt.back.wait'), t('hunt.back.waitSub', { n: huntDeaths, max: HUNT_RETURNS }), 4);
+  };
+
+  /** One frame of the way back: waits for the respawn, walks to the spot by path, and hunts on there. */
+  const huntReturnFrame = (): void => {
+    if (dead) {
+      // Fell again on the way back: another return, or the end.
+      if (huntBack === 2) huntDied();
+      return;
+    }
+    if (huntBack === 1) {
+      huntBack = 2;
+      walk.go(
+        { x: huntX, z: huntZ, reach: HUNT_HOME, label: t('hunt.back.label'), zone: -1, quest: -1, pin: false },
+        'walk',
+      );
+      return;
+    }
+    // Still on the way.
+    if (walk.state.peek() !== null) return;
+    huntBack = 0;
+    huntReturning.value = false;
+    if (Math.hypot(scene.player.x - huntX, scene.player.z - huntZ) > HUNT_BACK_NEAR) {
+      stopHunt();
+      showToast(t('hunt.stopped.lost'), '', 5);
+      return;
+    }
+    // The same spot, settings and counts: only the looks start again.
+    huntLive = true;
+    huntThink = 0;
+    huntPursue = 0;
+    huntCast.fill(0);
+    lootGoing = 0;
+    huntWarned = -1;
+    showToast(t('hunt.back.resumed'), '', 3);
+  };
+
+  /** When the tab was hidden while the hunt ran (`performance.now()`), or 0: nothing runs in a hidden tab. */
+  let huntHiddenAt = 0;
+  const onVisibility = (): void => {
+    if (document.hidden) {
+      huntHiddenAt = huntOn.peek() ? performance.now() : 0;
+      return;
+    }
+    if (huntHiddenAt > 0 && huntOn.peek() && performance.now() - huntHiddenAt >= HUNT_AWAY_MS)
+      showToast(t('hunt.paused'), t('hunt.pausedSub'), 5);
+    huntHiddenAt = 0;
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   /** Z: the hunt on where the hero stands, or off. */
   const toggleHunt = (): void => {
@@ -1819,7 +1934,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (dead || social.duelFoe() >= 0) return;
     walk.stop();
     huntOn.value = true;
-    showToast(t('hunt.on'), t('hunt.onSub'));
+    // Gear near breaking is named: a death on the hunt wears it further.
+    const worn = economy.worn.peek().some((w) => w !== null && !isMountItem(w) && w.durability <= HUNT_WORN_LOW);
+    showToast(t('hunt.on'), t(worn ? 'hunt.wornLow' : 'hunt.onSub'), worn ? 5 : 4);
   };
 
   /** One look of the hunt, at most every `HUNT_THINK_S`: a tonic, the target, then one skill. */
@@ -1838,24 +1955,37 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       huntCast.fill(0);
       huntLoot.reset();
       lootGoing = 0;
+      huntWarned = -1;
+      huntDeaths = 0;
       resetHuntStats(performance.now());
     }
     huntThink -= dt;
     if (huntThink > 0) return;
     huntThink = HUNT_THINK_S;
-    if (
-      hud.hp.peek() < hud.maxHp.peek() * HUNT_TONIC_AT &&
-      ((hud.count[6] as (typeof hud.count)[number]).peek() ?? 0) > 0 &&
-      (barReady[6] ?? 0) <= currentTick &&
-      now >= (huntCast[6] ?? 0)
-    ) {
+    const set = huntSettings.peek();
+    if (huntTimeUp(set.timer, huntStats.since.peek(), performance.now())) {
+      stopHunt();
+      showToast(t('hunt.stopped.timer'), t('hunt.stopped.timerSub'), 5);
+      return;
+    }
+    const radius = RANGE_U[set.range];
+    // No health at all is a death the HUD heard of first: not a reason to stop for tonics.
+    const low = hud.hp.peek() > 0 && hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
+    const tonics = (hud.count[6] as (typeof hud.count)[number]).peek() ?? 0;
+    if (low && tonics === 0 && set.stopNoTonic) {
+      // Low with nothing to drink: the player takes over before the next blow.
+      stopHunt();
+      showToast(t('hunt.stopped.noTonic'), t('hunt.stopped.noTonicSub'), 5);
+      return;
+    }
+    if (low && tonics > 0 && (barReady[6] ?? 0) <= currentTick && now >= (huntCast[6] ?? 0)) {
       huntCast[6] = now + 1;
       useSlot(6);
     }
     // A mana tonic, for a class whose pool is spent (one that fills from empty has no use for it).
     if (
       !hud.resFill.peek() &&
-      hud.mana.peek() < hud.maxMana.peek() * HUNT_MANA_AT &&
+      hud.mana.peek() < hud.maxMana.peek() * set.manaAt &&
       ((hud.count[7] as (typeof hud.count)[number]).peek() ?? 0) > 0 &&
       (barReady[7] ?? 0) <= currentTick &&
       now >= (huntCast[7] ?? 0)
@@ -1864,10 +1994,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       useSlot(7);
     }
     let s = targetSlot;
-    if (!huntKeeps(foes, s, huntX, huntZ, HUNT_RADIUS)) {
+    if (!huntKeeps(foes, s, huntX, huntZ, radius)) {
       // Between two monsters: the hero's own drops first.
-      if (huntLootStep(now, hx, hz)) return;
-      s = huntPick(foes, hx, hz, huntX, huntZ, HUNT_RADIUS);
+      if (set.loot && huntLootStep(now, hx, hz)) return;
+      s = huntPick(foes, hx, hz, huntX, huntZ, radius, huntAvoid);
       if (s < 0) {
         // Nothing near: back to the spot, where the next pack comes.
         if (!goalOn && Math.hypot(huntX - hx, huntZ - hz) > HUNT_HOME) walkTo(huntX, huntZ);
@@ -1891,6 +2021,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const last = touchMode.peek() ? Math.min(5, touchSettings.peek().skillButtons) : 5;
     for (let i = 1; i <= last; i++) {
       const sk = barSkills[i] ?? -1;
+      if ((set.skills & (1 << i)) === 0) continue;
       if (sk < 0 || (barReady[i] ?? 0) > currentTick || now < (huntCast[i] ?? 0)) continue;
       if ((hud.dry[i] as (typeof hud.dry)[number]).peek()) continue;
       const range = content.SKILL_RANGE[sk] ?? 0;
@@ -2508,6 +2639,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     dropLabels.begin(scene.time);
     huntLoot.begin();
     const lootMin = huntLive ? minRarity(lootSettings.peek().show) : 0;
+    const huntSet = huntSettings.peek();
+    const huntRadius = RANGE_U[huntSet.range];
+    const heroLevel = hud.level.peek();
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -2671,6 +2805,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         moves.frame(slot, e, dt, hpFrac);
         // A burrowed, disguised or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0 && (e.extra & DISGUISED) === 0) foes.add(slot, e.x, e.z);
+        // `huntOn`, not `huntLive`: the hunt's first look, later this frame, already needs the mark.
+        huntAvoid[slot] = huntOn.peek() && huntAvoids(huntSet, e.rank, level, heroLevel) ? 1 : 0;
       }
       if (slot === ownId) {
         ownEntity = e;
@@ -2757,7 +2893,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
             scene.player.z,
           );
           // The auto hunt picks up the hero's own drops only.
-          if (huntLive && (zflags & ZFLAG_PERSONAL) !== 0)
+          if (huntLive && huntSet.loot && (zflags & ZFLAG_PERSONAL) !== 0)
             huntLoot.see(
               slot,
               slotValues[slot] ?? 0,
@@ -2769,7 +2905,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
               scene.player.z,
               huntX,
               huntZ,
-              HUNT_RADIUS,
+              huntRadius,
               lootMin,
               LOOT_MAGNET,
             );
@@ -2919,9 +3055,12 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (huntOn.peek()) {
       // A click that walks up to a person or a quest object is the player's walk too.
       const errand = huntLive && goalOn && (goalTalk >= 0 || goalUse !== null);
-      if (dead || f !== 0 || r !== 0 || errand || (autoSteer && huntLive) || social.duelFoe() >= 0) stopHunt();
+      if (f !== 0 || r !== 0 || social.duelFoe() >= 0) stopHunt();
+      else if (huntBack !== 0) huntReturnFrame();
+      else if (dead) huntDied();
+      else if (errand || (autoSteer && huntLive)) stopHunt();
       else if (!watching && quests.talk.peek() === null) huntFrame(dt);
-    } else huntLive = false;
+    } else if (huntLive || huntBack !== 0) stopHunt();
     if (!dead && (f !== 0 || r !== 0)) {
       const cyaw = view.camera.yaw;
       const wx = -f * Math.sin(cyaw) + r * Math.cos(cyaw);
@@ -3254,6 +3393,16 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         npcs: entities().filter((e) => e.kind === 'npc'),
         drops: entities().filter((e) => e.kind === 'drop'),
         walk: walk.debugState(),
+        hunt: {
+          on: huntOn.peek(),
+          live: huntLive,
+          back: huntBack,
+          deaths: huntDeaths,
+          kills: huntStats.kills.peek(),
+          xp: huntStats.xp.peek(),
+          gold: huntStats.gold.peek(),
+          items: huntStats.items.peek(),
+        },
         openings: openings.marked(),
         loadedShot: hud.resLoaded.peek(),
         tethers: tethers.size,
@@ -3356,6 +3505,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      document.removeEventListener('visibilitychange', onVisibility);
       economy.dispose();
       endgame.dispose();
       quests.dispose();

@@ -65,6 +65,7 @@ import { EconomyBar, EconomyOverlays } from './economy-ui';
 import { Social } from './social';
 import { SocialApi } from './social-api';
 import { PartyFrame, SocialCentre, SocialLeft, SocialOverlays, SocialRight, TouchMenuRows } from './social-ui';
+import { TradeOverlays } from './trade-ui';
 import { Online, ONLINE_LIST } from './online';
 import { OnlineButton, OnlinePanel } from './online-ui';
 import { PersonCard } from './person-ui';
@@ -1143,7 +1144,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     <>
                       <SocialCentre s={s} />
                       {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoWalkBadge walk={walk} />}
-                      {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoHuntBadge />}
+                      {hud.screen.value === 'game' && link.value.kind !== 'trying' && (
+                        <AutoHuntBadge onSettings={() => (settingsOpen.value = true)} />
+                      )}
                       {/* Touch mode: the first-steps cue is a banner in the top slot with the others (§9.5). */}
                       {touch && log && <GuidePlate q={log} />}
                     </>
@@ -1205,6 +1208,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
         {s && o && <OnlinePanel s={s} o={o} walk={walk} content={content} />}
         {s && <PersonCard s={s} o={o} walk={walk} content={content} />}
         {eco && <EconomyOverlays e={eco} content={content} />}
+        {s && eco && <TradeOverlays s={s} e={eco} content={content} />}
         {hud.screen.value === 'game' && eco && panel === 'sage' && <SagePanel e={eco} c={content} />}
         {hud.screen.value === 'game' && eco && <SlotCard e={eco} c={content} />}
         {hud.screen.value === 'game' && eco && panel === 'companion' && (

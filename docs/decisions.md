@@ -1,5 +1,48 @@
 # Decisions
 
+## Direct trade UI (2026-12-06)
+
+Direct trade (P20) worked in the sim but the client had no way to start or see one. The player menu now has a Trade
+button, and the asked hero gets an Accept/Decline dialog (put away after 30 s; the server never expires an ask). The
+open table shows both sides, the gold field, the bag (a click offers or withdraws, bound items are dimmed) and Lock,
+Confirm and Cancel. The client could not see the partner's offer, so two things were added on the wire:
+
+- `OwnerGear` item slots 80..88 hold the own offer and 88..96 the partner's, read from both trade tables and the
+  current bags (`GEAR_SLOTS` 96; a compile-time check keeps it within the 128-bit touched mask).
+- The `Trade` event's `OFFER` step carries the sender's offered gold in `a` (low 16 bits) and `b` (high 16 bits).
+
+The events reach only the two sides (scope Pair), so nobody else sees the table. `pnpm e2e trade` drives it through the UI with two heroes.
+
+On the client, an ask nobody answers is withdrawn after 35 s; closing the table takes the panel away at once, and so
+does a "no trade is open" refusal (a table closed while the link was down tells nobody again); a table opening ends the
+auto hunt.
+
+## Auto hunt goes back after a death, and a timer (2026-12-06)
+
+The auto hunt can now walk back to its spot after a death and hunt on, and end by itself after 30 min, 1 or 2 hours
+(client.md §9.9). Both are off by default.
+
+- **Respawn stays the server's.** The server already raises the hero at the waystone after 3.2 s; the client only
+  waits for `AvatarRespawned` and auto-walks back by path. No new rule, no new message.
+- **At most three returns.** A spot that kills the hero again and again would wear gear down to nothing while the
+  player is away: the fourth death stops the hunt and says so.
+- **A hidden tab pauses, it does not stop.** A hidden page runs no frames (the engine's rule), so nothing is sent;
+  the hunt stays on and goes on when the tab is shown, with one line telling the player it was paused. The timer
+  counts wall time from the start, hidden time included: it is a limit on the session, not on fighting.
+
+## Auto hunt settings (2026-12-06)
+
+The auto hunt's radius, tonic shares and skills were fixed. They are now settings (client.md §9.9), per device like
+the loot filter: range, health and mana tonic shares, which skills, pickup on or off, which monsters to leave alone
+(bosses by default, and monsters more than 5 levels above), and whether to stop with no tonics left or a full bag.
+
+- **Left alone is not ignored.** A monster the settings leave alone that strikes first is fought back: walking on
+  while a boss hits the hero would kill it. The player is told once.
+- **Stop with no tonics, on by default.** Low health with nothing to drink is the one moment the hunt would most
+  likely end in a death, which costs durability; handing control back is safer than going on.
+- **Durability is only named.** Gear wears on death alone, and a death already ends the hunt, so it is not checked
+  while hunting: the hunt names gear at 20 or less when it starts.
+
 ## Auto hunt picks up the hero's drops (2026-12-06)
 
 The auto hunt (client.md §9.9) left every drop on the ground, ran dry of mana and showed nothing of what it did. It now
@@ -5188,7 +5231,7 @@ are); member password sign-in is new code.
 - **More voices:** the interface bus holds 16 instead of 8 (market, mail, trade and dialogue share it with clicks), the
   long-reverb `chime` bus 32 instead of 16. The e2e run caught both: a sale silenced the mail claim after it, and quest
   and cutscene chimes silenced a level up fanfare.
-- **Left:** direct trade has sounds but no client UI to start one.
+- **Left:** direct trade has sounds but no client UI to start one (done: see "Direct trade UI", 2026-12-06).
 
 ## Arena shooter removed: the MMO is the only game, at `/play/`
 

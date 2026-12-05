@@ -2019,12 +2019,12 @@ dropped network by itself; no admin action. Files: `features/mmo/version-watch.t
 
 The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "Auto hunt"). Files:
 `features/mmo/auto-hunt.ts` (state, constants, picks), the loop in `mmo-zone.ts` (`huntFrame`), the badge in `walk-ui.tsx`
-(`AutoHuntBadge`) and the touch menu row in `touch-ui.tsx`.
+(`AutoHuntBadge`), the touch menu row in `touch-ui.tsx`, and the settings (`hunt-settings.ts`, rows in
+`hunt-settings-panel.tsx`, opened from Settings or the badge's Settings button).
 
 - **On and off.** Z, or the touch menu's "Auto hunt" row, turns it on where the hero stands (the spot); Z again, the
   badge's Stop, moving by keys or the stick, a click on the ground, a walk up to a person or a quest object, a blow at
-  a player, an auto-walk, death, a duel and a zone change turn
-  it off. Not while dead or in a duel. A cutscene or an open dialogue holds it.
+  a player, an auto-walk, death (unless set to go back), a duel, a trade table opening, the timer and a zone change turn it off. Not while dead or in a duel. A cutscene or an open dialogue holds it.
 - **Each look** (every `HUNT_THINK_S`, 0.2 s; nothing allocates): below `HUNT_TONIC_AT` (35 %) of health it drinks a
   tonic when it has one ready. A target is kept while it is a live monster in view within `HUNT_RADIUS` (18 u) of the
   spot plus 3 u; otherwise the nearest such monster to the hero is targeted with pursue, as a click on it does (the
@@ -2032,7 +2032,24 @@ The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "A
   pursuit on a step. Then one of slots 2–6 is cast: ready, payable (not `hud.dry`), and the target within the skill's
   range (`HUNT_SELF_REACH`, 4 u, for a skill without one); a slot it cast waits `HUNT_CAST_GAP_S` (0.6 s). On touch only
   the slots with a button. With no monster near, the hero walks back to the spot once farther than `HUNT_HOME` (4 u).
-- **Mana tonic.** Below `HUNT_MANA_AT` (25 %) of the pool it drinks a mana tonic (slot 7) when it has one ready; a
+- **Settings** (per device, `mmo.hunt.v1`, never sent; defaults in brackets): the range, `RANGE_U` near 10, mid 18 or
+  far 26 u [mid]; the health tonic below 25, 35, 50 or 70 % or never [35 %]; the mana tonic below 15, 25 or 40 % or
+  never [25 %]; which of slots 2–6 it casts [all]; picking up drops [on]; the monsters it leaves alone, none, bosses,
+  or elites and bosses [bosses], and those more than 3, 5 or 10 levels above the hero [5]; stop when health is low
+  with no health tonic left [on]; stop when the bag is full [off]; after a death, stop or go back [stop]; stop after
+  30 min, 1 h or 2 h or never [never]. The thresholds and radius below are the defaults.
+- **After a death** with go back: the hunt waits for the server's respawn at the waystone (`AvatarRespawned`), then
+  auto-walks (§9.6, by path) to the spot and hunts on there with the same spot, settings and counts; the badge reads
+  "walking back" meanwhile (`huntReturning`). At most `HUNT_RETURNS` (3) returns in one hunt: the next death stops it.
+  A walk that ends farther than `HUNT_BACK_NEAR` (5 u) from the spot found no way and stops it; keys, the badge's Stop
+  or the walk's cancel do too.
+- **Hidden tab.** A hidden page runs no frames, so the hunt does nothing there; back after `HUNT_AWAY_MS` (3 s) or
+  more with the hunt on, the player is told it was paused while away.
+- **Left alone** (`huntAvoids`, refreshed by the entity loop into `huntAvoid` by wire slot): never picked. One that
+  strikes the hero is fought back at once, and the player is told once.
+- **Stops by itself** when health is under the tonic share with no health tonic left (`stopNoTonic`), and on a full
+  bag when `stopBagFull` is on, and when the timer set (`huntTimeUp`, from the hunt's start) runs out. Worn gear at or under `HUNT_WORN_LOW` (20) durability is named when it starts.
+- **Mana tonic.** Below 25 % of the pool it drinks a mana tonic (slot 7) when it has one ready; a
   class whose resource fills from empty (`hud.resFill`) drinks none.
 - **Loot.** When the target is gone and no monster stands within `HUNT_LOOT_SAFE` (5 u) of the hero, it goes for the
   nearest of the hero's own drops (`PERSONAL`; never a public one) within the radius of the spot plus 3 u

@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../../shared/i18n';
 import type { AutoWalk } from './auto-walk';
-import { huntOn, huntStats, xpPerHour } from './auto-hunt';
+import { huntOn, huntReturning, huntStats, xpPerHour } from './auto-hunt';
+import { huntSettingsAsked } from './hunt-settings-panel';
 
 /** Top centre while the hero is walked or guided; its button ends it. */
 export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
@@ -55,15 +56,15 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
 
 /** Top centre while the auto hunt is on (auto-hunt.ts); its button, or Z, ends it. Under its name, what the hunt has
  *  brought in so far: kills, experience an hour, gold and items. */
-export function AutoHuntBadge() {
+export function AutoHuntBadge({ onSettings }: { onSettings(): void }) {
   if (!huntOn.value) return null;
-  return <HuntBadge />;
+  return <HuntBadge onSettings={onSettings} />;
 }
 
 /** How often (ms) the badge works the hourly rate out again. */
 const RATE_MS = 5000;
 
-function HuntBadge() {
+function HuntBadge({ onSettings }: { onSettings(): void }) {
   // The hourly rate moves with the clock as well as with the counts.
   const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
@@ -75,8 +76,9 @@ function HuntBadge() {
   const gold = huntStats.gold.value;
   const items = huntStats.items.value;
   const rate = xpPerHour(xp, now - huntStats.since.value);
-  const line =
-    kills + gold + items === 0
+  const line = huntReturning.value
+    ? t('hunt.back.badge')
+    : kills + gold + items === 0
       ? t('hunt.badgeSub')
       : rate > 0
         ? t('hunt.statsRate', { kills, rate, gold, items })
@@ -88,6 +90,18 @@ function HuntBadge() {
         <span>{t('hunt.badge')}</span>
         <small data-testid="auto-hunt-stats">{line}</small>
       </span>
+      <button
+        type="button"
+        class="btn mmo-walk-cancel"
+        data-act="hunt-settings"
+        title={t('hunt.set.title')}
+        onClick={() => {
+          huntSettingsAsked.value = true;
+          onSettings();
+        }}
+      >
+        {t('hunt.settings')}
+      </button>
       <button type="button" class="btn mmo-walk-cancel" data-act="hunt-stop" onClick={() => (huntOn.value = false)}>
         {t('hunt.stop')}
       </button>

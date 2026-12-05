@@ -13,6 +13,7 @@ mod reports;
 mod sanctions;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rb_infra_ratelimit::Limiter;
 use rb_kernel_core::{AppError, Clock};
@@ -51,6 +52,8 @@ pub struct UseCases {
     pub(crate) history: Option<Arc<dyn ChatHistoryReader>>,
     /// The request limiter of friend requests; without one they are not limited (§11.8).
     pub(crate) limiter: Option<Arc<dyn Limiter>>,
+    /// Count of failed `SocialBus` publishes in this process.
+    pub(crate) bus_publish_failures: AtomicU64,
 }
 
 impl GuardState for UseCases {
@@ -87,6 +90,33 @@ impl UseCases {
             audit: None,
             history: None,
             limiter: None,
+            bus_publish_failures: AtomicU64::new(0),
+        }
+    }
+
+    /// Number of `SocialBus` publishes that failed in this process.
+    pub fn bus_publish_failures(&self) -> u64 {
+        self.bus_publish_failures.load(Ordering::Relaxed)
+    }
+
+    /// Logs and counts a failed `SocialBus` publish without failing the already-committed write.
+    pub(crate) fn publish_or_warn(
+        &self,
+        event: &'static str,
+        entity_id: &str,
+        target_id: Option<&str>,
+        result: Result<(), AppError>,
+    ) {
+        if let Err(err) = result {
+            self.bus_publish_failures.fetch_add(1, Ordering::Relaxed);
+            tracing::warn!(
+                event,
+                entity_id,
+                target_id,
+                error = %err,
+                metric = "social_bus_publish_failed_total",
+                "social: bus publish failed",
+            );
         }
     }
 

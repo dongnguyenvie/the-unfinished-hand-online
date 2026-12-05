@@ -45,8 +45,9 @@ pub use gear::{
     BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_CODEX_WORDS, GEAR_COUNTS_PER_MSG,
     GEAR_ITEMS_PER_MSG, GEAR_MAX, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress,
     GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK,
-    SLOT_COMPANION, SLOT_EQUIP, SLOT_SHOP, SavedLoadout, counts_of, gear_sections, item_at,
-    item_block, item_flags, meditation_flags, own_slot,
+    SLOT_COMPANION, SLOT_EQUIP, SLOT_SHOP, SLOT_TRADE_MINE, SLOT_TRADE_THEIRS, SavedLoadout,
+    TRADE_SLOTS, counts_of, gear_sections, item_at, item_block, item_flags, meditation_flags,
+    own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use interp::RenderClock;
