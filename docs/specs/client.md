@@ -2032,6 +2032,17 @@ The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "A
   pursuit on a step. Then one of slots 2–6 is cast: ready, payable (not `hud.dry`), and the target within the skill's
   range (`HUNT_SELF_REACH`, 4 u, for a skill without one); a slot it cast waits `HUNT_CAST_GAP_S` (0.6 s). On touch only
   the slots with a button. With no monster near, the hero walks back to the spot once farther than `HUNT_HOME` (4 u).
+- **Mana tonic.** Below `HUNT_MANA_AT` (25 %) of the pool it drinks a mana tonic (slot 7) when it has one ready; a
+  class whose resource fills from empty (`hud.resFill`) drinks none.
+- **Loot.** When the target is gone and no monster stands within `HUNT_LOOT_SAFE` (5 u) of the hero, it goes for the
+  nearest of the hero's own drops (`PERSONAL`; never a public one) within the radius of the spot plus 3 u
+  (`HuntLoot`, filled by the entity loop): gold, materials and tonics out of the server's magnet (4 u) by walking into
+  it, gear the loot filter labels (`loot-filter.ts` `minRarity`) by walking to it and sending `pickUp` once a second
+  until it is taken. A drop not taken within `HUNT_LOOT_GIVE_UP_S` (8 s) is left for the rest of the hunt. A
+  `BagFull` event tells the player once and leaves gear on the ground until the hunt starts again.
+- **The badge counts** the hunt's kills (`MonsterDied` with the hero as killer), experience (`Xp`), gold and items
+  (`Pickup`), from the zone's events (`huntStats`), and the experience an hour once half a minute has gone by. A new
+  hunt counts from nothing.
 - **Never a player**: it picks monsters only, in PK too, and its casts skip the skill key's own pick (which takes a
   hostile player first). It sends the player's own actions, which the server checks
   as any other.
