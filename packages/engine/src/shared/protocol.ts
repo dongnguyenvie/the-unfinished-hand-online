@@ -32,6 +32,9 @@ export type ZoneAction =
   /** PK step (§15): 0 mode (`a` the mode), 1 duel invite, 2 accept, 3 decline, 4 vendetta
    *  (`a` the other avatar's wire id). */
   | { kind: 'pvp'; op: number; a: number }
+  /** Direct trade step (P20), `ZoneSim::zone_trade`: 0 open (`value` the other avatar's wire id), 1 offer and
+   *  2 withdraw (`value` a bag slot), 3 gold (`value` the amount), 4 lock, 5 unlock, 6 confirm, 7 cancel. */
+  | { kind: 'trade'; op: number; value: number }
   /** A chat line (§11.1). `channel` is the `ChatChannel` number; `target` is the whisper
    *  target's character id. `loc` shares the hero's position in whole metres (issue 305): the
    *  node writes the location token, and `text` may then be empty. */

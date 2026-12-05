@@ -82,8 +82,8 @@ export const ZONE_JOURNAL_WORDS =
  *  << 8 | node` (0xFFFFFFFF: closed), the allowed choices (a bit each). */
 export const ZONE_DIALOGUE_WORDS = 4;
 /** `zone_gear_items_ptr`: `GEAR_SLOTS` item blocks of `GEAR_ITEM_BYTES` (slots: bag 0..33, worn
- *  33..43, buy-back 43..55, open stock 64..80). */
-export const GEAR_SLOTS = 80;
+ *  33..43, buy-back 43..55, open stock 64..80, own trade offer 80..88, the trade partner's 88..96). */
+export const GEAR_SLOTS = 96;
 export const GEAR_ITEM_BYTES = 96;
 export const GEAR_COUNTS = 128;
 export const GEAR_RANKS = 128;

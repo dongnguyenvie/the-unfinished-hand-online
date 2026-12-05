@@ -1,46 +1,32 @@
-//! `ZoneRoom`: lifecycle, join/leave, `step`, saves (§6.2, §4.4) and the zone wire protocol
-//! (§9, §10; per-slot wire state in [`super::net`]). Alloc-free after `new`.
+//! `ZoneRoom`: lifecycle, `step` (§6.2, §4.4) and the zone wire protocol (§9, §10; per-slot
+//! wire state in [`super::net`]). Join/leave, save flush and publish live in [`super::join`],
+//! [`super::save`] and [`super::publish`]. Alloc-free after `new`.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use rb_sim_content::ContentDb;
 use rb_sim_netcode::zone::{
-    ActionCode, ActionOp, BOOK_EVERY_S, BOOK_MAX, Book, ENTITY_INFO_MAX, GEAR_MAX, JOURNAL_MAX,
-    Journal, NPC_BASE, OWNER_STATE_MAX, OwnerState, TerrainKey, ZONE_DELTA_MAX, ZONE_EVENTS_MAX,
-    ZONE_PROTO_VERSION, ZoneEncoder, ZoneFrame, ZoneSyncConfig, ZoneTransfer, ZoneWelcome,
-    action_command, avatar_wire, encode_book, zone_input,
+    ActionCode, ActionOp, NPC_BASE, TerrainKey, ZONE_DELTA_MAX, ZoneEncoder, ZoneFrame,
+    ZoneSyncConfig, action_command, zone_input,
 };
-use rb_sim_netcode::{
-    CHAT_MAX, Chat, ChatChannel, DeltaHeader, Inbound, KickReason, MatchId, MsgTag, NO_OWN_ID,
-    SessionId, TickTimeline, encode_control, sanitize,
-};
-use rb_sim_world::zone::systems::arena::ArenaPhase;
+use rb_sim_netcode::{CHAT_MAX, Inbound, KickReason, MatchId, TickTimeline, sanitize};
 use rb_sim_world::zone::systems::news::NewsKind;
 use rb_sim_world::zone::systems::pvp::vendetta_code;
 use rb_sim_world::zone::systems::quests::WarReport;
 use rb_sim_world::zone::systems::rift;
 use rb_sim_world::zone::systems::trade::TradeCommit;
-use rb_sim_world::zone::systems::zones::{entry_point, walkable_near};
-use rb_sim_world::zone::{
-    ZoneCommand, ZoneCommandKind, ZoneEntry, ZoneError, ZoneEventKind, ZoneWorld,
-};
+use rb_sim_world::zone::{ZoneCommand, ZoneCommandKind, ZoneError, ZoneEventKind, ZoneWorld};
 
 use crate::arena::FrameArena;
 use crate::config::ModeSpec;
 use crate::player::{Link, SessionParts};
-use crate::room::Sent;
-use crate::room::{Fifo, PublishReport, StepReport};
+use crate::room::{Fifo, StepReport};
 use crate::zone::config::{ARENA_PLAYERS, ArenaRoster, ZoneRoomConfig, ZoneStateRecord};
 use crate::zone::guard::{Guard, REJECT_REASONS, Reject, RejectCounts};
-use crate::zone::net::{
-    ACTIONS_PER_TICK, EARLY_MAX, EVADE_EARLY_MAX, KICK_AFTER_DROP_TICKS, SLOT_BYTES, SlotNet,
-    or_empty, send,
-};
+use crate::zone::net::{ACTIONS_PER_TICK, EARLY_MAX, EVADE_EARLY_MAX, SLOT_BYTES, SlotNet};
 use crate::zone::record::{
     ArenaOutcome, AvatarRecord, EntryPoint, LocalChat, NewsNotice, PK_KILLS_KEPT, PkKillRow,
-    Retired, SatchelSpot, SaveReason, SaveTicket, SocialCtl, TradeTicket, TransferCtl,
-    TransferTicket, TransferTo, ZoneEffect, ZoneJoin, ZoneJoinError,
+    Retired, SaveReason, TransferTicket, TransferTo, ZoneEffect,
 };
 use crate::zone::rift_roll::RiftRoll;
 
@@ -49,9 +35,9 @@ const DRAIN_MAX: usize = 64;
 /// Actions (`ZoneRoom::act`) queued between two steps; more are refused.
 const ACTIONS_MAX: usize = 256;
 /// Effects kept until the shard forwards them: a drain of a full channel queues two per avatar.
-const EFFECTS: usize = 512;
+pub(super) const EFFECTS: usize = 512;
 /// What closing queues: a war score, a rift result, the zone state and `Closed`.
-const CLOSE_EFFECTS: usize = 4;
+pub(super) const CLOSE_EFFECTS: usize = 4;
 /// Seconds between two score reports of a running war.
 pub const WAR_REPORT_S: u32 = 10;
 /// Ticks between two [`ZoneEffect::Seen`] of one avatar (the online list, mmo.md §11.6): the slots take turns,
@@ -64,7 +50,7 @@ const ARENA_LINGER_S: u32 = 5;
 /// `Kick` frames outside a publish.
 const KICK_BYTES: usize = 1024;
 /// Local chat lines (say, yell) waiting for the next publish; more are dropped.
-const CHATS: usize = 64;
+pub(super) const CHATS: usize = 64;
 /// Say reaches this far (mmo.md §11.1), in world units.
 pub const SAY_RANGE: f32 = 30.0;
 /// A transferring session waits this long for its token (`TransferCtl`), then is kicked and
@@ -80,7 +66,7 @@ pub enum ZoneStatus {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SlotState {
+pub(super) enum SlotState {
     Free,
     /// In the world.
     Live,
@@ -95,42 +81,42 @@ enum SlotState {
 }
 
 /// A slot's record as the last completed step that had a save of it queued left it.
-struct Committed {
-    record: Box<AvatarRecord>,
+pub(super) struct Committed {
+    pub(super) record: Box<AvatarRecord>,
     /// The slot's save seq the record covers; `None`: nothing of the slot's present lease.
-    seq: Option<u64>,
+    pub(super) seq: Option<u64>,
     /// Scratch of [`ZoneRoom::commit`]: a save of the slot is queued.
-    queued: bool,
+    pub(super) queued: bool,
     /// The seq of the lease's last written save that carried rows sent only once; 0 = none.
-    /// See [`order_saves`].
-    once_seq: u64,
+    /// See [`super::save::order_saves`].
+    pub(super) once_seq: u64,
 }
 
-struct Slot {
-    state: SlotState,
-    record: Option<Box<AvatarRecord>>,
+pub(super) struct Slot {
+    pub(super) state: SlotState,
+    pub(super) record: Option<Box<AvatarRecord>>,
     /// The avatar slot in the `ZoneWorld`.
-    avatar: u16,
-    session: Option<SessionParts>,
-    link: Link,
-    seq: u64,
-    next_save: u32,
-    joined_tick: u32,
-    played_base: u64,
-    priority: bool,
+    pub(super) avatar: u16,
+    pub(super) session: Option<SessionParts>,
+    pub(super) link: Link,
+    pub(super) seq: u64,
+    pub(super) next_save: u32,
+    pub(super) joined_tick: u32,
+    pub(super) played_base: u64,
+    pub(super) priority: bool,
     /// The seq of the last trade save of this lease (`SaveTicket::requires_seq`).
-    trade_seq: u64,
+    pub(super) trade_seq: u64,
     /// A trade commit whose pair of saves is not queued yet (full effect queue): no other
     /// save of the slot goes out before it.
-    pending_trade: Option<TradeCommit>,
+    pub(super) pending_trade: Option<TradeCommit>,
     /// Kicked from the social bus: saved and out at the next step, no take-back.
-    kicked: bool,
+    pub(super) kicked: bool,
     /// A transfer the effect queue had no room for (retried every step).
-    pending_transfer: Option<TransferTicket>,
+    pub(super) pending_transfer: Option<TransferTicket>,
 }
 
 impl Slot {
-    fn free() -> Self {
+    pub(super) fn free() -> Self {
         Self {
             state: SlotState::Free,
             record: None,
@@ -149,19 +135,19 @@ impl Slot {
         }
     }
 
-    fn character(&self) -> Option<[u8; 16]> {
+    pub(super) fn character(&self) -> Option<[u8; 16]> {
         self.record.as_ref().map(|r| r.character_id)
     }
 }
 
 pub struct ZoneRoom {
-    instance_id: MatchId,
-    mode: &'static ModeSpec,
-    save_every: u32,
-    grace: u32,
+    pub(super) instance_id: MatchId,
+    pub(super) mode: &'static ModeSpec,
+    pub(super) save_every: u32,
+    pub(super) grace: u32,
     empty_close: u32,
     uid_block: u64,
-    state: ZoneStateRecord,
+    pub(super) state: ZoneStateRecord,
     state_seq: u64,
     world_state_ver: u32,
     /// The war report last sent: its version, the tick and the effect's seq.
@@ -170,63 +156,63 @@ pub struct ZoneRoom {
     war_seq: u32,
     /// An arena match's roster, the character of each roster slot that joined, and the tick
     /// the match ended.
-    roster: Option<ArenaRoster>,
-    played: [[u8; 16]; ARENA_PLAYERS],
+    pub(super) roster: Option<ArenaRoster>,
+    pub(super) played: [[u8; 16]; ARENA_PLAYERS],
     ended: Option<u32>,
     /// A rift instance's roll (§14.3).
-    rift: Option<RiftRoll>,
-    world: ZoneWorld,
+    pub(super) rift: Option<RiftRoll>,
+    pub(super) world: ZoneWorld,
     timeline: Arc<TickTimeline>,
-    slots: Vec<Slot>,
+    pub(super) slots: Vec<Slot>,
     /// World avatar slot → room slot.
-    by_avatar: Vec<u16>,
+    pub(super) by_avatar: Vec<u16>,
     cmds: Vec<ZoneCommand>,
     /// Actions for the next step (trade, inventory, vendor…), in arrival order.
-    actions: Vec<ZoneCommand>,
-    effects: Fifo<ZoneEffect, EFFECTS>,
+    pub(super) actions: Vec<ZoneCommand>,
+    pub(super) effects: Fifo<ZoneEffect, EFFECTS>,
     /// Per room slot: what a panic may still save ([`ZoneRoom::drain_committed`]).
-    committed: Vec<Committed>,
+    pub(super) committed: Vec<Committed>,
     /// The effects at the front of the queue that completed steps queued.
-    committed_effects: usize,
+    pub(super) committed_effects: usize,
     /// The tick of a step under way; it stays set when the step panics.
     stepping: Option<u32>,
     /// A bug to be found half way through a step, after the trade commits.
     #[cfg(test)]
     panic_mid_step: bool,
     #[cfg(feature = "fault-injection")]
-    fault: Option<crate::Fault>,
+    pub(super) fault: Option<crate::Fault>,
     retired: Vec<Option<Retired>>,
-    arena: FrameArena,
+    pub(super) arena: FrameArena,
     /// Per room slot: inputs, lead, what the client holds and is owed.
-    nets: Vec<SlotNet>,
+    pub(super) nets: Vec<SlotNet>,
     /// The quantized world of this tick, shared by every client's encode.
-    frame: ZoneFrame,
-    encoder: ZoneEncoder,
-    content_hash: u64,
-    terrain_key: TerrainKey,
-    status: ZoneStatus,
-    empty_since: Option<u32>,
-    unix_ms: u64,
+    pub(super) frame: ZoneFrame,
+    pub(super) encoder: ZoneEncoder,
+    pub(super) content_hash: u64,
+    pub(super) terrain_key: TerrainKey,
+    pub(super) status: ZoneStatus,
+    pub(super) empty_since: Option<u32>,
+    pub(super) unix_ms: u64,
     /// Debug kit: ops applied, and what the last one did.
     #[cfg(feature = "debug-tools")]
-    debug_applied: u64,
+    pub(super) debug_applied: u64,
     #[cfg(feature = "debug-tools")]
-    debug_last: Option<rb_sim_world::zone::systems::debug::DebugOutcome>,
+    pub(super) debug_last: Option<rb_sim_world::zone::systems::debug::DebugOutcome>,
     /// Debug kit: how far the game clock of this room is moved from the wall clock.
     #[cfg(feature = "debug-tools")]
-    clock_warp_ms: i64,
-    kicks: u8,
+    pub(super) clock_warp_ms: i64,
+    pub(super) kicks: u8,
     /// Say and yell lines for the next publish.
-    chats: Vec<LocalChat>,
+    pub(super) chats: Vec<LocalChat>,
     /// Chat lines dropped: queue full, unknown speaker or a full outbox.
-    chat_dropped: u64,
+    pub(super) chat_dropped: u64,
     /// Mails put into a mailbox from the social bus (P21).
-    mail_notices: u64,
+    pub(super) mail_notices: u64,
     /// The node drains (§7.4): avatars move to another channel, then the room closes.
-    draining: bool,
+    pub(super) draining: bool,
     /// Transfers sent to clients (`ZoneTransfer`) and failed (kicked).
-    transfers: u64,
-    transfers_failed: u64,
+    pub(super) transfers: u64,
+    pub(super) transfers_failed: u64,
     /// Rejected actions and inputs since the last [`ZoneRoom::take_rejects`] (§16.3).
     rejects: RejectCounts,
 }
@@ -420,212 +406,6 @@ impl ZoneRoom {
         true
     }
 
-    /// Puts the character in the world, or gives a reconnecting session of the same character
-    /// and epoch its avatar back (no reload). A newer lease replaces the avatar without a save
-    /// (the old lease's saves are fenced anyway, M7). Alloc-free; on an error the join comes back.
-    #[allow(clippy::result_large_err)]
-    pub fn join(&mut self, j: ZoneJoin) -> Result<(), (ZoneJoinError, ZoneJoin)> {
-        if self.status != ZoneStatus::Running || self.draining {
-            return Err((ZoneJoinError::Closed, j));
-        }
-        let t = self.tick();
-        let cid = j.character.character_id;
-        // An arena takes its rostered accounts only, and nobody twice once the fight is on
-        // (a fallen player cannot come back with a fresh lease).
-        let side = match &self.roster {
-            None => None,
-            Some(roster) => {
-                let Some(k) = roster.slot_of(j.character.user_id) else {
-                    return Err((ZoneJoinError::NotInMatch, j));
-                };
-                let started = matches!(
-                    self.world.arena_phase(),
-                    Some(ArenaPhase::Fight | ArenaPhase::Done)
-                );
-                let same_lease = self.slots.iter().any(|s| {
-                    s.state == SlotState::Live
-                        && s.character() == Some(cid)
-                        && s.record.as_ref().is_some_and(|r| r.epoch == j.epoch)
-                });
-                if started && !same_lease {
-                    return Err((ZoneJoinError::NotInMatch, j));
-                }
-                Some((k, (k % 2) as u8))
-            }
-        };
-        if let Some(i) = self.slots.iter().position(|s| s.character() == Some(cid)) {
-            let cur = self.slots[i].record.as_ref().map_or(0, |r| r.epoch);
-            if self.slots[i].state != SlotState::Live || j.epoch < cur || self.slots[i].kicked {
-                return Err((ZoneJoinError::Duplicate, j));
-            }
-            if j.epoch == cur {
-                self.take_back(i, j);
-                return Ok(());
-            }
-            self.drop_stale(i);
-        }
-        let Some(i) = self.slots.iter().position(|s| s.state == SlotState::Free) else {
-            return Err((ZoneJoinError::Full, j));
-        };
-        let rec = &j.character;
-        let terrain = self.world.terrain();
-        let (x, z) = match j.entry {
-            // A saved point inside a prop or off the map (a GM `gm/zone`) lands on the nearest free ground.
-            EntryPoint::Saved => walkable_near(terrain, rec.x, rec.z),
-            EntryPoint::At { x, z } => walkable_near(terrain, x, z),
-            EntryPoint::Waystone => entry_point(terrain, ZoneEntry::Waystone, rec.journey.attuned),
-            EntryPoint::Door { site } => entry_point(terrain, ZoneEntry::Door { site }, 0),
-            EntryPoint::Start => entry_point(terrain, ZoneEntry::Start, 0),
-        };
-        let Some(avatar) = self.world.join_avatar(&rec.sheet, x, z) else {
-            return Err((ZoneJoinError::Full, j));
-        };
-        self.world.set_transit(avatar, rec.ways);
-        self.world
-            .restore_avatar(avatar, rec.xp, rec.hp, rec.resource);
-        self.world.set_progression(avatar, &rec.progress);
-        self.world.set_party(avatar, rec.party);
-        self.world.set_potions(avatar, rec.potions, rec.potion_tier);
-        self.world.set_goods(avatar, &rec.goods);
-        self.world.set_journey(avatar, &rec.journey);
-        self.world.set_craft_progress(avatar, &rec.craft);
-        self.world.set_quests(avatar, &rec.quests);
-        self.world.set_market_open(avatar, rec.market_open);
-        self.world.set_mailbox(avatar, &rec.mailbox);
-        self.world.set_pvp(avatar, &rec.pk.restore);
-        self.world.set_pets(avatar, &rec.pets);
-        self.world.set_companion(avatar, &rec.companion);
-        self.world.set_book(avatar, &rec.book);
-        if let Some(sp) = rec.satchel {
-            self.world.restore_satchel(avatar, sp.x, sp.z, sp.n);
-        }
-        if let Some((k, team)) = side {
-            self.world.set_arena_team(avatar, team);
-            self.played[k] = cid;
-        }
-        let ZoneJoin {
-            session,
-            character,
-            epoch,
-            input,
-            outbox,
-            ..
-        } = j;
-        let user_id = character.user_id;
-        let s = &mut self.slots[i];
-        s.state = SlotState::Live;
-        s.played_base = character.played_s;
-        s.record = Some(character);
-        s.avatar = avatar;
-        s.session = Some(SessionParts {
-            session,
-            input,
-            outbox,
-        });
-        s.link = Link::Connected;
-        s.seq = 0;
-        s.joined_tick = t;
-        // Stagger the periodic saves by slot so a full channel does not save at one tick.
-        s.next_save = t
-            .wrapping_add(self.save_every)
-            .wrapping_add((i as u32 * 7) % self.save_every);
-        s.priority = false;
-        s.trade_seq = 0;
-        s.pending_trade = None;
-        s.kicked = false;
-        s.pending_transfer = None;
-        if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
-            *b = i as u16;
-        }
-        if let Some(roll) = self.rift.as_mut()
-            && let Some(rec) = self.slots[i].record.as_deref()
-        {
-            roll.joined(cid, rec.sheet.class_id);
-        }
-        // A new avatar in the world slot: clients drop what they held of the last one.
-        self.frame.bump_avatar(avatar);
-        if let Some(rec) = self.slots[i].record.as_deref() {
-            self.frame.set_avatar_ident(avatar, rec.name(), rec.look);
-        }
-        self.committed[i].seq = None;
-        self.committed[i].once_seq = 0;
-        self.nets[i].restart();
-        self.nets[i].guard = Guard::NEW;
-        self.empty_since = None;
-        self.effects.push(ZoneEffect::Entered {
-            character_id: cid,
-            user_id,
-            epoch,
-        });
-        Ok(())
-    }
-
-    /// Same character and epoch: the new session takes the avatar; the old one is kicked.
-    fn take_back(&mut self, i: usize, j: ZoneJoin) {
-        let ZoneJoin {
-            session,
-            character,
-            input,
-            outbox,
-            ..
-        } = j;
-        if let Some(mut old) = self.slots[i].session.take() {
-            self.kick(&mut old, KickReason::Replaced);
-            self.retire(Retired::Session(old));
-        }
-        self.retire(Retired::Record(character));
-        let s = &mut self.slots[i];
-        s.session = Some(SessionParts {
-            session,
-            input,
-            outbox,
-        });
-        s.link = Link::Connected;
-        self.nets[i].restart();
-    }
-
-    /// A newer lease of the same character: the avatar leaves without a save.
-    fn drop_stale(&mut self, i: usize) {
-        let avatar = self.slots[i].avatar;
-        self.world.leave(avatar);
-        // Actions queued for this avatar must not reach the next one in its slot.
-        self.actions.retain(|c| c.avatar != avatar);
-        if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
-            *b = u16::MAX;
-        }
-        if let Some(mut old) = self.slots[i].session.take() {
-            self.kick(&mut old, KickReason::Replaced);
-            self.retire(Retired::Session(old));
-        }
-        if let Some(rec) = self.slots[i].record.take() {
-            let (character_id, epoch) = (rec.character_id, rec.epoch);
-            self.retire(Retired::Record(rec));
-            self.effects.push(ZoneEffect::Left {
-                character_id,
-                epoch,
-            });
-        }
-        self.slots[i] = Slot::free();
-    }
-
-    /// The session is gone: the avatar stands still for the reconnect grace (a stale id is
-    /// ignored).
-    pub fn leave(&mut self, session: SessionId) {
-        let t = self.tick();
-        if let Some(i) = self
-            .slots
-            .iter()
-            .position(|s| s.session.as_ref().is_some_and(|p| p.session == session))
-        {
-            self.disconnect(i, t);
-        }
-        #[cfg(feature = "fault-injection")]
-        assert!(
-            self.fault != Some(crate::Fault::Leave),
-            "injected panic in a leave"
-        );
-    }
-
     /// A shard takes the room, under its `catch_unwind`.
     pub fn adopt(&mut self) {
         #[cfg(feature = "fault-injection")]
@@ -639,115 +419,6 @@ impl ZoneRoom {
     #[cfg(feature = "fault-injection")]
     pub fn arm_fault(&mut self, at: crate::Fault) {
         self.fault = Some(at);
-    }
-
-    fn disconnect(&mut self, i: usize, t: u32) {
-        if let Some(parts) = self.slots[i].session.take() {
-            self.retire(Retired::Session(parts));
-        }
-        let s = &mut self.slots[i];
-        if s.state == SlotState::Live {
-            s.link = Link::Disconnected { since: t };
-            let avatar = s.avatar;
-            self.world.unattended(avatar);
-        }
-    }
-
-    /// A message of the node's social bus (P14). Alloc-free.
-    pub fn social(&mut self, msg: &SocialCtl) {
-        match *msg {
-            SocialCtl::Party {
-                character_id,
-                party,
-            } => {
-                // In an arena the side is the party.
-                if self.roster.is_some() {
-                    return;
-                }
-                if let Some(s) = self
-                    .slots
-                    .iter_mut()
-                    .find(|s| s.state == SlotState::Live && s.character() == Some(character_id))
-                {
-                    self.world.set_party(s.avatar, party);
-                    if let Some(r) = s.record.as_mut() {
-                        r.party = party;
-                    }
-                }
-            }
-            SocialCtl::Kick {
-                character_id,
-                max_epoch,
-                reason,
-            } => self.kick_character(character_id, max_epoch, reason),
-            SocialCtl::Chat(c) => {
-                if matches!(c.channel, ChatChannel::Say | ChatChannel::Yell)
-                    && self.chats.len() < CHATS
-                {
-                    self.chats.push(c);
-                } else {
-                    self.chat_dropped += 1;
-                }
-            }
-            SocialCtl::Territory { owner } => {
-                self.world.set_territory_owner(owner);
-                self.state.owner_house = owner;
-            }
-            SocialCtl::Teleport { character_id, x, z } => {
-                if let Some(avatar) = self.avatar_of(character_id) {
-                    self.world.gm_teleport(avatar, x, z);
-                }
-            }
-            #[cfg(feature = "debug-tools")]
-            SocialCtl::Debug { character_id, op } => {
-                if let rb_sim_world::zone::systems::debug::DebugOp::Warp { ms } = op {
-                    self.clock_warp_ms = self.clock_warp_ms.saturating_add(ms);
-                    self.debug_applied += 1;
-                } else if let Some(avatar) = self.avatar_of(character_id) {
-                    let out = self.world.debug_apply(avatar, &op);
-                    self.debug_last = Some(out);
-                    self.debug_applied += 1;
-                }
-            }
-            SocialCtl::Mail {
-                character_id,
-                ref mail,
-            } => {
-                if let Some(avatar) = self.avatar_of(character_id)
-                    && self.world.deliver_mail(avatar, mail)
-                {
-                    self.mail_notices += 1;
-                }
-            }
-        }
-    }
-
-    /// Kicks every live lease of `character` up to `max_epoch`: the session gets `Kick`, the
-    /// avatar stands still and the next step saves it (`Leave`, with the handoff) and takes it
-    /// out, as at the end of the reconnect grace. Its pending trade is saved first.
-    fn kick_character(&mut self, character: [u8; 16], max_epoch: u64, reason: KickReason) {
-        let t = self.tick();
-        for i in 0..self.slots.len() {
-            let s = &self.slots[i];
-            if s.state != SlotState::Live
-                || s.character() != Some(character)
-                || s.record.as_ref().is_none_or(|r| r.epoch > max_epoch)
-            {
-                continue;
-            }
-            if let Some(mut parts) = self.slots[i].session.take() {
-                self.kick(&mut parts, reason);
-                self.retire(Retired::Session(parts));
-            }
-            let grace = self.grace;
-            let s = &mut self.slots[i];
-            s.kicked = true;
-            s.link = Link::Disconnected {
-                since: t.wrapping_sub(grace),
-            };
-            let avatar = s.avatar;
-            self.world.unattended(avatar);
-        }
     }
 
     /// Chat lines dropped so far (queue full, speaker gone, outbox full).
@@ -788,41 +459,6 @@ impl ZoneRoom {
     /// The tick a panic of this room belongs to: that of the step under way, else the last one.
     pub fn failed_tick(&self) -> u32 {
         self.stepping.unwrap_or_else(|| self.tick())
-    }
-
-    /// The step is complete: what it queued is owed whatever happens next. Every slot with a
-    /// save queued keeps its record as it is now, which a later panic cannot touch.
-    fn commit(&mut self) {
-        for k in 0..self.effects.len() {
-            if let ZoneEffect::Save(t) = self.effects.get(k)
-                && let Some(c) = self.committed.get_mut(usize::from(t.slot))
-            {
-                c.queued = true;
-            }
-        }
-        for i in 0..self.slots.len() {
-            // A slot whose trade pair is not queued yet keeps its record from before the trade.
-            if !core::mem::take(&mut self.committed[i].queued) || self.trading(i) {
-                continue;
-            }
-            self.snapshot(i);
-            let s = &self.slots[i];
-            if let Some(record) = s.record.as_deref() {
-                let c = &mut self.committed[i];
-                *c.record = *record;
-                c.seq = Some(s.seq);
-            }
-        }
-        self.committed_effects = self.effects.len();
-    }
-
-    /// A trade of slot `i`'s avatar, on either side, whose pair of saves is not queued yet.
-    fn trading(&self, i: usize) -> bool {
-        let avatar = self.slots[i].avatar;
-        self.slots.iter().any(|s| {
-            s.pending_trade
-                .is_some_and(|c| c.a.avatar == avatar || c.b.avatar == avatar)
-        })
     }
 
     fn run_step(&mut self, t: u32, unix_ms: u64) -> StepReport {
@@ -1211,7 +847,6 @@ impl ZoneRoom {
         });
     }
 
-    /// Queues a save of slot `i`. False when the effect queue is full (retried next tick).
     fn send_war(&mut self, war: WarReport, t: u32) {
         if self.effects.len() >= EFFECTS {
             return;
@@ -1297,164 +932,10 @@ impl ZoneRoom {
         self.close(KickReason::MatchEnded)
     }
 
-    fn push_save(&mut self, i: usize, reason: SaveReason) -> bool {
-        self.push_save_with(i, reason, None)
-    }
-
-    fn push_save_with(
-        &mut self,
-        i: usize,
-        reason: SaveReason,
-        transfer: Option<TransferTicket>,
-    ) -> bool {
-        // An arena fights with a copy of the character: nothing of it is ever saved.
-        if self.roster.is_some() {
-            return true;
-        }
-        if self.effects.len() >= EFFECTS {
-            return false;
-        }
-        let s = &mut self.slots[i];
-        let Some(rec) = s.record.as_ref() else {
-            return false;
-        };
-        s.seq += 1;
-        let ticket = SaveTicket {
-            slot: i as u16,
-            character_id: rec.character_id,
-            epoch: rec.epoch,
-            seq: s.seq,
-            reason,
-            requires_seq: s.trade_seq,
-            trade: None,
-            transfer,
-        };
-        self.effects.push(ZoneEffect::Save(ticket))
-    }
-
     /// The room slot of world avatar `avatar`, while it is live.
-    fn room_slot(&self, avatar: u16) -> Option<usize> {
+    pub(super) fn room_slot(&self, avatar: u16) -> Option<usize> {
         let i = usize::from(*self.by_avatar.get(usize::from(avatar))?);
         (self.slots.get(i)?.state == SlotState::Live).then_some(i)
-    }
-
-    /// Queues the two saves of slot `i`'s pending trade back to back (the side runtime joins
-    /// them into one `characters.save-pair` job). Kept for the next tick when the effect queue
-    /// has no room for both. Both sides were live at the commit: they left the world only
-    /// through `leave_world`, which waits for this.
-    fn push_trade(&mut self, i: usize) {
-        let Some(c) = self.slots[i].pending_trade else {
-            return;
-        };
-        if self.roster.is_some() {
-            self.slots[i].pending_trade = None;
-            return;
-        }
-        let Some(j) = self.room_slot(c.b.avatar) else {
-            // The partner slot is gone (cannot happen: `leave_world` waits); drop it.
-            self.slots[i].pending_trade = None;
-            return;
-        };
-        if self.effects.len() + 2 > EFFECTS {
-            return;
-        }
-        let (Some(ra), Some(rb)) = (self.slots[i].character(), self.slots[j].character()) else {
-            self.slots[i].pending_trade = None;
-            return;
-        };
-        for (me, partner, gave, got) in [(i, rb, c.a, c.b), (j, ra, c.b, c.a)] {
-            let s = &mut self.slots[me];
-            let Some(rec) = s.record.as_ref() else {
-                continue;
-            };
-            s.seq += 1;
-            let ticket = SaveTicket {
-                slot: me as u16,
-                character_id: rec.character_id,
-                epoch: rec.epoch,
-                seq: s.seq,
-                reason: SaveReason::Priority,
-                requires_seq: s.trade_seq,
-                trade: Some(TradeTicket {
-                    id: c.id,
-                    partner,
-                    gave,
-                    got,
-                }),
-                transfer: None,
-            };
-            s.trade_seq = s.seq;
-            s.pending_trade = None;
-            self.effects.push(ZoneEffect::Save(ticket));
-        }
-    }
-
-    /// Takes the avatar out of the world: its last values are kept in the slot's record until
-    /// the save is sent. False when the effect queue has no room (retried next tick).
-    fn leave_world(&mut self, i: usize, reason: SaveReason) -> bool {
-        self.take_out(i, reason, None)
-    }
-
-    /// [`Self::leave_world`]; with a transfer the session stays in the slot until its token
-    /// comes (`TransferCtl`), and the save is the `Handoff` that carries the transfer.
-    fn take_out(&mut self, i: usize, reason: SaveReason, transfer: Option<TransferTicket>) -> bool {
-        if self.effects.len() + 2 > EFFECTS || self.slots[i].state != SlotState::Live {
-            return false;
-        }
-        // A trade of this avatar (on either side) is saved first.
-        let avatar = self.slots[i].avatar;
-        for k in 0..self.slots.len() {
-            if self.slots[k]
-                .pending_trade
-                .is_some_and(|c| c.a.avatar == avatar || c.b.avatar == avatar)
-            {
-                self.push_trade(k);
-                if self.slots[k].pending_trade.is_some() {
-                    return false;
-                }
-            }
-        }
-        if self.effects.len() + 2 > EFFECTS {
-            return false;
-        }
-        self.snapshot(i);
-        let avatar = self.slots[i].avatar;
-        self.world.leave(avatar);
-        // Actions queued for this avatar must not reach the next one in its slot.
-        self.actions.retain(|c| c.avatar != avatar);
-        if let Some(b) = self.by_avatar.get_mut(usize::from(avatar)) {
-            *b = u16::MAX;
-        }
-        if transfer.is_none()
-            && let Some(parts) = self.slots[i].session.take()
-        {
-            self.retire(Retired::Session(parts));
-        }
-        self.push_save_with(i, reason, transfer);
-        let t = self.tick();
-        let s = &mut self.slots[i];
-        s.pending_transfer = None;
-        if transfer.is_some() {
-            s.state = SlotState::Transferring {
-                since: t,
-                sent: false,
-            };
-        } else {
-            s.state = SlotState::Leaving;
-            s.link = Link::Empty;
-        }
-        if let Some(rec) = s.record.as_ref() {
-            let (character_id, epoch) = (rec.character_id, rec.epoch);
-            self.effects.push(ZoneEffect::Left {
-                character_id,
-                epoch,
-            });
-        }
-        // No save will come to free the slot of an arena player.
-        if self.roster.is_some() {
-            self.free_slot(i);
-        }
-        true
     }
 
     /// Items of other characters taken this tick (thrown out, or a red name's) go into the taker's
@@ -1486,7 +967,6 @@ impl ZoneRoom {
         }
     }
 
-    /// Copies the avatar's live values into its slot record.
     /// PK kills and declared vendettas of this tick into the records (P27): the killer's save
     /// carries the `pk_kills` row; a vendetta names its target by character id.
     fn record_pk(&mut self, unix_ms: u64) {
@@ -1568,717 +1048,13 @@ impl ZoneRoom {
         }
     }
 
-    fn snapshot(&mut self, i: usize) {
-        let hz = u64::from(self.world.config().tick_hz.max(1));
-        let t = self.tick();
-        let s = &mut self.slots[i];
-        if s.state != SlotState::Live {
-            return;
-        }
-        let Some(rec) = s.record.as_mut() else {
-            return;
-        };
-        let a = usize::from(s.avatar);
-        let av = self.world.avatars();
-        rec.sheet = av.sheet[a];
-        rec.x = av.mv[a].x;
-        rec.z = av.mv[a].z;
-        rec.hp = if av.life[a].dead { 0.0 } else { av.life[a].hp };
-        rec.resource = av.life[a].resource;
-        rec.xp = av.progress[a].xp;
-        rec.kills = av.progress[a].kills;
-        rec.deaths = av.progress[a].deaths;
-        rec.party = av.party[a];
-        if let Some(p) = self.world.progression(s.avatar) {
-            rec.progress = *p;
-        }
-        rec.potions = self.world.potions(s.avatar);
-        if let Some(g) = self.world.goods(s.avatar) {
-            rec.goods = *g;
-        }
-        if let Some(j) = self.world.journey(s.avatar) {
-            rec.journey = *j;
-        }
-        rec.pets = self.world.pet_save(s.avatar);
-        rec.companion = self.world.companion_save(s.avatar);
-        rec.book = self.world.book(s.avatar);
-        if let Some(c) = self.world.craft_progress(s.avatar) {
-            rec.craft = *c;
-        }
-        rec.gold_flows.merge(&self.world.take_gold_flows(s.avatar));
-        let start = usize::from(rec.craft_ledger_len);
-        if start < rec.craft_ledger.len() {
-            let added = self
-                .world
-                .drain_craft_ledger(s.avatar, &mut rec.craft_ledger[start..]);
-            rec.craft_ledger_len = (start + added) as u8;
-        }
-        let start = usize::from(rec.market_len);
-        if start < rec.market.len() {
-            let added = self.world.drain_market(s.avatar, &mut rec.market[start..]);
-            rec.market_len = (start + added) as u8;
-        }
-        let start = usize::from(rec.mail_claims_len);
-        if start < rec.mail_claims.len() {
-            let added = self
-                .world
-                .drain_mail_claims(s.avatar, &mut rec.mail_claims[start..]);
-            rec.mail_claims_len = (start + added) as u8;
-        }
-        if let Some(q) = self.world.quests(s.avatar) {
-            rec.quests = *q;
-        }
-        rec.cup_points = rec
-            .cup_points
-            .saturating_add(self.world.take_cup_points(s.avatar));
-        if let Some(p) = self.world.pvp(s.avatar) {
-            rec.pk.restore.mode = p.mode as u8;
-            rec.pk.restore.vendettas = p.vendettas;
-        }
-        rec.pk.restore.decay_s = self.world.pk_decay_s(s.avatar);
-        if let Some(tr) = self.world.transit(s.avatar) {
-            rec.ways = tr.ways;
-        }
-        rec.satchel = self.world.satchel(s.avatar).map(|sp| SatchelSpot {
-            x: sp.x,
-            z: sp.z,
-            n: sp.n,
-        });
-        rec.played_s = s.played_base + u64::from(t.wrapping_sub(s.joined_tick)) / hz;
-    }
-
-    /// Fills `out` for a queued save (the shard calls this with a pooled record when it
-    /// forwards `ZoneEffect::Save`) and completes `t.requires_seq`, which depends on the rows
-    /// the records before this one took. The caller sends the ticket it passed in. False when
-    /// the ticket no longer matches its slot.
-    pub fn write_save(&mut self, t: &mut SaveTicket, out: &mut AvatarRecord) -> bool {
-        let i = usize::from(t.slot);
-        if self.slots.get(i).and_then(Slot::character) != Some(t.character_id) {
-            return false;
-        }
-        self.snapshot(i);
-        let s = &mut self.slots[i];
-        let offers = s.state == SlotState::Live && self.world.note_trade_save(s.avatar);
-        match s.record.as_mut() {
-            Some(rec) => {
-                *out = **rec;
-                clear_once(rec);
-                // Gone with this save: a flush after a panic must not send them again.
-                let committed = &mut self.committed[i];
-                if committed.record.character_id == t.character_id {
-                    clear_once(&mut committed.record);
-                }
-                order_saves(&mut committed.once_seq, t, out);
-                if offers {
-                    committed.once_seq = t.seq;
-                }
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Quantizes the world once, then sends every connected client what it is owed this tick,
-    /// then the queued say and yell lines (one frame per line, shared by every reader). Reports
-    /// the kicks of replaced sessions. Alloc-free (the arena is sized for every slot in `new`).
-    pub fn publish(&mut self) -> PublishReport {
-        let mut rep = PublishReport {
-            kicks: core::mem::take(&mut self.kicks),
-            ..PublishReport::default()
-        };
-        if self.status == ZoneStatus::Closed {
-            self.chats.clear();
-            return rep;
-        }
-        let t = self.tick();
-        self.frame.fill(&self.world);
-        self.encoder.prepare(&self.frame, self.world.events());
-        let connected = self
-            .slots
-            .iter()
-            .filter(|s| s.state == SlotState::Live && s.session.is_some())
-            .count();
-        self.arena
-            .begin(connected * SLOT_BYTES + self.chats.len() * CHAT_MAX);
-        for i in 0..self.slots.len() {
-            if self.slots[i].state != SlotState::Live || self.slots[i].session.is_none() {
-                continue;
-            }
-            match self.publish_slot(i, t, &mut rep) {
-                Sent::Ok => {}
-                Sent::Full => {
-                    let since = self.nets[i].drop_since.unwrap_or(t);
-                    if t.wrapping_sub(since) >= KICK_AFTER_DROP_TICKS {
-                        if let Some(mut parts) = self.slots[i].session.take() {
-                            self.kick(&mut parts, KickReason::SlowConsumer);
-                            self.slots[i].session = Some(parts);
-                        }
-                        self.disconnect(i, t);
-                    }
-                }
-                Sent::Closed => self.disconnect(i, t),
-            }
-        }
-        for k in 0..self.chats.len() {
-            let c = self.chats[k];
-            self.fan_out(&c, &mut rep);
-        }
-        self.chats.clear();
-        rep.kicks = rep.kicks.saturating_add(core::mem::take(&mut self.kicks));
-        rep.arena_grew = self.arena.take_grew() > 0;
-        rep
-    }
-
-    /// One local line to every connected session in range (say) or in the room (yell).
-    fn fan_out(&mut self, c: &LocalChat, rep: &mut PublishReport) {
-        let speaker = self.slots.iter().find(|s| {
-            s.state == SlotState::Live && s.character() == Some(c.from_character) && !s.kicked
-        });
-        let Some(speaker) = speaker else {
-            self.chat_dropped += 1;
-            return;
-        };
-        let av = self.world.avatars();
-        let at = usize::from(speaker.avatar);
-        let (x, z) = (av.mv[at].x, av.mv[at].z);
-        let msg = Chat {
-            channel: c.channel,
-            from_character: c.from_character,
-            from: c.from.as_str(),
-            guild_tag: c.guild_tag.as_str(),
-            text: c.text.as_str(),
-        };
-        let Ok(frame) = self.arena.frame(CHAT_MAX, |b| encode_control(&msg, b)) else {
-            self.chat_dropped += 1;
-            return;
-        };
-        let say = c.channel == ChatChannel::Say;
-        for (s, net) in self.slots.iter_mut().zip(self.nets.iter()) {
-            // Before `ZoneWelcome` the client takes no other message.
-            if s.state != SlotState::Live || s.link != Link::Connected || !net.welcomed {
-                continue;
-            }
-            let Some(parts) = s.session.as_mut() else {
-                continue;
-            };
-            if say {
-                let a = usize::from(s.avatar);
-                let (dx, dz) = (av.mv[a].x - x, av.mv[a].z - z);
-                if dx * dx + dz * dz > SAY_RANGE * SAY_RANGE {
-                    continue;
-                }
-            }
-            match parts.outbox.try_send(frame.clone()) {
-                Ok(()) => {
-                    rep.frames = rep.frames.saturating_add(1);
-                    rep.bytes = rep.bytes.saturating_add(frame.len() as u32);
-                }
-                Err(_) => {
-                    rep.drops = rep.drops.saturating_add(1);
-                    self.chat_dropped += 1;
-                }
-            }
-        }
-    }
-
-    /// `ZoneWelcome` (once per session), then `ZoneDelta`, owed `EntityInfo`, `ZoneEvents`,
-    /// changed `OwnerState` sections and queued `ActionResult`s. A refused frame stops the slot
-    /// for this tick; nothing it would have committed is (§10, as `sync_mode`).
-    fn publish_slot(&mut self, i: usize, t: u32, rep: &mut PublishReport) -> Sent {
-        let avatar = self.slots[i].avatar;
-        let own_id = avatar_wire(avatar);
-        let own = self.frame.get(own_id).copied();
-        let content = self.world.content();
-        let Self {
-            slots,
-            nets,
-            arena,
-            frame,
-            encoder,
-            world,
-            ..
-        } = self;
-        let session = &mut slots[i].session;
-        let net = &mut nets[i];
-
-        if !net.welcomed {
-            let welcome = ZoneWelcome {
-                proto: ZONE_PROTO_VERSION,
-                session: session.as_ref().map_or(0, |p| p.session.0),
-                instance: u64::from_le_bytes(prefix8(&self.instance_id.0)),
-                mode: self.mode.id,
-                channel: 0,
-                own_id,
-                own_gen: own.map_or(0, |e| e.generation),
-                world_seed: world.terrain().seed(),
-                terrain: self.terrain_key,
-                origin: world.terrain().origin(),
-                tick_hz: world.config().tick_hz,
-                server_tick: t,
-                unix_ms: self.unix_ms,
-                input_redundancy: rb_sim_netcode::MAX_REDUNDANCY as u8,
-                content_hash: self.content_hash,
-            };
-            let Ok(m) = arena.frame(MsgTag::ZoneWelcome.max_size(), |b| {
-                encode_control(&welcome, b)
-            }) else {
-                return Sent::Ok;
-            };
-            match send(session, net, t, m, rep) {
-                Sent::Ok => {
-                    net.sync.reset();
-                    net.welcomed = true;
-                    net.owner_full = true;
-                }
-                other => return other,
-            }
-        }
-
-        // 1. The delta.
-        let header = DeltaHeader {
-            tick: t,
-            ack_input_tick: net.buffer.newest,
-            lead_100us: net.lead.lead_100us(),
-            own_id: if own.is_some() { own_id } else { NO_OWN_ID },
-            count: 0,
-        };
-        let sync = &mut net.sync;
-        let Ok(m) = arena.frame(ZONE_DELTA_MAX, |out| {
-            encoder.encode(frame, sync, avatar, &header, out)
-        }) else {
-            net.sync.discard();
-            return Sent::Ok;
-        };
-        match send(session, net, t, m, rep) {
-            Sent::Ok => net.sync.commit(),
-            other => {
-                net.sync.discard();
-                return other;
-            }
-        }
-
-        // 2. `EntityInfo` for what entered the client's view, and for avatars that changed gear.
-        net.sync.refresh_gear(frame);
-        if net.sync.info_due() > 0 {
-            let mut covered = 0;
-            let sync = &net.sync;
-            let r = arena.frame(ENTITY_INFO_MAX, |out| {
-                or_empty(encoder.encode_info(frame, world, sync, out).map(|(n, c)| {
-                    covered = c;
-                    n
-                }))
-            });
-            if let Ok(m) = r {
-                if m.is_empty() {
-                    net.sync.info_sent(covered);
-                } else {
-                    match send(session, net, t, m, rep) {
-                        Sent::Ok => net.sync.info_sent(covered),
-                        other => return other,
-                    }
-                }
-            }
-        }
-
-        // 3. Events in the client's interest (after the commit: the held set).
-        let sync = &net.sync;
-        if let Ok(m) = arena.frame(ZONE_EVENTS_MAX, |out| {
-            or_empty(encoder.encode_events(sync, avatar, out))
-        }) && !m.is_empty()
-        {
-            // Events are not resent: a full outbox loses them like a dropped frame.
-            if let s @ (Sent::Full | Sent::Closed) = send(session, net, t, m, rep) {
-                return s;
-            }
-        }
-
-        // 4. The own avatar's private state.
-        let mut cur = OwnerState::default();
-        if cur.fill(world, avatar) {
-            let sections = net.owner_due(&cur, t);
-            if !net.owner_full {
-                // Only the quest slots that moved (a full send carries every used slot).
-                cur.diff_quests(&net.owner);
-            }
-            if sections != 0
-                && let Ok(m) = arena.frame(OWNER_STATE_MAX, |out| cur.encode(sections, out))
-            {
-                match send(session, net, t, m, rep) {
-                    Sent::Ok => {
-                        net.owner = cur;
-                        net.owner_tick = t;
-                        net.owner_full = false;
-                    }
-                    other => return other,
-                }
-            }
-        }
-
-        // 4a. Bag, gear, stock and progress (P29), the difference only.
-        if let Ok(m) = arena.frame(GEAR_MAX, |out| {
-            net.gear.build(world, content, avatar, t, out)
-        }) && !m.is_empty()
-        {
-            match send(session, net, t, m, rep) {
-                Sent::Ok => net.gear.commit(),
-                other => return other,
-            }
-        }
-
-        // 4b. The quests done and open to take: when the log moved, and once a second (levels,
-        // resets and the clock open quests without moving it).
-        if let Some(version) = world.quests(avatar).map(|l| l.version) {
-            let hz = u32::from(world.config().tick_hz.max(1));
-            if net.journal_version != Some(version) || t.wrapping_add(u32::from(avatar)) % hz == 0 {
-                let mut cur = Journal::default();
-                if cur.fill(world, avatar) {
-                    if net.journal_version.is_none() || cur != net.journal {
-                        if let Ok(m) = arena.frame(JOURNAL_MAX, |out| cur.encode(out)) {
-                            match send(session, net, t, m, rep) {
-                                Sent::Ok => {
-                                    net.journal = cur;
-                                    net.journal_version = Some(version);
-                                }
-                                other => return other,
-                            }
-                        }
-                    } else {
-                        net.journal_version = Some(version);
-                    }
-                }
-            }
-        }
-
-        // 4b'. The achievements and the collection book (§12.8).
-        let book = world.book(avatar);
-        let every = BOOK_EVERY_S * u32::from(world.config().tick_hz.max(1));
-        if net.book_due(&book, t.wrapping_add(u32::from(avatar)) % every == 0)
-            && let Ok(m) = arena.frame(BOOK_MAX, |out| {
-                encode_book(&Book::of(world, avatar, &book), out)
-            })
-        {
-            match send(session, net, t, m, rep) {
-                Sent::Ok => net.book = Some((book.version, book.achievements, book.pages)),
-                other => return other,
-            }
-        }
-
-        // 4c. The open dialogue, when it moved (§12.2).
-        if let Some(v) = world.dialogue(avatar)
-            && v.seq != net.dialogue_seq
-        {
-            let d = rb_sim_netcode::zone::Dialogue::of(v);
-            if let Ok(m) = arena.frame(MsgTag::Dialogue.max_size(), |b| encode_control(&d, b)) {
-                match send(session, net, t, m, rep) {
-                    Sent::Ok => net.dialogue_seq = v.seq,
-                    other => return other,
-                }
-            }
-        }
-
-        // 5. Action answers.
-        while let Some(&r) = net.results.peek() {
-            let Ok(m) = arena.frame(MsgTag::ActionResult.max_size(), |b| encode_control(&r, b))
-            else {
-                net.results.pop();
-                continue;
-            };
-            match send(session, net, t, m, rep) {
-                Sent::Ok => {
-                    net.results.pop();
-                }
-                other => return other,
-            }
-        }
-        Sent::Ok
-    }
-
-    /// The node drains (§7.4): from the next step on, [`DRAIN_PER_TICK`] avatars a tick move
-    /// to the same zone on another channel (a `Handoff` save each), disconnected ones save and
-    /// leave, no one joins, and the room closes once it is empty.
-    pub fn start_drain(&mut self) {
-        self.draining = true;
-        #[cfg(feature = "fault-injection")]
-        assert!(
-            self.fault != Some(crate::Fault::Drain),
-            "injected panic in a drain"
-        );
-    }
-
-    pub fn draining(&self) -> bool {
-        self.draining
-    }
-
-    /// Transfers handed to clients so far, and those that failed (kicked: the client enters
-    /// again).
-    pub fn transfer_counts(&self) -> (u64, u64) {
-        (self.transfers, self.transfers_failed)
-    }
-
-    fn transfer_wait(&self) -> u32 {
-        TRANSFER_WAIT_S.saturating_mul(u32::from(self.world.config().tick_hz.max(1)))
-    }
-
-    fn drain_some(&mut self) {
-        let mut moved = 0;
-        for i in 0..self.slots.len() {
-            if moved == DRAIN_PER_TICK {
-                break;
-            }
-            let s = &self.slots[i];
-            if s.state != SlotState::Live
-                || s.pending_trade.is_some()
-                || s.pending_transfer.is_some()
-            {
-                continue;
-            }
-            moved += 1;
-            if s.session.is_some() && !s.kicked {
-                self.slots[i].pending_transfer = Some(TransferTicket {
-                    to: TransferTo::Channel,
-                    entry: EntryPoint::Saved,
-                });
-            } else {
-                self.leave_world(i, SaveReason::Drain);
-            }
-        }
-    }
-
-    /// The side runtime's answer to a `Handoff` save. Alloc-free.
-    pub fn transfer(&mut self, msg: &TransferCtl) {
-        let (cid, epoch) = match *msg {
-            TransferCtl::Ready {
-                character_id,
-                epoch,
-                ..
-            }
-            | TransferCtl::Failed {
-                character_id,
-                epoch,
-            } => (character_id, epoch),
-        };
-        let Some(i) = self.slots.iter().position(|s| {
-            matches!(s.state, SlotState::Transferring { .. })
-                && s.record
-                    .as_ref()
-                    .is_some_and(|r| r.character_id == cid && r.epoch == epoch)
-        }) else {
-            return;
-        };
-        let TransferCtl::Ready {
-            token,
-            zone,
-            zone_len,
-            kind,
-            ..
-        } = *msg
-        else {
-            self.transfer_failed(i);
-            return;
-        };
-        if let Some(mut parts) = self.slots[i].session.take() {
-            let m = ZoneTransfer {
-                token,
-                zone,
-                zone_len,
-                kind,
-            };
-            if let Ok(frame) = self
-                .arena
-                .frame(MsgTag::ZoneTransfer.max_size(), |b| encode_control(&m, b))
-            {
-                let _ = parts.outbox.try_send(frame);
-            }
-            self.retire(Retired::Session(parts));
-        }
-        self.transfers += 1;
-        self.free_slot(i);
-    }
-
-    /// No token: the session is kicked (the client enters again; the handoff is written).
-    fn transfer_failed(&mut self, i: usize) {
-        if let Some(mut parts) = self.slots[i].session.take() {
-            self.kick(&mut parts, KickReason::MatchEnded);
-            self.retire(Retired::Session(parts));
-        }
-        self.transfers_failed += 1;
-        self.free_slot(i);
-    }
-
-    fn free_slot(&mut self, i: usize) {
-        let rec = self.slots[i].record.take();
-        self.slots[i] = Slot::free();
-        if let Some(rec) = rec {
-            self.retire(Retired::Record(rec));
-        }
-    }
-
-    /// Every avatar is saved (`Drain`) and leaves; the zone state is saved; the room closes.
-    /// With a full effect list some of it does not fit: the room then stays `Running`, and
-    /// [`Self::drain_final`] finishes the job.
-    pub fn abort(&mut self) {
-        if self.status == ZoneStatus::Closed {
-            return;
-        }
-        for i in 0..self.slots.len() {
-            if let Some(mut parts) = self.slots[i].session.take() {
-                self.kick(&mut parts, KickReason::ServerShutdown);
-                self.retire(Retired::Session(parts));
-            }
-            self.leave_world(i, SaveReason::Drain);
-        }
-        if self.slots.iter().all(|s| s.state != SlotState::Live) {
-            self.close(KickReason::ServerShutdown);
-        }
-    }
-
-    /// The last drain of a healthy room its shard hands back: every avatar still in the world
-    /// gets a `Drain` save, the room closes, and `sink` takes every effect in order, a save
-    /// with its record in `record`. It does not depend on the effect list having room, kicks
-    /// nobody (dropping the room closes the sockets) and may be called on a finished room.
-    ///
-    /// A panic on the way makes it a broken room: nothing more is read from it, only what
-    /// completed steps had queued goes out ([`Self::drain_committed`]), and the result is
-    /// false. Side runtime only.
-    pub fn drain_final(
-        &mut self,
-        record: &mut AvatarRecord,
-        mut sink: impl FnMut(ZoneEffect, Option<&AvatarRecord>),
-    ) -> bool {
-        let clean = catch_unwind(AssertUnwindSafe(|| self.drain_all(record, &mut sink))).is_ok();
-        if !clean {
-            self.drain_committed(record, sink);
-        }
-        clean
-    }
-
-    fn drain_all(
-        &mut self,
-        record: &mut AvatarRecord,
-        sink: &mut impl FnMut(ZoneEffect, Option<&AvatarRecord>),
-    ) {
-        loop {
-            // Trades first: no other save of their two slots may go out before the pair.
-            for i in 0..self.slots.len() {
-                self.push_trade(i);
-            }
-            for i in 0..self.slots.len() {
-                if self.slots[i].state == SlotState::Live {
-                    self.save_out(i);
-                }
-            }
-            let live = self.slots.iter().any(|s| s.state == SlotState::Live);
-            // With the list too full for it, closing waits for the next round.
-            if self.status != ZoneStatus::Closed
-                && (!live || self.effects.len() == 0)
-                && self.effects.len() + CLOSE_EFFECTS <= EFFECTS
-            {
-                self.queue_close();
-            }
-            if self.effects.len() == 0 {
-                return;
-            }
-            while let Some(&effect) = self.effects.peek() {
-                if let ZoneEffect::Save(mut ticket) = effect {
-                    if self.write_save(&mut ticket, record) {
-                        sink(ZoneEffect::Save(ticket), Some(record));
-                    }
-                } else {
-                    sink(effect, None);
-                }
-                self.effect_sent();
-            }
-        }
-    }
-
-    /// What a room that panicked still gives out (§4.4). Nothing is read from its world, which
-    /// may be half way through a change: only what completed steps queued goes out, each save
-    /// as its character stood at the end of the last of them. What the step that panicked
-    /// queued is dropped, and every character keeps the last save that went out.
-    ///
-    /// Returns the saves handed to `sink` and the saves dropped. Side runtime only.
-    pub fn drain_committed(
-        &mut self,
-        record: &mut AvatarRecord,
-        mut sink: impl FnMut(ZoneEffect, Option<&AvatarRecord>),
-    ) -> (u32, u32) {
-        let (mut saved, mut dropped) = (0, 0);
-        let mut owed = core::mem::take(&mut self.committed_effects);
-        while let Some(effect) = self.effects.pop() {
-            let committed = owed > 0;
-            owed = owed.saturating_sub(1);
-            let sent = match effect {
-                ZoneEffect::Save(mut ticket) => {
-                    let sent = committed
-                        && self.committed_save(&mut ticket, record)
-                        && catch_unwind(AssertUnwindSafe(|| {
-                            sink(ZoneEffect::Save(ticket), Some(record));
-                        }))
-                        .is_ok();
-                    saved += u32::from(sent);
-                    dropped += u32::from(!sent);
-                    continue;
-                }
-                // The room is gone: nobody entered it, and its end is not news.
-                ZoneEffect::Entered { .. } | ZoneEffect::Closed => false,
-                _ => committed,
-            };
-            if sent {
-                // One effect the host cannot handle does not cost the rest.
-                let _ = catch_unwind(AssertUnwindSafe(|| sink(effect, None)));
-            }
-        }
-        (saved, dropped)
-    }
-
-    /// Fills `out` for a queued save from the committed record of its slot.
-    fn committed_save(&mut self, t: &mut SaveTicket, out: &mut AvatarRecord) -> bool {
-        let Some(c) = self.committed.get_mut(usize::from(t.slot)) else {
-            return false;
-        };
-        if c.seq.is_none_or(|seq| seq < t.seq)
-            || c.record.character_id != t.character_id
-            || c.record.epoch != t.epoch
-        {
-            return false;
-        }
-        *out = *c.record;
-        clear_once(&mut c.record);
-        order_saves(&mut c.once_seq, t, out);
-        true
-    }
-
-    /// [`Self::leave_world`] for the final drain: the avatar stays in the world, which is
-    /// dropped with the room. Nothing happens while the effect list is full or a trade of the
-    /// slot still waits.
-    fn save_out(&mut self, i: usize) {
-        if self.trading(i) || self.effects.len() + 2 > EFFECTS {
-            return;
-        }
-        self.snapshot(i);
-        self.push_save_with(i, SaveReason::Drain, None);
-        let s = &mut self.slots[i];
-        s.state = SlotState::Leaving;
-        s.link = Link::Empty;
-        if let Some(rec) = s.record.as_ref() {
-            let (character_id, epoch) = (rec.character_id, rec.epoch);
-            self.effects.push(ZoneEffect::Left {
-                character_id,
-                epoch,
-            });
-        }
-        if self.roster.is_some() {
-            self.free_slot(i);
-        }
-    }
-
     fn sync_zone_state(&mut self) {
         self.state.world = self.world.world_state();
     }
 
     /// Closes the room. False while the effect list has no room for what closing queues: the
     /// room stays as it is, and the next step tries again.
-    fn close(&mut self, reason: KickReason) -> bool {
+    pub(super) fn close(&mut self, reason: KickReason) -> bool {
         if self.effects.len() + CLOSE_EFFECTS > EFFECTS {
             return false;
         }
@@ -2292,7 +1068,7 @@ impl ZoneRoom {
         true
     }
 
-    fn queue_close(&mut self) {
+    pub(super) fn queue_close(&mut self) {
         // A war's last score from a channel closing during it (or just after).
         if let Some(war) = self.world.war_report()
             && war.version != self.war_sent
@@ -2317,7 +1093,7 @@ impl ZoneRoom {
         self.status = ZoneStatus::Closed;
     }
 
-    fn kick(&mut self, parts: &mut SessionParts, reason: KickReason) {
+    pub(super) fn kick(&mut self, parts: &mut SessionParts, reason: KickReason) {
         let kick = rb_sim_netcode::Kick { reason };
         let max = rb_sim_netcode::MsgTag::Kick.max_size();
         if let Ok(frame) = self
@@ -2329,7 +1105,7 @@ impl ZoneRoom {
         }
     }
 
-    fn retire(&mut self, r: Retired) {
+    pub(super) fn retire(&mut self, r: Retired) {
         match self.retired.iter_mut().find(|x| x.is_none()) {
             Some(x) => *x = Some(r),
             // The shard drains `retired` every loop; dropping here frees on the shard (the one
@@ -2381,47 +1157,11 @@ impl ZoneRoom {
     }
 }
 
-/// Market operations, mail claims, PK kills, cup points and the rows that let a picked-up item
-/// change hands (a later save with the item and without its row is refused) travel with one save only. The
-/// queue may apply a later save first, which would drop that one as stale and lose them while
-/// the later state already shows their effect (a listed item gone, a claim's gold kept). So `t`
-/// waits for the lease's last save that carried some, and becomes that save when `rec`, the
-/// record it takes, does. Audit rows (gold flows, the craft ledger) need no order.
-fn order_saves(once_seq: &mut u64, t: &mut SaveTicket, rec: &AvatarRecord) {
-    t.requires_seq = t.requires_seq.max(*once_seq);
-    if rec.market_len > 0
-        || rec.mail_claims_len > 0
-        || rec.pk.kill_count > 0
-        || rec.cup_points > 0
-        || !rec.loot_takes.is_empty()
-    {
-        *once_seq = t.seq;
-    }
-}
-
-/// The rows of a record that travel with one save only.
-fn clear_once(rec: &mut AvatarRecord) {
-    rec.craft_ledger_len = 0;
-    rec.gold_flows = Default::default();
-    rec.loot_takes.clear();
-    rec.market_len = 0;
-    rec.mail_claims_len = 0;
-    rec.pk.kill_count = 0;
-    rec.cup_points = 0;
-}
-
 /// Counts one refusal: the room's metric and the slot's flag window.
 fn refuse(guard: &mut Guard, rejects: &mut RejectCounts, reason: Reject, tick: u32, hz: u32) {
     let c = &mut rejects[reason as usize];
     *c = c.saturating_add(1);
     guard.strike(reason, tick, hz);
-}
-
-#[inline]
-fn prefix8(id: &[u8; 16]) -> [u8; 8] {
-    let mut b = [0; 8];
-    b.copy_from_slice(&id[..8]);
-    b
 }
 
 #[cfg(test)]

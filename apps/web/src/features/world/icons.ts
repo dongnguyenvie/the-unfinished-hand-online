@@ -154,10 +154,6 @@ export const MENU_ICONS: Record<string, string> = {
   menu: iconFrame(`<path d="M8 12h24M8 20h24M8 28h24" stroke-width="3"/>`),
 };
 
-export const EVADE_ICON = iconFrame(
-  `<path d="M6 28c8 2 16-2 22-12" stroke-dasharray="3 3"/><path d="M24 10l8 4-4 8" stroke-width="2.6"/><circle cx="10" cy="26" r="4" fill="#88b4d8"/>`,
-);
-
 // ---- Item icons (docs/content/variety.md) ------------------------------------------------------------------------
 // Pencil drawings of the same part lists the 3D meshes are built from (renderer-three `pencil/gear`), so an
 // icon cannot drift from its mesh. Rarity reads as on the mesh: accent pencil, line weight and hatching. Strings are

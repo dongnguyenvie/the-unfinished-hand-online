@@ -10,16 +10,15 @@ use rb_sim_content::common::Cluster;
 use rb_sim_content::ids::{BranchId, ClassId, SkillId};
 use rb_sim_content::tree::{TreeRow, class_tree};
 
-pub use rb_sim_content::tree::{ExclusiveGroup, NodeSource, SKILL_MAX_RANK, category_cluster};
+pub use rb_sim_content::tree::{
+    ExclusiveGroup, NodeSource, SKILL_MAX_RANK, START_POINTS, category_cluster,
+};
 
 /// Maximum nodes in a class skill tree (`mmo.md` §8.2: `skill ranks [u8; 128]`).
 pub const MAX_TREE_NODES: usize = 128;
 
 /// Per-rank damage coefficient step above rank 1 (`skills.ts` `PASSIVE_RANK_STEP = 0.1`).
 pub const PASSIVE_RANK_STEP: f32 = 0.1;
-
-/// Starting skill points at level 1 (`skills.ts` `START_POINTS = 2`).
-pub const START_POINTS: u16 = 2;
 
 /// Active skill bar slot count (`character.ts` `BAR_SIZE = 6`).
 pub const BAR_SIZE: usize = 6;

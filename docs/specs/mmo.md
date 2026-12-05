@@ -953,7 +953,8 @@ messages in every tier. The 35 owner words end with the PK words (`ZONE_OWNER.PK
 **As built (P29).** `OwnerGear` (`0x47`, S→C, on change only) carries the bag and gear: `tag · tick u32 · sections u8`,
 then items (`n`, per item `slot u8` and a 96-byte block, or one zero byte when the slot is empty), counts (`n`, `idx u8 ·
 u32`) and progress (76 bytes: 8 attributes, stat points left, mastery level, one rank per mastery node). Slots: bag
-0..33, worn 33..43, buy-back 43..55, vendor stock 64..80. Invites also arrive as a marker chat frame (`guild_tag
+0..33, worn 33..43, buy-back 43..55, vendor stock 64..80, the open trade table's own offer 80..88 and the partner's
+88..96 (`GEAR_SLOTS` 96, at most 128; `Trade` `OFFER` carries offered gold in `a`/`b`; `ZONE_WIRE_FINGERPRINT` …002e). Invites also arrive as a marker chat frame (`guild_tag
 \u{1}invite`, empty text); the client polls only every 30 s as a fallback. Party and guild invites can be declined.
 
 **As built (P24).** `Action` gains, appended: `WorldTier{tier}` (the design's `SetWorldTier`), `UseKey{slot}` (a key
@@ -2167,7 +2168,7 @@ or an amulet). The avatar's level must meet the item's required level. A held it
 armor. Affixes, aspects, sockets and durability do nothing while he holds it; it never wears, never drops at a
 death and cannot be traded, listed, salvaged or sold until it is taken back to the bag.
 
-**Runtime.** The body is a companion of the Tamer runtime (`zone/systems/pets.rs`) with `kind` `0x100 + role`, in
+**Runtime.** The body is a companion of the Tamer runtime (`zone/systems/pets/`) with `kind` `0x100 + role`, in
 its own block of the pool after the pet slots, one per avatar slot, so no pet cap counts it. What is its own is in
 `zone/systems/companion.rs` (run right after the pet system). Nothing allocates after the world is made.
 

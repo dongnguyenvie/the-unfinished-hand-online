@@ -44,7 +44,7 @@ reference file to its copy.
 | `apps/rust-api/crates/sim/world/src/zone/systems/combat.rs`                                | `src/game/systems/combat.ts`                                                                                        |
 | `apps/rust-api/crates/sim/world/src/zone/systems/progression.rs` (`grantXp`)               | `src/game/systems/combat.ts`                                                                                        |
 | `apps/rust-api/crates/sim/world/src/zone/systems/skills.rs`                                | `src/game/systems/skills.ts`, `controls.ts` (`useSlot`), `player.ts` (`drink`)                                      |
-| `apps/rust-api/crates/sim/world/src/zone/systems/behaviors.rs`                             | `src/game/systems/behaviors.ts`, `skills.ts` (missiles, blasts, areas, traps)                                       |
+| `apps/rust-api/crates/sim/world/src/zone/systems/behaviors/`                               | `src/game/systems/behaviors.ts`, `skills.ts` (missiles, blasts, areas, traps)                                       |
 | `apps/rust-api/crates/sim/world/src/zone/systems/status.rs`                                | `src/game/systems/status.ts`                                                                                        |
 | `apps/rust-api/crates/sim/world/src/zone/systems/spawner.rs`                               | `src/game/systems/spawner.ts`                                                                                       |
 | `apps/rust-api/crates/sim/world/src/zone/systems/loot.rs`                                  | `src/game/systems/loot.ts`                                                                                          |

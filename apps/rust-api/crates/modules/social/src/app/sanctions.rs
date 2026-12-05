@@ -111,16 +111,16 @@ impl UseCases {
                 self.auth.revoke_all_sessions(target_user_id).await?;
                 for cid in char_ids {
                     let cid_str = cid.hyphenated().to_string();
-                    let _ = self
-                        .bus
-                        .publish_kick(
-                            &cid_str,
-                            &KickNotice {
-                                character_id: cid_str.clone(),
-                                reason: row.reason.clone(),
-                            },
-                        )
-                        .await;
+                    let notice = KickNotice {
+                        character_id: cid_str.clone(),
+                        reason: row.reason.clone(),
+                    };
+                    self.publish_or_warn(
+                        "kick",
+                        &row.id.hyphenated().to_string(),
+                        Some(&cid_str),
+                        self.bus.publish_kick(&cid_str, &notice).await,
+                    );
                 }
             }
         }

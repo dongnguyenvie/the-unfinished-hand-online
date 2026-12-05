@@ -45,8 +45,9 @@ pub use gear::{
     BUYBACK_SLOTS, COUNT_SLOTS, EMPTY_ITEM, GEAR_CODEX_WORDS, GEAR_COUNTS_PER_MSG,
     GEAR_ITEMS_PER_MSG, GEAR_MAX, GEAR_RANKS, GEAR_SHEET, GEAR_SLOTS, GEAR_TREE, GearProgress,
     GearView, GearWriter, ITEM_BYTES, ItemBlock, SHOP_SLOTS, SLOT_BAG, SLOT_BUYBACK,
-    SLOT_COMPANION, SLOT_EQUIP, SLOT_SHOP, SavedLoadout, counts_of, gear_sections, item_at,
-    item_block, item_flags, meditation_flags, own_slot,
+    SLOT_COMPANION, SLOT_EQUIP, SLOT_SHOP, SLOT_TRADE_MINE, SLOT_TRADE_THEIRS, SavedLoadout,
+    TRADE_SLOTS, counts_of, gear_sections, item_at, item_block, item_flags, meditation_flags,
+    own_slot,
 };
 pub use info::{EntityInfo, EntityInfoReader, EntityInfoWriter, INFO_BYTES_MAX};
 pub use interp::RenderClock;
@@ -116,8 +117,9 @@ const _: () = assert!(
 /// event gate dwell: `DoorWait` flags 2 and 3, no layout change; every drawn piece's glow: an
 /// avatar's `EntityInfo` carries `GearUpgrades` after its gear words; golden hour: `golden_hour_end`
 /// u32 at the end of the `ENDGAME` owner section and quest code 30; the achievements and the collection
-/// book: message `Book` 0x49 and quest code 32).
-pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002d;
+/// book: message `Book` 0x49 and quest code 32; direct trade UI: `OwnerGear` trade slots 80..96
+/// (`GEAR_SLOTS` 96) and `Trade` `OFFER` gold in `a`/`b`).
+pub const ZONE_WIRE_FINGERPRINT: u64 = 0x7262_7a6f_6e03_002e;
 
 /// `ZoneDelta` size: the byte budget plus slack for the header.
 pub const ZONE_DELTA_MAX: usize = 1024;

@@ -20,7 +20,6 @@ const RUN_S = 2.5;
 const RUSH_LIFT = 0.08;
 
 /** What a countdown is drawn as: the shapes of a Telegraph event (rb_sim_world `telegraph_shape`). */
-export const WARN_CIRCLE = 0;
 export const WARN_LANE = 1;
 export const WARN_SECTOR = 2;
 

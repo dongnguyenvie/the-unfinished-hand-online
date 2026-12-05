@@ -20,7 +20,7 @@ use rb_sim_world::zone::{ZoneCommandKind, ZoneConfig};
 
 use super::*;
 use crate::outbox::{Outbox, OutboxError};
-use crate::zone::record::{AvatarRecord, EntryPoint, ZoneJoin};
+use crate::zone::record::{AvatarRecord, EntryPoint, SaveTicket, ZoneJoin};
 
 static MODE: ModeSpec = ModeSpec {
     id: 5,
