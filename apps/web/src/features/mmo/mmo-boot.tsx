@@ -29,7 +29,7 @@ import { showFatal } from '../overlay/fatal-overlay';
 import { App, type HudActions } from '../world/hud';
 import { ZoneMap } from './zone-map';
 import { AutoWalk } from './auto-walk';
-import { AutoWalkBadge } from './walk-ui';
+import { AutoHuntBadge, AutoWalkBadge } from './walk-ui';
 import { KeyList } from './key-list';
 import { hud, showToast } from '../world/hud-store';
 import { Plates } from '../world/plates';
@@ -1143,6 +1143,7 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     <>
                       <SocialCentre s={s} />
                       {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoWalkBadge walk={walk} />}
+                      {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoHuntBadge />}
                       {/* Touch mode: the first-steps cue is a banner in the top slot with the others (§9.5). */}
                       {touch && log && <GuidePlate q={log} />}
                     </>

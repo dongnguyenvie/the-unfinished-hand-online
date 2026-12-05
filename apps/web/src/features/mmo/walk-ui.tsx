@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from '../../shared/i18n';
 import type { AutoWalk } from './auto-walk';
+import { huntOn } from './auto-hunt';
 
 /** Top centre while the hero is walked or guided; its button ends it. */
 export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
@@ -47,6 +48,23 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
       </span>
       <button type="button" class="btn mmo-walk-cancel" data-act="walk-cancel" onClick={() => walk.stop()}>
         {t(s.follow ? 'online.stop' : 'walk.cancel')}
+      </button>
+    </div>
+  );
+}
+
+/** Top centre while the auto hunt is on (auto-hunt.ts); its button, or Z, ends it. */
+export function AutoHuntBadge() {
+  if (!huntOn.value) return null;
+  return (
+    <div class="plate mmo-walk" role="status" aria-live="polite" data-testid="auto-hunt">
+      <span class="mmo-walk-mark hunt" aria-hidden="true" />
+      <span class="mmo-walk-words">
+        <span>{t('hunt.badge')}</span>
+        <small>{t('hunt.badgeSub')}</small>
+      </span>
+      <button type="button" class="btn mmo-walk-cancel" data-act="hunt-stop" onClick={() => (huntOn.value = false)}>
+        {t('hunt.stop')}
       </button>
     </div>
   );
