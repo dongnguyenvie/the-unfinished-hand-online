@@ -109,7 +109,7 @@ compiler names a typo where it is written. This file is the summary. The sample 
 | Group      | Tables                                                                                                                                                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Combat     | `stats`, `params`, `classes`, `skills`, `passives`, `key_passives`, `branches`, `statuses`, `boons`, `clusters`, `pvp`                                                                                 |
-| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names)                                                       |
+| Items      | `item_bases`, `affixes`, `aspects`, `uniques`, `item_sets`, `materials`, `item_rules` (rarities with affix and socket ranges, tiers, rare names, `crafting`)                                           |
 | Monsters   | `monsters`, `tags`, `elite_affixes`, `monster_rules` (rank and difficulty scaling, per-level growth), `looks`                                                                                          |
 | World      | `site_kinds`, `zones`, `areas`, `spots`, `spot_rules`, `npcs`, `spawn_groups`, `paths`, `houses`, `chapters`, `flags`, `counters`, `titles`, `notebooks`, `cues`, `progression`, `xp_scale`, `vendors` |
 | Story      | `quests`, `dialogue`                                                                                                                                                                                   |
@@ -784,6 +784,13 @@ The design is in [docs/content/variety.md](../docs/content/variety.md).
   uniques that name the set (2–6, wearable together). A bonus is active with `pieces` or more distinct pieces worn;
   a number `x` in its effects is 1. Text: `item_set.<id>.name` and `item_set.<id>.bonus.<n>` (`n` from 0).
 
+- **The forge** (format 55, mmo.md §13.6): `item_rules.crafting` is `{ upgrade_chance: [percent per target level,
+from +1; 1 to 15 of them, their number is the maximum upgrade], upgrade_drop_at, upgrade_gate_at,
+upgrade_gate_chapter, upgrade_stat_pct, ward_material, socket_material, gem_combine_count }`. `upgrade_stat_pct`
+  (format 56) is the share of its base numbers (damage, armor, implicits) an item gains per upgrade level. From `upgrade_drop_at` a failed upgrade
+  drops a level unless a `ward_material` is spent; upgrading to `upgrade_gate_at` and above waits for the done flag of
+  the chapter before `upgrade_gate_chapter`; a new socket takes one `socket_material`. The sim and the web forge read
+  the same rows.
 - **Mounts** (format 25, mmo.md §13.3): a base with `kind` and `slot` `mount` and a form `steed`, `stag` or
   `quillbird`. It has no `dmg`, `armor`, `speed`, `hands`, `type` or `implicit`, and no unique sits on one; `special`
   keeps a mount out of drops and stock (the ladder's). `item_rules.mount` is `{ speed: [5 bonuses, common to unique,

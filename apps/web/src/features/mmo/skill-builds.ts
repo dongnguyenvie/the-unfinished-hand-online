@@ -154,8 +154,6 @@ export const BUILDS = [
   },
 ] as const satisfies readonly Build[];
 
-export type BuildId = (typeof BUILDS)[number]['id'];
-
 /** The builds a skill or key passive (by content key) belongs to. */
 export function buildsOf(kind: 'skill' | 'key', contentKey: string) {
   return BUILDS.filter((b: Build) =>

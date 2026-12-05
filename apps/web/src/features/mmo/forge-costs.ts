@@ -1,20 +1,19 @@
 // What a smith or jeweller asks before the work (mmo.md §13.6), so the forge shows the price and the odds up front.
-// These mirror the formulas of `rb_sim_world::zone::systems::crafting` (`upgrade_gold_cost`, `upgrade_materials`,
-// `UPGRADE_CHANCE`, `reroll_*`, `imprint_*`, `add_socket_gold_cost`, `unsocket_gold_cost`): change both together. The server
-// stays the judge; a wrong number here only mislabels a button.
+// The odds, gates and materials are content (`item_rules.json` `crafting`), the same rows the sim reads. The cost
+// formulas mirror `rb_sim_world::zone::systems::crafting` (`upgrade_gold_cost`, `upgrade_materials`, `reroll_*`,
+// `imprint_*`, `add_socket_gold_cost`, `unsocket_gold_cost`): change both together. The server stays the judge; a
+// wrong number here only mislabels a button.
 import { content } from '@repo/contract';
 
-export const MAX_UPGRADE = 10;
+export const MAX_UPGRADE = content.MAX_UPGRADE;
 /** From this level a failed upgrade drops one level unless a ward is spent (spent only by a failure it saves). */
-export const UPGRADE_DROP_AT = 7;
-/** Upgrading to this level and above waits for chapter 3 (the flag of chapter 2): `UPGRADE_GATE_AT`. */
-export const UPGRADE_GATE_AT = 7;
+export const UPGRADE_DROP_AT = content.UPGRADE_DROP_AT;
+/** Upgrading to this level and above waits for chapter 3 (the flag of chapter 2): `upgrade_gate_at`. */
+export const UPGRADE_GATE_AT = content.UPGRADE_GATE_AT;
 /** The chapter whose opening (the done flag of the chapter before it) lets the smith re-ink to `UPGRADE_GATE_AT`. */
-export const UPGRADE_GATE_CHAPTER = 3;
-export const UPGRADE_CHANCE: readonly number[] = [100, 100, 100, 100, 80, 65, 50, 40, 30, 20];
-export const WARD_MATERIAL = 'fixative';
-export const SOCKET_MATERIAL = 'burin_point';
-export const GEM_COMBINE_COUNT = 3;
+export const UPGRADE_GATE_CHAPTER = content.UPGRADE_GATE_CHAPTER;
+export const UPGRADE_CHANCE = content.UPGRADE_CHANCE;
+export const GEM_COMBINE_COUNT = content.GEM_COMBINE_COUNT;
 /** `Rarity` order of the wire: common, magic, rare, legendary, unique. */
 const MAGIC = 1;
 const RARE = 2;
@@ -61,7 +60,7 @@ export function imprintCost(rarity: number, ilvl: number): Cost {
 }
 
 export function addSocketCost(ilvl: number): Cost {
-  return { gold: 200 + Math.max(1, ilvl) * 10, mats: [mat(SOCKET_MATERIAL, 1)] };
+  return { gold: 200 + Math.max(1, ilvl) * 10, mats: [{ id: content.SOCKET_MATERIAL, n: 1 }] };
 }
 
 /** Gold to take a gem of `grade` back out. */
@@ -71,7 +70,7 @@ export function unsocketGold(grade: number): number {
 }
 
 export function wardId(): number {
-  return (content.MATERIAL_KEYS as readonly string[]).indexOf(WARD_MATERIAL);
+  return content.WARD_MATERIAL;
 }
 
 /** Whether `have` (material counts by row) and `gold` cover `cost`. */
@@ -79,8 +78,8 @@ export function affords(cost: Cost, gold: number, have: readonly number[]): bool
   return gold >= cost.gold && cost.mats.every((m) => (have[m.id] ?? 0) >= m.n);
 }
 
-/** Base stat bonus per upgrade level: `UPGRADE_STAT_PCT` of `rb_sim_world::rpg::items`. */
-export const UPGRADE_STAT_PCT = 0.05;
+/** Base stat bonus per upgrade level (`item_rules.crafting.upgrade_stat_pct`). */
+export const UPGRADE_STAT_PCT = content.UPGRADE_STAT_PCT;
 
 /** One base number an upgrade scales, at the item's level now and one level up. */
 export interface UpgradeGain {
