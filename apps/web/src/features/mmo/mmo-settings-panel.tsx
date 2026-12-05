@@ -10,6 +10,7 @@ import { cameraView, setCameraView } from './camera-view';
 import { installed, openInstallGuide } from './install-guide';
 import { KeyList } from './key-list';
 import { LABEL_MODES, type LabelMode } from './drop-visibility';
+import { HuntRows } from './hunt-settings-panel';
 import { LOOT_SHOWS, lootSettings, setLootSettings, type LootShow } from './loot-filter';
 import { osOf, perfReportsOn, setPerfReports } from './perf-report';
 import {
@@ -680,6 +681,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
           </div>
 
           <LootRows />
+
+          <HuntRows />
 
           {!touchMode.value && <CameraRows id="camera" />}
 

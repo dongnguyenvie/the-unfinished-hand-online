@@ -11,8 +11,20 @@ import { showToast } from '../world/hud-store';
 /** `ZoneEventKind::Trade`. */
 export const ZEV_TRADE = 28;
 
+/** `trade_event::OPENED`. */
+export const TRADE_OPENED = 1;
+
 /** `trade_event` (rb_sim_world::zone::systems::trade). */
-const STEP = { asked: 0, opened: 1, offer: 2, locked: 3, confirmed: 4, done: 5, cancelled: 6, refused: 7 } as const;
+const STEP = {
+  asked: 0,
+  opened: TRADE_OPENED,
+  offer: 2,
+  locked: 3,
+  confirmed: 4,
+  done: 5,
+  cancelled: 6,
+  refused: 7,
+} as const;
 
 /** `zone_trade` op codes. */
 const OP = { open: 0, offer: 1, withdraw: 2, gold: 3, lock: 4, unlock: 5, confirm: 6, cancel: 7 } as const;
@@ -37,6 +49,8 @@ const WHY = [
 
 /** An ask not answered within this long is put away (the server never expires it). */
 const ASK_MS = 30_000;
+/** Our own ask is withdrawn after this long: past the other side's dialog, with room for the network. */
+const ASKED_MS = ASK_MS + 5000;
 
 export interface TradeLink {
   send(action: ZoneAction): void;
@@ -77,6 +91,7 @@ export class Trade {
 
   private zone: TradeLink | null = null;
   private askUntil = 0;
+  private askedUntil = 0;
   /** Lines for the chat log as well as the toast. */
   notice: (line: string) => void = (line) => showToast(line, '', 3);
 
@@ -107,6 +122,7 @@ export class Trade {
   /** Asks the hero in wire slot `slot` to trade (the player menu). */
   request(slot: number, name: string): void {
     this.send(OP.open, slot);
+    this.askedUntil = performance.now() + ASKED_MS;
     this.asked.value = { slot, name };
   }
 
@@ -140,13 +156,20 @@ export class Trade {
     this.send(OP.confirm);
   }
 
+  /** Closes the table, or withdraws our ask. The panel goes at once: a table the server closed while the link was
+   *  down sends no event again, and would otherwise stay up for good. */
   cancel(): void {
     this.send(OP.cancel);
-    if (!this.partner.value) this.asked.value = null;
+    this.reset();
   }
 
-  /** Per frame: the ask's countdown. */
+  /** Per frame: the ask's countdown, and our own unanswered ask running out. */
   frame(now: number): void {
+    const asked = this.asked.value;
+    if (asked && !this.partner.value && now >= this.askedUntil) {
+      this.notice(t('trade.noAnswer', { name: asked.name }));
+      this.cancel();
+    }
     if (!this.ask.value) return;
     const s = Math.ceil((this.askUntil - now) / 1000);
     if (s > 0) {
@@ -215,8 +238,10 @@ export class Trade {
         break;
       case STEP.refused:
         if (!mine) break;
-        // An ask to a hero already trading, or out of reach: nothing waits any more.
+        // An ask to a hero already trading, or out of reach: nothing waits any more. And a table the server no
+        // longer has (it closed while the link was down) goes.
         if (!this.partner.value) this.asked.value = null;
+        else if (WHY[flags] === 'notTrading') this.reset();
         this.notice(t('trade.refused', { why: whyLine(flags) }));
         break;
     }

@@ -52,6 +52,8 @@ const FINAL_FS = glsl`
 in vec2 vUv;
 out vec4 oColor;
 uniform sampler2D uLay, uGbuf, uMark, uSheet, uEdge, uEnt, uEntAux;
+// brushwild-online: w 1 for a frame of the figures alone on the flat colour rgb (renderer.js bare).
+uniform vec4 uBare;
 uniform vec2 uRes;
 uniform vec2 uInner;
 uniform float uHurt, uFade;
@@ -172,6 +174,10 @@ void main() {
   vec4 e = vec4(0.0);
 #else
   vec4 e = texture(uEnt, vUv);
+  if (uBare.w > 0.5) {
+    oColor = vec4(uBare.rgb * (1.0 - e.a) + e.rgb, 1.0);
+    return;
+  }
 #endif
   vec4 aux = vec4(0.0);
   float hidden = 0.0;
@@ -298,6 +304,8 @@ export class PostChain {
     this.inner = new Float32Array(2);
     this.hurt = new Float32Array(1);
     this.fade = new Float32Array(1);
+    /** brushwild-online: FINAL_FS uBare (renderer.js `bare`). */
+    this.bare = new Float32Array(4);
   }
 
   /** brushwild-online (issue 338): compiles the programs that draw the strokes, for the low pencil or not; true once linked. */
@@ -367,7 +375,7 @@ export class PostChain {
     this.hurt[0] = frame.look.hurt; this.fade[0] = frame.look.fade;
     this.inner[0] = targets.scene.width; this.inner[1] = targets.scene.height;
     p.set('uRes', this.res).set('uInner', this.inner)
-      .set('uHurt', this.hurt).set('uFade', this.fade);
+      .set('uHurt', this.hurt).set('uFade', this.fade).set('uBare', this.bare);
     minimap.bindCache(p);
     drawFullscreen(gl);
   }

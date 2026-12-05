@@ -27,10 +27,12 @@ function SideState({ locked, confirmed }: { locked: boolean; confirmed: boolean 
 function TradePanel({ s, e, c }: { s: Social; e: Economy; c: ContentText }) {
   const tr = s.trade;
   const partner = tr.partner.value;
-  const [view, setView] = useState<GearItem | null>(null);
+  // The partner's item looked at, by uid: its lines are read from the table as it is now, never from a copy.
+  const [viewUid, setViewUid] = useState<string | null>(null);
   if (!partner) return null;
   const mine = tr.mine.value;
   const theirs = tr.theirs.value;
+  const view = e.tradeTheirs.value.find((it) => it?.uid === viewUid) ?? null;
   const bag = e.bag.value;
   const onTable = e.tradeMine.value;
   const offered = new Set(onTable.flatMap((it) => (it ? [it.uid] : [])));
@@ -97,8 +99,8 @@ function TradePanel({ s, e, c }: { s: Social; e: Economy; c: ContentText }) {
                   key={i}
                   item={it}
                   c={c}
-                  on={!!it && view?.uid === it.uid}
-                  onClick={() => setView(it && view?.uid !== it.uid ? it : null)}
+                  on={!!it && viewUid === it.uid}
+                  onClick={() => setViewUid(it && viewUid !== it.uid ? it.uid : null)}
                 />
               ))}
             </div>

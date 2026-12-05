@@ -13,6 +13,49 @@ Confirm and Cancel. The client could not see the partner's offer, so two things 
 
 The events reach only the two sides (scope Pair), so nobody else sees the table. `pnpm e2e trade` drives it through the UI with two heroes.
 
+On the client, an ask nobody answers is withdrawn after 35 s; closing the table takes the panel away at once, and so
+does a "no trade is open" refusal (a table closed while the link was down tells nobody again); a table opening ends the
+auto hunt.
+
+## Auto hunt goes back after a death, and a timer (2026-12-06)
+
+The auto hunt can now walk back to its spot after a death and hunt on, and end by itself after 30 min, 1 or 2 hours
+(client.md §9.9). Both are off by default.
+
+- **Respawn stays the server's.** The server already raises the hero at the waystone after 3.2 s; the client only
+  waits for `AvatarRespawned` and auto-walks back by path. No new rule, no new message.
+- **At most three returns.** A spot that kills the hero again and again would wear gear down to nothing while the
+  player is away: the fourth death stops the hunt and says so.
+- **A hidden tab pauses, it does not stop.** A hidden page runs no frames (the engine's rule), so nothing is sent;
+  the hunt stays on and goes on when the tab is shown, with one line telling the player it was paused. The timer
+  counts wall time from the start, hidden time included: it is a limit on the session, not on fighting.
+
+## Auto hunt settings (2026-12-06)
+
+The auto hunt's radius, tonic shares and skills were fixed. They are now settings (client.md §9.9), per device like
+the loot filter: range, health and mana tonic shares, which skills, pickup on or off, which monsters to leave alone
+(bosses by default, and monsters more than 5 levels above), and whether to stop with no tonics left or a full bag.
+
+- **Left alone is not ignored.** A monster the settings leave alone that strikes first is fought back: walking on
+  while a boss hits the hero would kill it. The player is told once.
+- **Stop with no tonics, on by default.** Low health with nothing to drink is the one moment the hunt would most
+  likely end in a death, which costs durability; handing control back is safer than going on.
+- **Durability is only named.** Gear wears on death alone, and a death already ends the hunt, so it is not checked
+  while hunting: the hunt names gear at 20 or less when it starts.
+
+## Auto hunt picks up the hero's drops (2026-12-06)
+
+The auto hunt (client.md §9.9) left every drop on the ground, ran dry of mana and showed nothing of what it did. It now
+goes for the hero's own drops between two monsters, drinks a mana tonic below 25 %, and its badge counts kills,
+experience an hour, gold and items.
+
+- **Own drops only.** It never takes a public drop: another player's kill can leave one, and a bot sweeping it up
+  would be rude. The `PERSONAL` flag the client already gets says which drops are the hero's.
+- **The loot filter decides the gear.** No setting of its own: gear the filter hides is gear the player said they do
+  not want, so the hunt leaves it. Gold, materials and tonics are always fetched.
+- **Still client-only.** The pickup is the click's own `pickUp` sent for the player, and the counts come from events the
+  client already gets. No wire, sim or server change.
+
 ## The select screen draws the hero's own gear (2026-12-05)
 
 The hero on character select wore its class's starter gear whatever it had found since. `GET /v1/mmo/characters` now
@@ -48,6 +91,10 @@ bar's skills as they come ready, drinks a tonic below 35 % health, and walks bac
   faces it back. A turn draws a new picture, at most one a frame while the drag moves, and nothing once it stops: the
   hero never spins by itself, so an open bag costs nothing. The turn is kept while the page lives.
 - The sketch stays as the fallback until the first picture.
+- Only the hero is drawn, with no ground, trees or sky behind it: the trees and rocks around the hero filled the small
+  picture and hid the gear. The picture's background is the panel's own paper colour, so the hero stands on the page.
+  A transparent picture would need the game canvas to have an alpha channel, or a read back of the pixels; a flat
+  colour needs neither, and the frame is cheaper (no ground or props).
 
 ## No overworld quest marks inside a dungeon (2026-12-05)
 

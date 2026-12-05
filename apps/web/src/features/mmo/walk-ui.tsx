@@ -1,9 +1,10 @@
 // Auto-walk's HUD (docs/specs/client.md §9.6): the "Auto-walking to X" badge with its cancel button, and the choice
 // a map pin offers (walk there, only show the way, remove it).
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../../shared/i18n';
 import type { AutoWalk } from './auto-walk';
-import { huntOn } from './auto-hunt';
+import { huntOn, huntReturning, huntStats, xpPerHour } from './auto-hunt';
+import { huntSettingsAsked } from './hunt-settings-panel';
 
 /** Top centre while the hero is walked or guided; its button ends it. */
 export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
@@ -53,16 +54,54 @@ export function AutoWalkBadge({ walk }: { walk: AutoWalk }) {
   );
 }
 
-/** Top centre while the auto hunt is on (auto-hunt.ts); its button, or Z, ends it. */
-export function AutoHuntBadge() {
+/** Top centre while the auto hunt is on (auto-hunt.ts); its button, or Z, ends it. Under its name, what the hunt has
+ *  brought in so far: kills, experience an hour, gold and items. */
+export function AutoHuntBadge({ onSettings }: { onSettings(): void }) {
   if (!huntOn.value) return null;
+  return <HuntBadge onSettings={onSettings} />;
+}
+
+/** How often (ms) the badge works the hourly rate out again. */
+const RATE_MS = 5000;
+
+function HuntBadge({ onSettings }: { onSettings(): void }) {
+  // The hourly rate moves with the clock as well as with the counts.
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(performance.now()), RATE_MS);
+    return () => clearInterval(id);
+  }, []);
+  const kills = huntStats.kills.value;
+  const xp = huntStats.xp.value;
+  const gold = huntStats.gold.value;
+  const items = huntStats.items.value;
+  const rate = xpPerHour(xp, now - huntStats.since.value);
+  const line = huntReturning.value
+    ? t('hunt.back.badge')
+    : kills + gold + items === 0
+      ? t('hunt.badgeSub')
+      : rate > 0
+        ? t('hunt.statsRate', { kills, rate, gold, items })
+        : t('hunt.stats', { kills, xp, gold, items });
   return (
     <div class="plate mmo-walk" role="status" aria-live="polite" data-testid="auto-hunt">
       <span class="mmo-walk-mark hunt" aria-hidden="true" />
       <span class="mmo-walk-words">
         <span>{t('hunt.badge')}</span>
-        <small>{t('hunt.badgeSub')}</small>
+        <small data-testid="auto-hunt-stats">{line}</small>
       </span>
+      <button
+        type="button"
+        class="btn mmo-walk-cancel"
+        data-act="hunt-settings"
+        title={t('hunt.set.title')}
+        onClick={() => {
+          huntSettingsAsked.value = true;
+          onSettings();
+        }}
+      >
+        {t('hunt.settings')}
+      </button>
       <button type="button" class="btn mmo-walk-cancel" data-act="hunt-stop" onClick={() => (huntOn.value = false)}>
         {t('hunt.stop')}
       </button>
