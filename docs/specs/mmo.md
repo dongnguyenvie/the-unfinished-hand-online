@@ -2168,7 +2168,7 @@ or an amulet). The avatar's level must meet the item's required level. A held it
 armor. Affixes, aspects, sockets and durability do nothing while he holds it; it never wears, never drops at a
 death and cannot be traded, listed, salvaged or sold until it is taken back to the bag.
 
-**Runtime.** The body is a companion of the Tamer runtime (`zone/systems/pets.rs`) with `kind` `0x100 + role`, in
+**Runtime.** The body is a companion of the Tamer runtime (`zone/systems/pets/`) with `kind` `0x100 + role`, in
 its own block of the pool after the pet slots, one per avatar slot, so no pet cap counts it. What is its own is in
 `zone/systems/companion.rs` (run right after the pet system). Nothing allocates after the world is made.
 
