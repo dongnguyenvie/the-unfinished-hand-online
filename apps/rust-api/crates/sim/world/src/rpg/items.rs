@@ -25,9 +25,6 @@ pub const MAX_ITEM_AFFIXES: usize = 4;
 /// Maximum sockets on an item (`mmo.md` §4.2, §13.6).
 pub const MAX_SOCKETS: usize = 3;
 
-/// Maximum upgrade level (`+0..=+10`, `mmo.md` §13.6).
-pub const MAX_UPGRADE: u8 = 10;
-
 /// Base stat bonus per upgrade level (`+5%`, `mmo.md` §13.6).
 pub const UPGRADE_STAT_PCT: f32 = 0.05;
 

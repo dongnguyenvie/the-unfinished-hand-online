@@ -144,6 +144,7 @@ pub fn emit(keys: &Keys, db: &ContentDb, hash: u64, version: u32) -> String {
     }
     let _ = writeln!(s, "];");
     item_art(&mut s, db);
+    forge_rules(&mut s, db);
     let sketches: Vec<&str> = db
         .pets
         .rows()
@@ -909,6 +910,64 @@ fn item_base_stats(s: &mut String, db: &ContentDb) {
         );
     }
     let _ = writeln!(s, "];");
+}
+
+/// The forge's numbers (`item_rules.json` `crafting`), which the sim reads from the same rows.
+fn forge_rules(s: &mut String, db: &ContentDb) {
+    let f = &db.item_rules.crafting;
+    let chance: Vec<String> = f.upgrade_chance.iter().map(u8::to_string).collect();
+    let _ = writeln!(s);
+    let _ = writeln!(s, "/** The maximum upgrade level (§13.6). */");
+    let _ = writeln!(s, "export const MAX_UPGRADE: number = {};", f.max_upgrade());
+    let _ = writeln!(s, "/** Success percentage per target level, from +1. */");
+    let _ = writeln!(
+        s,
+        "export const UPGRADE_CHANCE: readonly number[] = [{}];",
+        chance.join(", ")
+    );
+    let _ = writeln!(
+        s,
+        "/** From this level a failed upgrade drops one level unless a ward is spent. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UPGRADE_DROP_AT: number = {};",
+        f.upgrade_drop_at
+    );
+    let _ = writeln!(
+        s,
+        "/** Upgrading to this level and above waits for chapter `UPGRADE_GATE_CHAPTER`. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const UPGRADE_GATE_AT: number = {};",
+        f.upgrade_gate_at
+    );
+    let _ = writeln!(
+        s,
+        "export const UPGRADE_GATE_CHAPTER: number = {};",
+        f.upgrade_gate_chapter
+    );
+    let _ = writeln!(
+        s,
+        "/** The `MATERIAL_KEYS` rows of the ward and of the material a new socket takes. */"
+    );
+    let _ = writeln!(
+        s,
+        "export const WARD_MATERIAL: number = {};",
+        f.ward_material.index()
+    );
+    let _ = writeln!(
+        s,
+        "export const SOCKET_MATERIAL: number = {};",
+        f.socket_material.index()
+    );
+    let _ = writeln!(s, "/** Gems of one grade combined into one of the next. */");
+    let _ = writeln!(
+        s,
+        "export const GEM_COMBINE_COUNT: number = {};",
+        f.gem_combine_count
+    );
 }
 
 /// What the client draws an item from: the mesh and the icon (`renderer-three` `pencil/gear`).

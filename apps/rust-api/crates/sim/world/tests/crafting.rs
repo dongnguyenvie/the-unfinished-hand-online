@@ -18,9 +18,8 @@ use rb_sim_world::rpg::items::{
 };
 use rb_sim_world::rpg::stats::StatId;
 use rb_sim_world::zone::systems::crafting::{
-    CraftOp, CraftProgress, MAX_CRAFT_LEDGER, UPGRADE_GATE_AT, UPGRADE_GATE_CHAPTER,
-    add_socket_gold_cost, imprint_gold_cost, reroll_gold_cost, unsocket_gold_cost,
-    upgrade_gold_cost,
+    CraftOp, CraftProgress, MAX_CRAFT_LEDGER, add_socket_gold_cost, imprint_gold_cost,
+    reroll_gold_cost, unsocket_gold_cost, upgrade_gold_cost,
 };
 use rb_sim_world::zone::systems::vendors::{self, Goods, OP_CRAFTING, OpResult};
 use rb_sim_world::zone::terrain::{DEFAULT_WORLD_SEED, ZoneTerrain};
@@ -406,7 +405,7 @@ fn open_upgrade_gate(w: &mut ZoneWorld, a: u16) {
         .chapters
         .rows()
         .iter()
-        .find(|c| c.number + 1 == UPGRADE_GATE_CHAPTER)
+        .find(|c| c.number + 1 == db().item_rules.crafting.upgrade_gate_chapter)
         .unwrap();
     let mut prog = *w.craft_progress(a).unwrap();
     prog.flags.set(ch.done_flag.index());
@@ -432,7 +431,8 @@ fn upgrade_to_plus_seven_waits_for_chapter_three() {
     let mut r = setup(100_000);
     upgrade_mats(&mut r.w, r.a);
     let mut sword = ItemInstance::new(410, base("sword"), Rarity::Rare, 30);
-    sword.upgrade = UPGRADE_GATE_AT - 1;
+    let gate_at = db().item_rules.crafting.upgrade_gate_at;
+    sword.upgrade = gate_at - 1;
     set_bag(&mut r.w, r.a, 0, Some(sword));
     let op = CraftOp::Upgrade {
         npc: r.smith,
@@ -450,7 +450,7 @@ fn upgrade_to_plus_seven_waits_for_chapter_three() {
         r.w.avatars().sheet[r.a as usize].inventory.bag[0]
             .unwrap()
             .upgrade,
-        UPGRADE_GATE_AT - 1
+        gate_at - 1
     );
 
     open_upgrade_gate(&mut r.w, r.a);
