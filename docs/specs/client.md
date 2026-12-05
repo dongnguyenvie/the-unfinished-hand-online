@@ -2012,6 +2012,25 @@ dropped network by itself; no admin action. Files: `features/mmo/version-watch.t
   (or `"none"`, `null`, and `"web"`) fakes one side.
 - Effective from the deploy after the one that ships it: an older page has no detection.
 
+### 9.9 Auto hunt
+
+The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "Auto hunt"). Files:
+`features/mmo/auto-hunt.ts` (state, constants, picks), the loop in `mmo-zone.ts` (`huntFrame`), the badge in `walk-ui.tsx`
+(`AutoHuntBadge`) and the touch menu row in `touch-ui.tsx`.
+
+- **On and off.** Z, or the touch menu's "Auto hunt" row, turns it on where the hero stands (the spot); Z again, the
+  badge's Stop, moving by keys or the stick, a click on the ground, an auto-walk, death, a duel and a zone change turn
+  it off. Not while dead or in a duel. A cutscene or an open dialogue holds it.
+- **Each look** (every `HUNT_THINK_S`, 0.2 s; nothing allocates): below `HUNT_TONIC_AT` (35 %) of health it drinks a
+  tonic when it has one ready. A target is kept while it is a live monster in view within `HUNT_RADIUS` (18 u) of the
+  spot plus 3 u; otherwise the nearest such monster to the hero is targeted with pursue, as a click on it does (the
+  server walks up and swings slot 1). The target is named again every `HUNT_PURSUE_S` (2 s), for the server drops a
+  pursuit on a step. Then one of slots 2–6 is cast: ready, payable (not `hud.dry`), and the target within the skill's
+  range (`HUNT_SELF_REACH`, 4 u, for a skill without one); a slot it cast waits `HUNT_CAST_GAP_S` (0.6 s). On touch only
+  the slots with a button. With no monster near, the hero walks back to the spot once farther than `HUNT_HOME` (4 u).
+- **Never a player**: it picks monsters only, in PK too. It sends the player's own actions, which the server checks
+  as any other.
+
 ## 10. Renderers
 
 ### 10.1 `@repo/renderer-three` (3D)

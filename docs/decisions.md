@@ -1,5 +1,18 @@
 # Decisions
 
+## Auto hunt (2026-12-05)
+
+mmo.md §13.2 said "no auto-combat, ever". The owner asked for an auto hunt with a key, so the client now has one
+(client.md §9.9): Z, or a touch menu row, hunts the monsters within 18 u of the spot it was turned on at, casts the
+bar's skills as they come ready, drinks a tonic below 35 % health, and walks back to the spot.
+
+- **On the client, not the server.** It sends the same target, pursue and cast actions a player sends, so the server
+  checks it as any input, and nothing in the sim, the wire or the contract changed. It runs only while the game is open
+  and in the zone; there is still no offline or server-side combat.
+- **Monsters only.** It never picks a player, in PK too, and a duel turns it off.
+- **Any manual move ends it** (keys, the stick, a click on the ground, an auto-walk), so the player always takes the
+  hero back at once.
+
 ## Only the boss ends a world boss event (2026-12-05)
 
 At half life a world boss summons copies of its own kind (`summon_around`). Killing one of them met the event's kill

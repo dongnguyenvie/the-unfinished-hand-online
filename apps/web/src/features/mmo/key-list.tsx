@@ -16,6 +16,7 @@ const KEYS: readonly (readonly [string, MessageKey])[] = [
   ['K', 'keys.tree'],
   ['J', 'keys.journal'],
   ['M', 'keys.map'],
+  ['Z', 'keys.autoHunt'],
   ['Enter', 'keys.chat'],
   [FULLSCREEN_KEY, 'keys.fullscreen'],
   ['Esc', 'keys.menu'],

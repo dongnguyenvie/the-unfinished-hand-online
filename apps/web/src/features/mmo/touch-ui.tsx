@@ -17,6 +17,7 @@ import type { BigButtonChoice, SkillButtonCount } from './mmo-settings';
 import type { MmoZoneHandle } from './mmo-zone';
 import type { Quests } from './quests';
 import { stick, touchSettings } from './touch-mode';
+import { huntOn } from './auto-hunt';
 
 /** Below this share of the stick's reach the hero stands. */
 const DEAD_ZONE = 0.2;
@@ -321,6 +322,19 @@ export function TouchHudRows({
       >
         {t('hud.menu.labels')}
         <b class="mmo-badge">{t(touchLabels.value ? 'mmo.settings.loot.on' : 'mmo.settings.loot.off')}</b>
+      </Btn>
+      <Btn
+        class="btn"
+        data-row="auto-hunt"
+        data-testid="touch-auto-hunt"
+        aria-pressed={huntOn.value}
+        onClick={() => {
+          huntOn.value = !huntOn.peek();
+          close();
+        }}
+      >
+        {t('hud.menu.autoHunt')}
+        <b class="mmo-badge">{t(huntOn.value ? 'mmo.settings.loot.on' : 'mmo.settings.loot.off')}</b>
       </Btn>
       {canFullscreen() && (
         <Btn

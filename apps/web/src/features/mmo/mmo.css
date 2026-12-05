@@ -4291,6 +4291,10 @@ body.touch .mmo-walk {
   border-top: 3px dashed var(--vermilion);
   animation: mmo-walk-march 0.9s linear infinite;
 }
+.mmo-walk-mark.hunt {
+  border-top-color: var(--vermilion);
+  border-top-style: solid;
+}
 .mmo-walk-mark.guide {
   border-top-color: var(--sun);
 }
