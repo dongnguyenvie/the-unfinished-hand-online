@@ -79,7 +79,7 @@ import {
 import { PET_ENTRIES, PET_STANCE } from './pets';
 import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
-import { askDoll, dollDue, dollPainted, dollTurn } from './doll-portrait';
+import { askDoll, dollDue, dollPainted, dollPaper, dollTurn } from './doll-portrait';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
@@ -923,7 +923,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     d.shade = p.shade;
     d.meshLevel = p.meshLevel;
     d.pose[3] = -1;
-    if (view.portrait(scene, d, out, dollTurn())) dollPainted();
+    if (view.portrait(scene, d, out, dollTurn(), dollPaper())) dollPainted();
   };
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
@@ -1964,7 +1964,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       return;
     }
     const radius = RANGE_U[set.range];
-    const low = hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
+    // No health at all is a death the HUD heard of first: not a reason to stop for tonics.
+    const low = hud.hp.peek() > 0 && hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
     const tonics = (hud.count[6] as (typeof hud.count)[number]).peek() ?? 0;
     if (low && tonics === 0 && set.stopNoTonic) {
       // Low with nothing to drink: the player takes over before the next blow.
@@ -2799,7 +2800,8 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         moves.frame(slot, e, dt, hpFrac);
         // A burrowed, disguised or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0 && (e.extra & DISGUISED) === 0) foes.add(slot, e.x, e.z);
-        huntAvoid[slot] = huntLive && huntAvoids(huntSet, e.rank, level, heroLevel) ? 1 : 0;
+        // `huntOn`, not `huntLive`: the hunt's first look, later this frame, already needs the mark.
+        huntAvoid[slot] = huntOn.peek() && huntAvoids(huntSet, e.rank, level, heroLevel) ? 1 : 0;
       }
       if (slot === ownId) {
         ownEntity = e;
