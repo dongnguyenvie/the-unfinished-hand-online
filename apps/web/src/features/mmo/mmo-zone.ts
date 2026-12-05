@@ -123,12 +123,10 @@ import {
   HUNT_HOME,
   HUNT_LOOT_GIVE_UP_S,
   HUNT_LOOT_SAFE,
-  HUNT_MANA_AT,
   HUNT_PURSUE_S,
-  HUNT_RADIUS,
   HUNT_SELF_REACH,
   HUNT_THINK_S,
-  HUNT_TONIC_AT,
+  HUNT_WORN_LOW,
   HuntLoot,
   huntKeeps,
   huntOn,
@@ -137,6 +135,8 @@ import {
   resetHuntStats,
 } from './auto-hunt';
 import { LOOT_MAGNET } from './drop-groups';
+import { huntAvoids, huntSettings, RANGE_U } from './hunt-settings';
+import { isMountItem } from './item-compare';
 import { lootSettings, minRarity } from './loot-filter';
 import { ZoneAudio } from './zone-audio';
 import { damageText } from './damage-label';
@@ -1249,6 +1249,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
           value,
         );
         if (actor === ownId || other === ownId) fightUntil = scene.time + FIGHT_S;
+        // A monster the hunt leaves alone that strikes the hero first is fought back (hunt-settings.ts).
+        if (huntLive && other === ownId && (flags & EFLAG_FROM_MONSTER) !== 0 && huntAvoid[actor] === 1)
+          huntProvoked(actor);
         const ent = slots[other];
         if (ent) ent.flash = 1;
         // A skill's mark on each monster it strikes: a hit from an avatar itself, not damage over time.
@@ -1273,10 +1276,15 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         else if (huntLive && flags === DROP_ITEM) huntStats.items.value++;
         if (value === lootGoing) lootGoing = 0;
       } else if (kind === ZEV_BAG_FULL && actor === ownId && huntLive && !huntLoot.bagFull) {
-        // Gear waits for room in the bag; gold, materials and tonics are still picked up.
-        huntLoot.bagFull = true;
-        if (value === lootGoing) lootGoing = 0;
-        showToast(t('hunt.bagFull'), t('hunt.bagFullSub'), 4);
+        if (huntSettings.peek().stopBagFull) {
+          stopHunt();
+          showToast(t('hunt.stopped.bagFull'), t('hunt.stopped.bagFullSub'), 5);
+        } else {
+          // Gear waits for room in the bag; gold, materials and tonics are still picked up.
+          huntLoot.bagFull = true;
+          if (value === lootGoing) lootGoing = 0;
+          showToast(t('hunt.bagFull'), t('hunt.bagFullSub'), 4);
+        }
       } else if (kind === ZEV_MISS) {
         if (value === MISS_WINDED && (flags & EFLAG_TO_MONSTER) !== 0) moves.winded(other, slots[other] ?? null);
         plates.float(null, x, y, z, t('demo.float.evaded'), 'miss');
@@ -1766,6 +1774,23 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   const huntCast = new Float64Array(SLOT_COUNT);
   /** The hero's own drops near the spot (auto-hunt.ts): seen by the entity loop, gone for between two monsters. */
   const huntLoot = new HuntLoot();
+  /** By wire slot, refreshed by the entity loop while the hunt runs: 1 for a monster the settings leave alone. */
+  const huntAvoid = new Uint8Array(N);
+  /** The last such monster the player was told about, so a fight says it once. */
+  let huntWarned = -1;
+
+  /** A monster the hunt leaves alone struck the hero: the hunt turns on it, and says so once. */
+  const huntProvoked = (s: number): void => {
+    if (targetSlot !== s) {
+      goalOn = false;
+      targetFoe(s, true);
+      huntPursue = scene.time + HUNT_PURSUE_S;
+    }
+    if (huntWarned !== s) {
+      huntWarned = s;
+      showToast(t('hunt.provoked'), t('hunt.provokedSub'), 4);
+    }
+  };
   /** The drop id the hunt walks to (0: none), when it gives up on it, and when it asks the server for gear again. */
   let lootGoing = 0;
   let lootUntil = 0;
@@ -1819,7 +1844,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     if (dead || social.duelFoe() >= 0) return;
     walk.stop();
     huntOn.value = true;
-    showToast(t('hunt.on'), t('hunt.onSub'));
+    // Gear near breaking is named: a death on the hunt wears it further.
+    const worn = economy.worn.peek().some((w) => w !== null && !isMountItem(w) && w.durability <= HUNT_WORN_LOW);
+    showToast(t('hunt.on'), t(worn ? 'hunt.wornLow' : 'hunt.onSub'), worn ? 5 : 4);
   };
 
   /** One look of the hunt, at most every `HUNT_THINK_S`: a tonic, the target, then one skill. */
@@ -1838,24 +1865,30 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       huntCast.fill(0);
       huntLoot.reset();
       lootGoing = 0;
+      huntWarned = -1;
       resetHuntStats(performance.now());
     }
     huntThink -= dt;
     if (huntThink > 0) return;
     huntThink = HUNT_THINK_S;
-    if (
-      hud.hp.peek() < hud.maxHp.peek() * HUNT_TONIC_AT &&
-      ((hud.count[6] as (typeof hud.count)[number]).peek() ?? 0) > 0 &&
-      (barReady[6] ?? 0) <= currentTick &&
-      now >= (huntCast[6] ?? 0)
-    ) {
+    const set = huntSettings.peek();
+    const radius = RANGE_U[set.range];
+    const low = hud.hp.peek() < hud.maxHp.peek() * set.hpAt;
+    const tonics = (hud.count[6] as (typeof hud.count)[number]).peek() ?? 0;
+    if (low && tonics === 0 && set.stopNoTonic) {
+      // Low with nothing to drink: the player takes over before the next blow.
+      stopHunt();
+      showToast(t('hunt.stopped.noTonic'), t('hunt.stopped.noTonicSub'), 5);
+      return;
+    }
+    if (low && tonics > 0 && (barReady[6] ?? 0) <= currentTick && now >= (huntCast[6] ?? 0)) {
       huntCast[6] = now + 1;
       useSlot(6);
     }
     // A mana tonic, for a class whose pool is spent (one that fills from empty has no use for it).
     if (
       !hud.resFill.peek() &&
-      hud.mana.peek() < hud.maxMana.peek() * HUNT_MANA_AT &&
+      hud.mana.peek() < hud.maxMana.peek() * set.manaAt &&
       ((hud.count[7] as (typeof hud.count)[number]).peek() ?? 0) > 0 &&
       (barReady[7] ?? 0) <= currentTick &&
       now >= (huntCast[7] ?? 0)
@@ -1864,10 +1897,10 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       useSlot(7);
     }
     let s = targetSlot;
-    if (!huntKeeps(foes, s, huntX, huntZ, HUNT_RADIUS)) {
+    if (!huntKeeps(foes, s, huntX, huntZ, radius)) {
       // Between two monsters: the hero's own drops first.
-      if (huntLootStep(now, hx, hz)) return;
-      s = huntPick(foes, hx, hz, huntX, huntZ, HUNT_RADIUS);
+      if (set.loot && huntLootStep(now, hx, hz)) return;
+      s = huntPick(foes, hx, hz, huntX, huntZ, radius, huntAvoid);
       if (s < 0) {
         // Nothing near: back to the spot, where the next pack comes.
         if (!goalOn && Math.hypot(huntX - hx, huntZ - hz) > HUNT_HOME) walkTo(huntX, huntZ);
@@ -1891,6 +1924,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     const last = touchMode.peek() ? Math.min(5, touchSettings.peek().skillButtons) : 5;
     for (let i = 1; i <= last; i++) {
       const sk = barSkills[i] ?? -1;
+      if ((set.skills & (1 << i)) === 0) continue;
       if (sk < 0 || (barReady[i] ?? 0) > currentTick || now < (huntCast[i] ?? 0)) continue;
       if ((hud.dry[i] as (typeof hud.dry)[number]).peek()) continue;
       const range = content.SKILL_RANGE[sk] ?? 0;
@@ -2508,6 +2542,9 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
     dropLabels.begin(scene.time);
     huntLoot.begin();
     const lootMin = huntLive ? minRarity(lootSettings.peek().show) : 0;
+    const huntSet = huntSettings.peek();
+    const huntRadius = RANGE_U[huntSet.range];
+    const heroLevel = hud.level.peek();
     bubbles.begin(scene.time);
     mapFrame.partyN = 0;
     questMarks.begin();
@@ -2671,6 +2708,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
         moves.frame(slot, e, dt, hpFrac);
         // A burrowed, disguised or dying one is no pick for a skill key, Tab or the touch Attack.
         if ((zflags & (ZFLAG_DEAD | ZFLAG_INVULN)) === 0 && (e.extra & DISGUISED) === 0) foes.add(slot, e.x, e.z);
+        huntAvoid[slot] = huntLive && huntAvoids(huntSet, e.rank, level, heroLevel) ? 1 : 0;
       }
       if (slot === ownId) {
         ownEntity = e;
@@ -2757,7 +2795,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
             scene.player.z,
           );
           // The auto hunt picks up the hero's own drops only.
-          if (huntLive && (zflags & ZFLAG_PERSONAL) !== 0)
+          if (huntLive && huntSet.loot && (zflags & ZFLAG_PERSONAL) !== 0)
             huntLoot.see(
               slot,
               slotValues[slot] ?? 0,
@@ -2769,7 +2807,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
               scene.player.z,
               huntX,
               huntZ,
-              HUNT_RADIUS,
+              huntRadius,
               lootMin,
               LOOT_MAGNET,
             );
