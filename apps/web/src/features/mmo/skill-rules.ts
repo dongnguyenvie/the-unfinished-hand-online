@@ -7,7 +7,8 @@ import { branchLock, NO_CHOICE, type BranchChoice, type BranchLock, type BranchT
 
 export type TreeNode = (typeof story.SKILL_TREES)[number][number];
 
-export const START_POINTS = 2;
+/** Skill points a level 1 hero starts with: `rb_sim_content::tree::START_POINTS`, which the sim counts with. */
+export const START_POINTS = story.START_POINTS;
 
 export const BRANCHES: BranchTables = {
   branches: story.BRANCHES,
