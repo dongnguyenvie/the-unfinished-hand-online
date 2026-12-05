@@ -3,6 +3,7 @@
 // and optional Google/Apple when configured.
 import { apiError } from './api-error';
 import { accountError } from './account-errors';
+import { authedFetch, type AuthedFetch } from './authed-fetch';
 import type { Lang } from '../../shared/i18n';
 
 const ACCESS_KEY = 'mmo.accessToken';
@@ -86,8 +87,15 @@ export class MmoAuth {
   private refresh = lsGet(REFRESH_KEY) ?? '';
   private userId = lsGet(USER_KEY) ?? '';
   private inflightRefresh: Promise<string> | null = null;
+  private readonly authed: AuthedFetch;
 
-  constructor(private readonly base: string) {}
+  constructor(private readonly base: string) {
+    this.authed = authedFetch(
+      base,
+      () => this.access,
+      () => (this.refresh ? this.refreshSession() : null),
+    );
+  }
 
   get token(): string {
     return this.access;
@@ -174,20 +182,8 @@ export class MmoAuth {
   }
 
   /** A member call with the bearer token, retried once after a refresh on 401. */
-  private async member(path: string, init: { method: string; body?: unknown } = { method: 'GET' }): Promise<Response> {
-    const send = (): Promise<Response> =>
-      fetch(`${this.base}${path}`, {
-        method: init.method,
-        headers: {
-          Authorization: `Bearer ${this.access}`,
-          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      });
-    const res = await send();
-    if (res.status !== 401 || !this.refresh) return res;
-    await this.refreshSession();
-    return send();
+  private member(path: string, init: { method: string; body?: unknown } = { method: 'GET' }): Promise<Response> {
+    return this.authed(init.method, path, init.body);
   }
 
   /** Creates a username account (no email) and signs in. */
@@ -310,15 +306,7 @@ export class MmoAuth {
   }
 
   async getMe(): Promise<MeAccount> {
-    let res = await fetch(`${this.base}/me`, {
-      headers: { Authorization: `Bearer ${this.access}` },
-    });
-    if (res.status === 401 && this.refresh) {
-      await this.refreshSession();
-      res = await fetch(`${this.base}/me`, {
-        headers: { Authorization: `Bearer ${this.access}` },
-      });
-    }
+    const res = await this.member('/me');
     if (!res.ok) throw await apiError(res, 'signIn');
     const { me } = (await res.json()) as { me: MeAccount };
     this.userId = me.id;
@@ -329,19 +317,7 @@ export class MmoAuth {
 
   async updateLocale(locale: Lang): Promise<void> {
     if (!this.access) return;
-    let res = await fetch(`${this.base}/me/locale`, {
-      method: 'PUT',
-      headers: { Authorization: `Bearer ${this.access}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locale }),
-    });
-    if (res.status === 401 && this.refresh) {
-      await this.refreshSession();
-      res = await fetch(`${this.base}/me/locale`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${this.access}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locale }),
-      });
-    }
+    const res = await this.member('/me/locale', { method: 'PUT', body: { locale } });
     if (!res.ok) throw await apiError(res, 'mmo');
   }
 
