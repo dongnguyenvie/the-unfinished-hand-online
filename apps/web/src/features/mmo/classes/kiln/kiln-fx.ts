@@ -19,8 +19,8 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import type { EmberContext, EmberOwner, EmberPart } from './ember-kit';
-import { kilnHud } from './ember-hud';
+import type { EmberContext, EmberOwner, EmberPart } from '../ember/ember-kit';
+import { kilnHud } from '../ember/ember-hud';
 import { GLAZE, KILN_ASH, KILN_CLAY, KILN_HOT, KilnGlaze, shards } from './kiln-glaze';
 
 const VENT = content.SKILL.vent;

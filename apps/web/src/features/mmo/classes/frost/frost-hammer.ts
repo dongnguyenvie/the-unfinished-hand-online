@@ -11,7 +11,7 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import { type EmberContext, FROST as FROST_ELEMENT } from './ember-kit';
+import { type EmberContext, FROST as FROST_ELEMENT } from '../ember/ember-kit';
 import type { FrostLines } from './frost-lines';
 
 export const HAMMER = content.SKILL.hammer_tap;

@@ -14,7 +14,7 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import { t } from '../../shared/i18n';
+import { t } from '../../../../shared/i18n';
 import { GreatBeast } from './tamer-beast';
 import {
   AVATARS,

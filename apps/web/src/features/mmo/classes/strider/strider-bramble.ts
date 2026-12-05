@@ -20,8 +20,8 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import type { DoseMarks } from './branch-fx';
-import { applyChanges } from './skill-change';
+import type { DoseMarks } from '../../branch-fx';
+import { applyChanges } from '../../skill-change';
 import type { StriderCtx, StriderPart } from './strider-fx';
 
 type Pencil = [number, number, number];

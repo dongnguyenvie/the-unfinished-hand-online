@@ -19,7 +19,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { AVATARS, SIGN_INSTEAD, type TamerBranch, type TamerKit } from './tamer-kit';
-import { MAX_TETHERS, TETHER_LAID, type TetherRow } from './tethers';
+import { MAX_TETHERS, TETHER_LAID, type TetherRow } from '../../tethers';
 
 /** A damage event's `flags`. */
 const TO_MONSTER = 1 << 1;

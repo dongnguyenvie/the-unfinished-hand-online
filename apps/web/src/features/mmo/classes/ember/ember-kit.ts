@@ -2,9 +2,9 @@
 // them, what the own hero's resource and switches say, and the shape of a part. `ember-fx.ts` puts them together.
 import type { FxOpts, PencilEntity, PencilView, SkillCastFx } from '@repo/renderer-three/pencil';
 
-import type { Cue } from './branch-fx';
+import type { Cue } from '../../branch-fx';
 import type { EmberMark, EmberMarks, MarkNews } from './ember-marks';
-import type { Foes } from './target-pick';
+import type { Foes } from '../../target-pick';
 
 /** Element numbers, as events and the content write them. */
 export const FIRE = 1;

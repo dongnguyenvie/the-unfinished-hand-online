@@ -3,7 +3,7 @@
 // each frame from records made in the constructor.
 import { type FxOpts, NIB_OVER, type PencilEntity } from '@repo/renderer-three/pencil';
 
-import type { EmberContext } from './ember-kit';
+import type { EmberContext } from '../ember/ember-kit';
 
 export type NibColor = NonNullable<FxOpts['color']>;
 

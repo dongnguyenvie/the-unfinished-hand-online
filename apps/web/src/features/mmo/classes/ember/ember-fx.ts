@@ -11,11 +11,11 @@ import type { FxOpts, PencilEntity, SkillCastFx } from '@repo/renderer-three/pen
 import { type EmberContext, type EmberHost, type EmberOwner, type EmberPart, newOwner } from './ember-kit';
 import { clearEmberHud } from './ember-hud';
 import { type EmberMark, EmberMarks, type MarkNews } from './ember-marks';
-import { FrostFx } from './frost-fx';
-import { KilnFx } from './kiln-fx';
-import { NibFx } from './nib-fx';
-import type { GearItem } from './economy';
-import { learnedParams, nodeChanges } from './skill-change';
+import { FrostFx } from '../frost/frost-fx';
+import { KilnFx } from '../kiln/kiln-fx';
+import { NibFx } from '../nib/nib-fx';
+import type { GearItem } from '../../economy';
+import { learnedParams, nodeChanges } from '../../skill-change';
 
 const NONE_ROW = -1;
 

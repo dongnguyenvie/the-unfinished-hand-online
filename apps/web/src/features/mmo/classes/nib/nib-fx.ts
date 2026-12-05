@@ -23,8 +23,8 @@ import {
   WIRE_STRIKE,
 } from '@repo/renderer-three/pencil';
 
-import { type EmberContext, type EmberPart, STORM } from './ember-kit';
-import { type EmberMark, MARK_NIB, type MarkNews } from './ember-marks';
+import { type EmberContext, type EmberPart, STORM } from '../ember/ember-kit';
+import { type EmberMark, MARK_NIB, type MarkNews } from '../ember/ember-marks';
 import { NibBolt, nibColor } from './nib-bolt';
 import { NibRead } from './nib-read';
 import { type NibColor, NibZaps } from './nib-zaps';

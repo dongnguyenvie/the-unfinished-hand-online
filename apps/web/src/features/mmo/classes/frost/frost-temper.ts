@@ -11,8 +11,8 @@ import {
   type PencilEntity,
 } from '@repo/renderer-three/pencil';
 
-import type { EmberContext, EmberOwner } from './ember-kit';
-import { temperHud, ventHud } from './ember-hud';
+import type { EmberContext, EmberOwner } from '../ember/ember-kit';
+import { temperHud, ventHud } from '../ember/ember-hud';
 import { RULE } from './frost-lines';
 
 const { FROST, WHITE } = FX_COLORS;

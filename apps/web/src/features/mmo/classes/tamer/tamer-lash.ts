@@ -21,7 +21,7 @@ import {
 } from '@repo/renderer-three/pencil';
 
 import { AVATARS, NO_WIRE, SIGN_TURN, type TamerBranch, type TamerKit } from './tamer-kit';
-import { MAX_TETHERS, TETHER_LAID, TETHER_SNAPPED, type TetherRow } from './tethers';
+import { MAX_TETHERS, TETHER_LAID, TETHER_SNAPPED, type TetherRow } from '../../tethers';
 
 const { RED, DUST } = FX_COLORS;
 

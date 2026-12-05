@@ -15,7 +15,7 @@ import {
   type Vec3,
 } from '@repo/renderer-three/pencil';
 
-import type { Cue } from './branch-fx';
+import type { Cue } from '../../branch-fx';
 
 /** Avatar slots: the first wire ids. */
 export const AVATARS = 128;

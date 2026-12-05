@@ -16,9 +16,9 @@ import {
   WIRE_STRIKE,
 } from '@repo/renderer-three/pencil';
 
-import { type EmberContext, STORM } from './ember-kit';
+import { type EmberContext, STORM } from '../ember/ember-kit';
 import type { NibColor, NibZaps } from './nib-zaps';
-import { applyChanges } from './skill-change';
+import { applyChanges } from '../../skill-change';
 
 const { VIOLET, RED, WHITE } = FX_COLORS;
 

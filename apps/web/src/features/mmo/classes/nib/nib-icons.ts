@@ -1,6 +1,6 @@
 // The Storm-Nib's icons: iron pen nibs and the line between them. Named by content key. Every one has a dark iron nib and
 // violet lightning, so the branch reads apart from the Kiln and the Frost-Ink at a glance.
-import { type IconSet, PAPER, PEN, RED } from './icon-ink';
+import { type IconSet, PAPER, PEN, RED } from '../../icon-ink';
 
 const IRON = '#4b4d60';
 const VIOLET = '#9678be';

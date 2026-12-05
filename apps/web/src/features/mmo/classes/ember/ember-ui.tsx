@@ -1,7 +1,7 @@
 // The Emberwright's plate under the own frame (docs/content/skill-effects.md §4.11): the Kiln's shut door, the Frost-Ink's
 // count toward a Freeze and waiting vented Heat, the Storm-Nib's nibs. Nothing for anyone else. It renders when a signal
 // changes, never in a frame.
-import { t } from '../../shared/i18n';
+import { t } from '../../../../shared/i18n';
 import { kilnHud, nibHud, temperHud, ventHud, type KilnHud, type NibHud, type TemperHud } from './ember-hud';
 
 const ELEMENTS = ['', t('zone.ember.element.1'), t('zone.ember.element.2'), t('zone.ember.element.3')] as const;

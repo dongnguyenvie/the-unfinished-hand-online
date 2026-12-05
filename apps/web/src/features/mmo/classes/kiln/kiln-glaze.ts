@@ -17,8 +17,8 @@ import {
   type SkillCastFx,
 } from '@repo/renderer-three/pencil';
 
-import { type EmberContext, type EmberOwner, FIRE } from './ember-kit';
-import { applyChanges } from './skill-change';
+import { type EmberContext, type EmberOwner, FIRE } from '../ember/ember-kit';
+import { applyChanges } from '../../skill-change';
 
 export const GLAZE = content.SKILL.crackle_glaze;
 type Color = NonNullable<FxOpts['color']>;

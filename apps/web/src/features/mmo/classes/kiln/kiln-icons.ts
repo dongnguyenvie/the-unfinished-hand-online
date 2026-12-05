@@ -1,6 +1,6 @@
 // The Kiln's icons: fired clay and crackled glaze. Named by content key. Each is terracotta bricks or a crazed pale
 // glaze outlined in burnt clay, so the branch reads apart from plain fire's flames and the Warden's charcoal.
-import { type IconSet, PAPER, PEN, RED } from './icon-ink';
+import { type IconSet, PAPER, PEN, RED } from '../../icon-ink';
 
 const CLAY = '#cc6a37';
 const PALE = '#f4bd7d';
