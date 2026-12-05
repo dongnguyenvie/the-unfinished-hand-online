@@ -7,8 +7,15 @@ import { content } from '@repo/contract';
 import { GEAR_PIECES, makeEntity, type PencilEntity, type PencilView } from '@repo/renderer-three/pencil';
 
 import { t } from '../../shared/i18n';
-import type { CharacterLook } from './mmo-api';
-import { applyHeroLook, applyPetLook, heroLookWords, starterGearWords, type HeroLookWords } from './mmo-looks';
+import type { CharacterLook, WornItem } from './mmo-api';
+import {
+  applyHeroLook,
+  applyPetLook,
+  heroLookWords,
+  starterGearWords,
+  wornGearWords,
+  type HeroLookWords,
+} from './mmo-looks';
 
 /** A hero to show: a new one being made, or a saved one. */
 export interface PreviewHero {
@@ -16,6 +23,8 @@ export interface PreviewHero {
   look: CharacterLook;
   name: string;
   level: number;
+  /** What a saved hero wears; a new one wears its class's starter gear. */
+  worn?: readonly WornItem[];
 }
 
 /** Where the hero stands (the reference's preview spot); the camera looks at it from the +z side. */
@@ -129,7 +138,10 @@ export class HeroPreview {
     const w = heroLookWords(h.look, this.lookWords);
     const e = this.hero;
     applyHeroLook(e, classRow, w.look, w.rank, w.affixMask);
-    e.outfit = this.view.gear.outfit(OUTFIT_ROW, starterGearWords(classRow, this.words));
+    if (h.worn) {
+      const upgrades = wornGearWords(h.worn, this.words);
+      e.outfit = this.view.gear.outfit(OUTFIT_ROW, this.words, upgrades);
+    } else e.outfit = this.view.gear.outfit(OUTFIT_ROW, starterGearWords(classRow, this.words));
     e.y = this.view.surfaceAt(e.x, e.z);
     // A new drawing next frame (the pose is otherwise kept for the pencil's twos).
     e.pose[3] = -1;

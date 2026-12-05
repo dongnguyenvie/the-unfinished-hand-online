@@ -6,7 +6,7 @@ use utoipa::ToSchema;
 
 use rb_game_ticket::mmo::ItemDto;
 
-use crate::app::CharacterRow;
+use crate::app::{CharacterRow, WornPiece};
 
 // A character's look: content keys of the `looks` table.
 #[derive(Debug, Serialize, ToSchema)]
@@ -40,6 +40,49 @@ pub struct CharacterBody {
     zone_key: String,
     played_seconds: u64,
     created_at: DateTime<Utc>,
+    // The drawn worn items, only in `listCharacters` (the select screen dresses the hero in them).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    worn: Option<Vec<WornBody>>,
+}
+
+// A worn item the select screen draws: weapons and armour, not jewels or the mount.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WornBody {
+    // The equip slot index: helm 0 … boots 4, mainhand 8, offhand 9.
+    slot: u16,
+    // An `item_bases` key.
+    base: String,
+    // A `uniques` key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unique: Option<String>,
+    // 0 common … 4 unique.
+    rarity: u8,
+    ilvl: u16,
+    // +0..+10.
+    upgrade: u8,
+}
+
+impl CharacterBody {
+    /// The body with the character's worn items out of `worn` (all of the account's).
+    pub fn with_worn(r: CharacterRow, worn: &[WornPiece]) -> Self {
+        let id = r.id;
+        let mut body = Self::from(r);
+        body.worn = Some(
+            worn.iter()
+                .filter(|w| w.character == id)
+                .map(|w| WornBody {
+                    slot: w.slot,
+                    base: w.base.clone(),
+                    unique: w.unique.clone(),
+                    rarity: w.rarity,
+                    ilvl: w.ilvl,
+                    upgrade: w.upgrade,
+                })
+                .collect(),
+        );
+        body
+    }
 }
 
 impl From<CharacterRow> for CharacterBody {
@@ -63,6 +106,7 @@ impl From<CharacterRow> for CharacterBody {
             zone_key: r.state.zone_key,
             played_seconds: r.state.played_s,
             created_at: r.created_at,
+            worn: None,
         }
     }
 }

@@ -1,5 +1,13 @@
 # Decisions
 
+## The select screen draws the hero's own gear (2026-12-05)
+
+The hero on character select wore its class's starter gear whatever it had found since. `GET /v1/mmo/characters` now
+lists each character's worn weapons and armour (`worn`: slot, base, unique, rarity, item level, upgrade), read in one
+query for the account, and the preview dresses the hero in them with their upgrade glow. Jewels are too small to see and
+the mount is left off so the hero keeps the same framing. Only the list carries `worn`: one character's read and
+creation do not need it (a new hero wears its starter gear).
+
 ## Auto hunt (2026-12-05)
 
 mmo.md §13.2 said "no auto-combat, ever". The owner asked for an auto hunt with a key, so the client now has one
