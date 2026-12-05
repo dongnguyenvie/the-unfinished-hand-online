@@ -63,7 +63,7 @@ async function scenery(p, view = VIEW.land) {
     if (globalThis.document.getElementById('site-shots')) return;
     const style = globalThis.document.createElement('style');
     style.id = 'site-shots';
-    style.textContent = '#app,#plates,#floaters{visibility:hidden!important}';
+    style.textContent = '#app,#plates,#floaters,#toast-top{visibility:hidden!important}';
     globalThis.document.head.append(style);
   });
   await p.dbg((d, [pitch, distance]) => {

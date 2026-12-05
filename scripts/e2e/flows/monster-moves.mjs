@@ -69,7 +69,7 @@ export default {
       await c.debug.op(p.id, 'god', { on: true });
       await p.dbg((d) => d.pinHour(12));
       if (!HUD) {
-        await p.page.addStyleTag({ content: '#app,#plates,#floaters{visibility:hidden!important}' });
+        await p.page.addStyleTag({ content: '#app,#plates,#floaters,#toast-top{visibility:hidden!important}' });
         await p.dbg((d) => d.minimap(false));
       }
       return `${SCREEN.width}x${SCREEN.height}`;

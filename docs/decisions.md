@@ -1,5 +1,13 @@
 # Decisions
 
+## A toast shows over open windows (2026-12-06)
+
+The HUD's toast sits in `#ui`, a stacking context under every window, so a shop's "cannot buy" was hidden by the shop.
+The toast now has a second copy on `body` (`#toast-top`), and `ui.css` shows it in place of the HUD's while a window or
+dialog is open (`body:has(...)`, so it follows a window that opens or closes while the toast is up). It takes no clicks.
+The copy's words are CSS content: the page's text and the live region hold each toast once, in `#toast`. A new kind of
+window has to be added to the selector list.
+
 ## Direct trade UI (2026-12-06)
 
 Direct trade (P20) worked in the sim but the client had no way to start or see one. The player menu now has a Trade

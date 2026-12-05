@@ -47,7 +47,7 @@ const hud = (p, on) =>
     else if (!doc.getElementById('intro-hide-hud')) {
       const s = doc.createElement('style');
       s.id = 'intro-hide-hud';
-      s.textContent = '#app,#plates,#floaters{visibility:hidden!important}';
+      s.textContent = '#app,#plates,#floaters,#toast-top{visibility:hidden!important}';
       doc.head.append(s);
     }
   }, on);

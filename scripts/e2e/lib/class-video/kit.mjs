@@ -23,9 +23,9 @@ const hostile = (m) => m.kind === 'monster' && !PETS.has(m.archetype);
 
 /** Everything but the status bars (without the gold) and the skill bar. */
 const HIDE_CSS = `#chat,#log,.chat-preview,#compass,#tracker,#social-bar,#economy-bar,#pk-timer,#menu,#guide,#guide-arrow,
-#prompt,#toast,#party,#target,#ink-flood,#ink-chest,#pets>.mmo-member,#pets .mmo-pet-orders,#pets:not(:has(.mmo-pet-stance)),#status .coin,
+#prompt,#toast,#toast-top,#party,#target,#ink-flood,#ink-chest,#pets>.mmo-member,#pets .mmo-pet-orders,#pets:not(:has(.mmo-pet-stance)),#status .coin,
 .np.loot{display:none!important}`;
-const BARE_CSS = `#app,#floaters{visibility:hidden!important}#plates{visibility:hidden!important}`;
+const BARE_CSS = `#app,#floaters,#toast-top{visibility:hidden!important}#plates{visibility:hidden!important}`;
 
 export const launchVideoBrowser = ({ headed = false } = {}) =>
   launchBrowser({
