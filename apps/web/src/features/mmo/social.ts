@@ -28,6 +28,7 @@ import {
   type SocialMember,
   type SocialOverview,
 } from './social-api';
+import { Trade } from './trade';
 
 /** Set once the player has been shown how to open a player's menu (per browser). */
 const HINT_KEY = 'mmo.hint.player-menu';
@@ -278,6 +279,8 @@ export class Social {
   readonly duelOffer = signal<DuelOffer | null>(null);
   readonly duelOfferS = signal(0);
   readonly busy = signal(false);
+  /** Direct trade with another hero here (P20). */
+  readonly trade = new Trade();
   readonly pk: PkView = {
     mode: signal(0),
     pending: signal(-1),
@@ -368,6 +371,7 @@ export class Social {
     readonly name: string,
   ) {
     this.api = api;
+    this.trade.notice = (line) => this.notice(line);
     this.muteKey = `mmo.muted.${characterId}`;
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(this.muteKey) ?? '[]');
@@ -448,10 +452,12 @@ export class Social {
     this.community.stop();
     window.clearInterval(this.timer);
     this.zone = null;
+    this.trade.unbind();
   }
 
   bind(zone: ZoneLink, tickHz: number, zoneKey = ''): void {
     this.zone = zone;
+    this.trade.bind(zone);
     this.zoneKey.value = zoneKey;
     this.community.enter();
     if (!this.historyRead || zoneKey !== this.historyZone) void this.loadHistory(zoneKey);
@@ -1128,6 +1134,7 @@ export class Social {
   /** Per frame: the countdowns. */
   frame(now: number): void {
     if (this.hint.value !== '' && now > this.hintUntil) this.hint.value = '';
+    this.trade.frame(now);
     this.pk.channelS.value = this.left(this.channelEnd, now);
     this.pk.cooldownS.value = this.left(this.cooldownEnd, now);
     this.pk.quietS.value = this.left(this.quietEnd, now);
