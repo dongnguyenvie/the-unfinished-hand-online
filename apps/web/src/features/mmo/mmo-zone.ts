@@ -79,6 +79,7 @@ import {
 import { PET_ENTRIES, PET_STANCE } from './pets';
 import { DropLabels } from './drop-labels';
 import { CameraControl, cameraView } from './camera-view';
+import { askDoll, dollDue, dollPainted, dollTurn } from './doll-portrait';
 import { ChatBubbles } from './chat-bubbles';
 import { FOLLOW_NEAR, REACH_NPC, type AutoWalk } from './auto-walk';
 import type { Economy } from './economy';
@@ -322,6 +323,8 @@ class PencilRendererAdapter implements RendererAdapter {
   private readonly view: PencilView;
   private readonly scene: PencilScene;
   private dtSec = 1 / 60;
+  /** Runs just before each frame is drawn, in the same task (the paper doll's picture, `PencilView.portrait`). */
+  beforeDraw: (() => void) | null = null;
 
   constructor(view: PencilView, scene: PencilScene) {
     this.view = view;
@@ -337,6 +340,7 @@ class PencilRendererAdapter implements RendererAdapter {
   applyStatic(): void {}
 
   draw(): void {
+    this.beforeDraw?.();
     this.view.render(this.scene, this.dtSec);
   }
 
@@ -863,6 +867,33 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
   /** Which avatar slots are the player's party: their casts are drawn in full however far (skill-effects.md §6.3). */
   const partySlots: boolean[] = [];
   const adapter = new PencilRendererAdapter(view, scene);
+  // The bag's paper doll: a picture of the own hero, standing still, when the doll asks (doll-portrait.ts).
+  const dollFigure = makeEntity('player', 'humanoid');
+  adapter.beforeDraw = () => {
+    const out = dollDue();
+    const p = scene.player;
+    if (!out || p === ownFallback) return;
+    const d = dollFigure;
+    d.x = p.x;
+    d.y = p.y;
+    d.z = p.z;
+    d.yaw = p.yaw;
+    d.scale = p.scale;
+    d.height = p.height;
+    d.seed = p.seed;
+    d.colors = p.colors;
+    d.extra = p.extra;
+    d.face = p.face;
+    d.gear = p.gear;
+    d.outfit = p.outfit;
+    d.hairStyle = p.hairStyle;
+    d.cloak = p.cloak;
+    d.tint = p.tint;
+    d.shade = p.shade;
+    d.meshLevel = p.meshLevel;
+    d.pose[3] = -1;
+    if (view.portrait(scene, d, out, dollTurn())) dollPainted();
+  };
   const zoneMode = ticket.zone.key.split(':')[0] ?? 'zone';
   const tickHz = ZONE_MODE_HZ[zoneMode] ?? 20;
 
@@ -1397,6 +1428,7 @@ export async function startMmoZone(opts: MmoZoneOptions): Promise<MmoZoneHandle>
       // Avatar slots are the first wire ids; outfit row 0 means "the class kit".
       // Word 18: the upgrade level of each drawn piece (`GearUpgrades`), its glow.
       slotOutfit[id] = view.gear.outfit(id + 1, gearWords, w[18] ?? 0);
+      if (id === ownId) askDoll();
       if (slotAffix[id] !== w[3]) {
         slotAffix[id] = w[3] ?? 0;
         // Dressed again on the next frame.
