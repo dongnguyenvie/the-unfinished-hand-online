@@ -51,9 +51,9 @@ export const hud = {
   resMark: signal(0),
   /** 0 calm, 1 near the overflow, 2 overflowing (Overheat). */
   resHot: signal(0),
-  /** The pool is drying right now: Wet Ink left idle (`features/mmo/gloss-fx.ts`). */
+  /** The pool is drying right now: Wet Ink left idle (`features/mmo/classes/gloss/gloss-fx.ts`). */
   resDry: signal(false),
-  /** Wet Ink the Sketch-Guard's standing soldiers hold back from the maximum (`features/mmo/gloss-guard.ts`). */
+  /** Wet Ink the Sketch-Guard's standing soldiers hold back from the maximum (`features/mmo/classes/gloss/gloss-guard.ts`). */
   resHeld: signal(0),
   /** The resource's name (aria label), and the bar's tooltip for each `resHot`, resolved once. */
   resName: signal(''),
