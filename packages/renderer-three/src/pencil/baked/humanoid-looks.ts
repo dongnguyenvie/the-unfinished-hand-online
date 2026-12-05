@@ -29,7 +29,6 @@ export interface HumanoidLook {
 
 /** The parts of each baked file (`humanoid-<set>.glb`). */
 export const HUMANOID_SETS = ['body', 'hair', 'kits', 'cloaks'] as const;
-export type HumanoidSet = (typeof HUMANOID_SETS)[number];
 
 /** `eSpare` of a look, without the face (8 a face): the same number `pencil-view.ts` packs. */
 export function humanoidSpare(look: HumanoidLook): number {

@@ -1,6 +1,7 @@
 // What the sage's three resets cost and give back, for the sage panel. The price is `respec_cost` in
 // `rb_sim_world::zone::systems::progression`: free below `freeBelow`, then level² / `levelSqDiv`, at least 1. The server
-// decides; this only says the price before the player pays.
+// decides; this only says the price before the player pays. Both sides run the cases of
+// `crates/sim/world/tests/fixtures/skill_rules_parity.json`.
 export interface RespecRules {
   freeBelow: number;
   levelSqDiv: number;
