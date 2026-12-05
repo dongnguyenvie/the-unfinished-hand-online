@@ -1143,7 +1143,9 @@ export async function bootMmo(canvas: HTMLCanvasElement, hudRoot: HTMLElement): 
                     <>
                       <SocialCentre s={s} />
                       {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoWalkBadge walk={walk} />}
-                      {hud.screen.value === 'game' && link.value.kind !== 'trying' && <AutoHuntBadge />}
+                      {hud.screen.value === 'game' && link.value.kind !== 'trying' && (
+                        <AutoHuntBadge onSettings={() => (settingsOpen.value = true)} />
+                      )}
                       {/* Touch mode: the first-steps cue is a banner in the top slot with the others (§9.5). */}
                       {touch && log && <GuidePlate q={log} />}
                     </>

@@ -2019,7 +2019,8 @@ dropped network by itself; no admin action. Files: `features/mmo/version-watch.t
 
 The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "Auto hunt"). Files:
 `features/mmo/auto-hunt.ts` (state, constants, picks), the loop in `mmo-zone.ts` (`huntFrame`), the badge in `walk-ui.tsx`
-(`AutoHuntBadge`) and the touch menu row in `touch-ui.tsx`.
+(`AutoHuntBadge`), the touch menu row in `touch-ui.tsx`, and the settings (`hunt-settings.ts`, rows in
+`hunt-settings-panel.tsx`, opened from Settings or the badge's Settings button).
 
 - **On and off.** Z, or the touch menu's "Auto hunt" row, turns it on where the hero stands (the spot); Z again, the
   badge's Stop, moving by keys or the stick, a click on the ground, a walk up to a person or a quest object, a blow at
@@ -2032,7 +2033,16 @@ The hero can fight the monsters around a spot by itself (`docs/decisions.md`, "A
   pursuit on a step. Then one of slots 2–6 is cast: ready, payable (not `hud.dry`), and the target within the skill's
   range (`HUNT_SELF_REACH`, 4 u, for a skill without one); a slot it cast waits `HUNT_CAST_GAP_S` (0.6 s). On touch only
   the slots with a button. With no monster near, the hero walks back to the spot once farther than `HUNT_HOME` (4 u).
-- **Mana tonic.** Below `HUNT_MANA_AT` (25 %) of the pool it drinks a mana tonic (slot 7) when it has one ready; a
+- **Settings** (per device, `mmo.hunt.v1`, never sent; defaults in brackets): the range, `RANGE_U` near 10, mid 18 or
+  far 26 u [mid]; the health tonic below 25, 35, 50 or 70 % or never [35 %]; the mana tonic below 15, 25 or 40 % or
+  never [25 %]; which of slots 2–6 it casts [all]; picking up drops [on]; the monsters it leaves alone, none, bosses,
+  or elites and bosses [bosses], and those more than 3, 5 or 10 levels above the hero [5]; stop when health is low
+  with no health tonic left [on]; stop when the bag is full [off]. The thresholds and radius below are the defaults.
+- **Left alone** (`huntAvoids`, refreshed by the entity loop into `huntAvoid` by wire slot): never picked. One that
+  strikes the hero is fought back at once, and the player is told once.
+- **Stops by itself** when health is under the tonic share with no health tonic left (`stopNoTonic`), and on a full
+  bag when `stopBagFull` is on. Worn gear at or under `HUNT_WORN_LOW` (20) durability is named when it starts.
+- **Mana tonic.** Below 25 % of the pool it drinks a mana tonic (slot 7) when it has one ready; a
   class whose resource fills from empty (`hud.resFill`) drinks none.
 - **Loot.** When the target is gone and no monster stands within `HUNT_LOOT_SAFE` (5 u) of the hero, it goes for the
   nearest of the hero's own drops (`PERSONAL`; never a public one) within the radius of the spot plus 3 u

@@ -14,7 +14,7 @@ import type { Foes } from './target-pick';
 /** On or off; the zone loop and the HUD read it, Z and the touch menu flip it. */
 export const huntOn = signal(false);
 
-/** How far (u) from where it was turned on a monster is still hunted. */
+/** How far (u) from where it was turned on a monster is still hunted, by default (`hunt-settings.ts` `RANGE_U`). */
 export const HUNT_RADIUS = 18;
 /** The hero walks back to the spot when nothing is left and it stands farther than this (u). */
 export const HUNT_HOME = 4;
@@ -24,26 +24,34 @@ export const HUNT_THINK_S = 0.2;
 export const HUNT_PURSUE_S = 2;
 /** A slot it cast is left alone this long (s), until the owner words say its cooldown. */
 export const HUNT_CAST_GAP_S = 0.6;
-/** A tonic is drunk below this share of health. */
-export const HUNT_TONIC_AT = 0.35;
-/** A mana tonic is drunk below this share of the pool (a class whose resource fills from empty drinks none). */
-export const HUNT_MANA_AT = 0.25;
 /** No drop is gone for while a monster stands this near the hero (u). */
 export const HUNT_LOOT_SAFE = 5;
 /** A drop not taken this long (s) after the hunt went for it is left (a full belt, a public item someone took). */
 export const HUNT_LOOT_GIVE_UP_S = 8;
+/** Worn gear at or below this durability is named when the hunt starts. */
+export const HUNT_WORN_LOW = 20;
 /** A skill with no range of its own (a self or area skill) is cast with the target this near (u). */
 export const HUNT_SELF_REACH = 4;
 
 /**
  * The monster to hunt: the nearest to the hero (`hx`, `hz`) among those within `radius` of the spot (`ax`, `az`).
- * The wire slot, or -1 when there is none.
+ * `avoid`, by wire slot: 1 for a monster the settings leave alone (`huntAvoids`). The wire slot, or -1 when there
+ * is none.
  */
-export function huntPick(foes: Foes, hx: number, hz: number, ax: number, az: number, radius: number): number {
+export function huntPick(
+  foes: Foes,
+  hx: number,
+  hz: number,
+  ax: number,
+  az: number,
+  radius: number,
+  avoid: Uint8Array | null = null,
+): number {
   const r2 = radius * radius;
   let best = -1;
   let bestD = Infinity;
   for (let i = 0; i < foes.n; i++) {
+    if (avoid && avoid[foes.slot[i] as number] === 1) continue;
     const x = foes.x[i] as number;
     const z = foes.z[i] as number;
     if ((x - ax) ** 2 + (z - az) ** 2 > r2) continue;
