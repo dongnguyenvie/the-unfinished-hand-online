@@ -311,7 +311,9 @@ export class AutoWalk {
     this.goalX = cell ? Number(cell[1]) : 0;
     this.goalZ = cell ? Number(cell[2]) : 0;
     this.goalKey = key;
-    const here = key === '' || key === this.boundKey || (!this.cellOn && target.zone >= 0);
+    // Outside the overworld only a target in a zone with no cell (the jail, from inside it) is here: an overworld
+    // one has no way from a dungeon, whose ground its x, z do not name.
+    const here = key === '' || key === this.boundKey || (!this.cellOn && target.zone >= 0 && !cell);
     if (!here && (!this.cellOn || !cell)) {
       // A zone no overworld gate leads to (a dungeon's), or none from here: there is no way to walk.
       this.fail(t('walk.toast.noWay'));

@@ -1845,6 +1845,9 @@ The MMO client can walk the hero to a quest goal or a map pin, or only show the 
   - the map's side-list button by a mark;
   - a tracker row (`#tracker`, next step and live quests);
   - the quest arrow `#guide-arrow` (a button: click, Enter or Space).
+- **Marks and the zone.** A quest mark counts as here only in its own story zone: an overworld cell, or the jail
+  from inside it. In a dungeon, rift or lair no overworld mark is drawn on the map or the minimap, listed in the map's
+  side list or followed by the arrow (their x, z mean nothing on that ground), and a walk to one says there is no way.
 - **The map pin.** A left click on the zone map that does not pan and misses a mark drops the one pin there. A press
   is a click under 5 px of travel with a mouse and under 12 px with a finger or a pen (a real tap jitters by a few
   pixels; the slop is chosen at pointer down from `pointerType`).

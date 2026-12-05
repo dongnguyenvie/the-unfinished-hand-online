@@ -1,5 +1,12 @@
 # Decisions
 
+## No overworld quest marks inside a dungeon (2026-12-05)
+
+The quest log counted every mark as in this zone whenever the zone key was not an overworld cell. That was meant for
+the jail's own mark, but in a dungeon it drew overworld marks (a red "1") at their overworld x, z on the dungeon's
+sheet, listed them with "Go to" and led the arrow and auto-walk to that point. The jail now maps to its story zone (the
+one with no cell), and outside a story zone no mark is here: the marks wait in the other-zone list until the hero is out.
+
 ## Only the boss ends a world boss event (2026-12-05)
 
 At half life a world boss summons copies of its own kind (`summon_around`). Killing one of them met the event's kill

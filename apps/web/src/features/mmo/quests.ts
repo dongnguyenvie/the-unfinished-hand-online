@@ -308,9 +308,12 @@ export class Quests {
     this.zone = zone;
     this.classId = (content.CLASS_KEYS as readonly string[]).indexOf(classKey);
     const cell = /^ow:(-?\d+):(-?\d+)$/.exec(zoneKey);
+    // An overworld cell, else the jail (the one story zone with no cell), else none: a dungeon, a rift, an arena.
     this.zoneId = cell
       ? story.ZONE_CELLS.findIndex((at) => at?.[0] === Number(cell[1]) && at[1] === Number(cell[2]))
-      : -1;
+      : zoneKey === 'jail'
+        ? story.ZONE_CELLS.indexOf(null)
+        : -1;
     this.seeded = false;
     this.talk.value = null;
     this.prompt.value = null;
@@ -811,9 +814,12 @@ export class Quests {
     return t('quest.next.wait');
   }
 
-  /** Whether a mark is in the zone the hero is in (every mark is, outside the overworld's cells). */
+  /**
+   * Whether a mark is in the zone the hero is in. In a zone no story zone names (a dungeon, a rift) none is: an
+   * overworld mark's x, z mean nothing on that ground, so the map, the minimap and the guide arrow leave it out.
+   */
   private here(m: Mark): boolean {
-    return this.zoneId < 0 || m.zone === this.zoneId;
+    return this.zoneId >= 0 && m.zone === this.zoneId;
   }
 
   private npcMark(quest: number, npc: number, label: string): Mark | null {
