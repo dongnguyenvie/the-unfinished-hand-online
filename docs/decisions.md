@@ -11,7 +11,7 @@ Confirm and Cancel. The client could not see the partner's offer, so two things 
   current bags (`GEAR_SLOTS` 96; a compile-time check keeps it within the 128-bit touched mask).
 - The `Trade` event's `OFFER` step carries the sender's offered gold in `a` (low 16 bits) and `b` (high 16 bits).
 
-The events reach only the two sides (scope Pair), so nobody else sees the table. No `pnpm e2e` flow covers trading yet.
+The events reach only the two sides (scope Pair), so nobody else sees the table. `pnpm e2e trade` drives it through the UI with two heroes.
 
 ## The select screen draws the hero's own gear (2026-12-05)
 
