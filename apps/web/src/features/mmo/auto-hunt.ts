@@ -179,3 +179,18 @@ export function resetHuntStats(now: number): void {
 export function xpPerHour(xp: number, ms: number): number {
   return ms < 30_000 ? 0 : Math.round((xp * 3_600_000) / ms);
 }
+
+/** After a death, the hunt walks back to the spot at most this many times in one hunt; the next death ends it. */
+export const HUNT_RETURNS = 3;
+/** Back this near the spot (u), the hunt goes on; a walk that ends farther found no way. */
+export const HUNT_BACK_NEAR = 5;
+/** A tab hidden this long (ms) while the hunt ran is told about on return. */
+export const HUNT_AWAY_MS = 3000;
+
+/** True while the hunt walks back to its spot after a death: the badge says so. */
+export const huntReturning = signal(false);
+
+/** The hunt set to end after `minutes` (0 never) that began at `since` has run out at `now` (ms). */
+export function huntTimeUp(minutes: number, since: number, now: number): boolean {
+  return minutes > 0 && now - since >= minutes * 60_000;
+}

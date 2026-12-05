@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../../shared/i18n';
 import type { AutoWalk } from './auto-walk';
-import { huntOn, huntStats, xpPerHour } from './auto-hunt';
+import { huntOn, huntReturning, huntStats, xpPerHour } from './auto-hunt';
 import { huntSettingsAsked } from './hunt-settings-panel';
 
 /** Top centre while the hero is walked or guided; its button ends it. */
@@ -76,8 +76,9 @@ function HuntBadge({ onSettings }: { onSettings(): void }) {
   const gold = huntStats.gold.value;
   const items = huntStats.items.value;
   const rate = xpPerHour(xp, now - huntStats.since.value);
-  const line =
-    kills + gold + items === 0
+  const line = huntReturning.value
+    ? t('hunt.back.badge')
+    : kills + gold + items === 0
       ? t('hunt.badgeSub')
       : rate > 0
         ? t('hunt.statsRate', { kills, rate, gold, items })
