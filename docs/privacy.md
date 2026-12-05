@@ -29,6 +29,7 @@ All of it is `localStorage` on the site's own origin. Nothing expires by itself.
 | `mmo.touch.v1`             | `features/mmo/mmo-settings.ts`  | touch settings of this device (HUD, skill buttons, big button, camera view, minimap orientation and zoom), never synced | never |
 | `mmo.camera.v1`            | `features/mmo/mmo-settings.ts`  | the mouse camera view, minimap orientation and zoom of this device, never synced | never |
 | `mmo.loot.v1`              | `features/mmo/loot-filter.ts`   | the drop label filter, how long labels show (auto, always, on demand) and the class mark of this device, never synced | never |
+| `mmo.hunt.v1`              | `features/mmo/hunt-settings.ts` | the auto hunt's settings (range, tonics, skills, loot, monsters left alone, when it stops, after a death) of this device, never synced | never |
 | `mmo.chat.send`            | `features/mmo/social.ts`        | the chat channel last written in, this device        | never                    |
 | `mmo.chat.fold`            | `features/mmo/chat-preview.tsx` | the phone chat preview folded, this device           | never                    |
 | `mmo.perfReports.v1`       | `features/mmo/perf-report.ts`   | anonymous performance reports turned on or off on this device, never synced | never |
