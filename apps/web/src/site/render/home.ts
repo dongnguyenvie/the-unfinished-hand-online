@@ -1,6 +1,6 @@
 // The landing page (`/`, `/vi/`): the title over a slow loop of scenes, the big Play button, the intro video, three
 // steps to start, how to play on a phone, what the game holds and links to the other pages.
-import { FACEBOOK_GROUP_URL } from '../../shared/community.ts';
+import { FACEBOOK_GROUP_URL, SOURCE_REPO_URL } from '../../shared/community.ts';
 import { pageUrl, playUrl } from '../pages.ts';
 import { esc, prose } from './html.ts';
 import { type Ctx, pic } from './layout.ts';
@@ -41,7 +41,7 @@ export function home(c: Ctx): string {
       <a class="primary" href="${esc(playUrl(c.lang))}" target="_blank" rel="noopener">${esc(h.play)}</a>
       <a href="${pageUrl(c.lang, 'story')}">${esc(h.readStory)}</a>
     </div>
-    <p class="play-note">${esc(h.playNote)} <a href="#phone">${esc(h.phoneLink)}</a></p>
+    <p class="play-note">${esc(h.playNote)} <a href="${SOURCE_REPO_URL}" rel="noopener" target="_blank">${esc(h.sourceLink)}</a> · <a href="#phone">${esc(h.phoneLink)}</a></p>
   </div>
 </section>
 <div class="wrap">

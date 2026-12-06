@@ -74,6 +74,7 @@ export const en = {
     play: 'Play now',
     playNote:
       'Test build in your browser, no download. No payments, no shop, no ads. Characters and data may be reset at any time, and the demo may be offline or change without notice. Feedback welcome via GitHub issues or the Facebook group.',
+    sourceLink: 'Open source: the full code is on GitHub, this site is only a demo',
     phoneLink: 'Plays on phones too: add it to your Home Screen',
     phone: {
       title: 'Play on your phone',
