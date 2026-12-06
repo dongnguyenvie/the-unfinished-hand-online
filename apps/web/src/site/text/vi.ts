@@ -73,6 +73,7 @@ export const vi: SiteText = {
     play: 'Chơi ngay',
     playNote:
       'Bản chạy thử trên trình duyệt, không cần tải. Không thu phí, không cửa hàng, không quảng cáo. Nhân vật và dữ liệu có thể bị xóa làm lại bất cứ lúc nào, và trang có thể tạm ngưng hoặc đổi mà không báo trước. Rất mong nhận góp ý qua GitHub Issues hoặc group Facebook.',
+    sourceLink: 'Mã nguồn mở: toàn bộ code trên GitHub, trang này chỉ là bản demo',
     phoneLink: 'Chơi được trên điện thoại: thêm vào Màn hình chính',
     phone: {
       title: 'Chơi trên điện thoại',
